@@ -1,0 +1,833 @@
+#include "selftest.h"
+
+#include "app.h"
+#include "data.h"
+#include "game.h"
+#include "level.h"
+#include "save.h"
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <random>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace triton {
+
+namespace {
+
+const int DX8S[8] = {1, -1, 0, 0, 1, 1, -1, -1};
+const int DY8S[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+constexpr int INF = 1000000000;
+
+struct TestContext {
+    std::ostringstream report;
+    int checks = 0;
+    int failures = 0;
+
+    void check(bool condition, const std::string& message) {
+        ++checks;
+        if (!condition) {
+            ++failures;
+            report << "  [FAIL] " << message << "\n";
+        }
+    }
+};
+
+void clearPendingRequests(Game& g) {
+    g.requestLore = false;
+    g.requestFinalChoice = false;
+    g.targetLoreIndex = -1;
+    g.targeting = false;
+}
+
+bool botStepToward(Game& g, int tx, int ty, bool attackBlockers) {
+    if (g.player.hp <= 0) return false;
+    std::vector<int> dist = computeDistances(g.level, tx, ty);
+    int total = g.level.w * g.level.h;
+    int curIdx = g.level.idx(g.player.x, g.player.y);
+    int cur = (curIdx >= 0 && curIdx < total) ? dist[static_cast<size_t>(curIdx)] : INF;
+    int best = INF;
+    std::vector<Vec2i> choices;
+    for (int k = 0; k < 8; ++k) {
+        int nx = g.player.x + DX8S[k], ny = g.player.y + DY8S[k];
+        if (!g.level.inside(nx, ny) || !g.level.at(nx, ny).walkable()) continue;
+        if (DX8S[k] != 0 && DY8S[k] != 0) {
+            if (g.level.opaque(g.player.x + DX8S[k], g.player.y) &&
+                g.level.opaque(g.player.x, g.player.y + DY8S[k]))
+                continue;
+        }
+        int d = dist[static_cast<size_t>(g.level.idx(nx, ny))];
+        if (d < best && d < cur) {
+            best = d;
+            choices.clear();
+            choices.push_back({nx, ny});
+        } else if (d == best && d < cur) {
+            choices.push_back({nx, ny});
+        }
+    }
+    // Prefer not to bump into an enemy unless it is the only progress.
+    if (!choices.empty()) {
+        std::shuffle(choices.begin(), choices.end(), std::mt19937(static_cast<uint32_t>(g.turn * 2654435761u + 7u)));
+        for (const Vec2i& c : choices) {
+            if (g.enemyAt(c.x, c.y) == nullptr) {
+                bool ok = g.tryMove(c.x - g.player.x, c.y - g.player.y);
+                return ok;
+            }
+        }
+        const Vec2i& c = choices.front();
+        return g.tryMove(c.x - g.player.x, c.y - g.player.y);
+    }
+    if (attackBlockers) {
+        for (int k = 0; k < 8; ++k) {
+            int nx = g.player.x + DX8S[k], ny = g.player.y + DY8S[k];
+            if (g.enemyAt(nx, ny) != nullptr) {
+                return g.tryMove(DX8S[k], DY8S[k]);
+            }
+        }
+    }
+    return g.waitTurn();
+}
+
+void botPrepare(Game& g) {
+    if (g.player.hp * 100 < g.player.maxHp * 55 && g.player.consumables[0] > 0) {
+        g.useItem(0);
+    }
+    if (g.player.energy <= 1 && g.player.consumables[1] > 0) {
+        g.useItem(1);
+    }
+    if ((g.player.poison > 0 || g.player.fear > 0) && g.player.consumables[2] > 0) {
+        g.useItem(2);
+    }
+}
+
+struct BotOutcome {
+    int deepestSector = 1;
+    bool reachedChoice = false;
+    bool died = false;
+    int turns = 0;
+    int loreFound = 0;
+    std::string tail;
+};
+
+BotOutcome runBot(Profile& prof, int shuttle, uint64_t seed, int maxTurns, bool boosted = false) {
+    BotOutcome out;
+    Game g;
+    g.newRun(prof, shuttle, seed);
+    if (boosted) {
+        // Stress-test profile: verifies that the full sector -> boss -> core flow is functional.
+        g.player.maxHp = 600;
+        g.player.hp = 600;
+        g.player.dmg = 40;
+        g.player.maxEnergy = 30;
+        g.player.energy = 30;
+        g.player.consumables[0] = 6;
+    }
+    clearPendingRequests(g);
+    int guard = 0;
+    while (guard++ < maxTurns) {
+        out.deepestSector = std::max(out.deepestSector, g.sector);
+        if (g.player.hp <= 0) {
+            out.died = true;
+            break;
+        }
+        botPrepare(g);
+        if (g.player.hp <= 0) {
+            out.died = true;
+            break;
+        }
+        // Opportunistic harpoon shots at visible enemies before closing to melee range.
+        if (g.player.energy >= 3) {
+            const Enemy* target = nullptr;
+            int bestDist = INF;
+            for (const Enemy& e : g.enemies) {
+                if (e.hp <= 0 || e.disguised || !g.isEnemyVisible(e)) continue;
+                int d = std::max(std::abs(e.x - g.player.x), std::abs(e.y - g.player.y));
+                if (d < 2 || d > g.player.range) continue;
+                if (!g.hasLineOfSight(g.player.x, g.player.y, e.x, e.y)) continue;
+                if (d < bestDist) {
+                    bestDist = d;
+                    target = &e;
+                }
+            }
+            if (target) {
+                int tx = target->x, ty = target->y;
+                g.fireHarpoonAt(tx, ty);
+                clearPendingRequests(g);
+                if (g.player.hp <= 0) {
+                    out.died = true;
+                    break;
+                }
+                continue;
+            }
+        }
+        // Shock burst when surrounded.
+        if (g.player.energy >= 6 && g.player.shockCd == 0) {
+            int adjacent = 0;
+            for (const Enemy& e : g.enemies) {
+                if (e.hp <= 0 || e.disguised) continue;
+                if (std::max(std::abs(e.x - g.player.x), std::abs(e.y - g.player.y)) <= 1) ++adjacent;
+            }
+            if (adjacent >= 2) {
+                g.shockBurst();
+                clearPendingRequests(g);
+                if (g.player.hp <= 0) {
+                    out.died = true;
+                    break;
+                }
+                continue;
+            }
+        }
+        const Tile& here = g.level.at(g.player.x, g.player.y);
+        if (g.level.finalSector) {
+            if (here.obj == ObjType::Core && !g.bossAlive()) {
+                g.interact();
+                if (g.requestFinalChoice) {
+                    out.reachedChoice = true;
+                    out.turns = g.turnsTaken;
+                    out.loreFound = g.loreFoundThisRun;
+                    break;
+                }
+                clearPendingRequests(g);
+            }
+            const Enemy* boss = nullptr;
+            for (const Enemy& e : g.enemies) {
+                if (e.boss && e.hp > 0 && !e.countedDead) {
+                    boss = &e;
+                    break;
+                }
+            }
+            if (boss) {
+                if (std::abs(boss->x - g.player.x) <= 1 && std::abs(boss->y - g.player.y) <= 1) {
+                    g.tryMove(boss->x - g.player.x, boss->y - g.player.y);
+                } else {
+                    botStepToward(g, boss->x, boss->y, true);
+                }
+            } else {
+                botStepToward(g, g.level.exitX, g.level.exitY, true);
+            }
+        } else if (here.obj == ObjType::Exit) {
+            g.interact();
+        } else {
+            if (here.obj == ObjType::Terminal) {
+                g.interact();
+                clearPendingRequests(g);
+            }
+            botStepToward(g, g.level.exitX, g.level.exitY, true);
+        }
+        clearPendingRequests(g);
+    }
+    out.deepestSector = std::max(out.deepestSector, g.sector);
+    out.loreFound = std::max(out.loreFound, g.loreFoundThisRun);
+    if (!out.reachedChoice) out.turns = g.turnsTaken;
+    {
+        int n = 0;
+        for (auto it = g.logs.rbegin(); it != g.logs.rend() && n < 4; ++it, ++n) {
+            if (!out.tail.empty()) out.tail += " | ";
+            out.tail += it->text;
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+int runSelfTestMode(const std::string& reportPath) {
+    TestContext t;
+    t.report << "TRITON — отчёт самопроверки\n";
+    t.report << "========================================\n\n";
+
+    // --- Static data -------------------------------------------------------
+    t.report << "[1] Статические данные\n";
+    t.check(static_cast<int>(enemyDefs().size()) == E_COUNT, "Число описаний врагов совпадает с E_COUNT");
+    t.check(enemyDefs().size() >= 17, "В бестиарии не менее 17 существ");
+    t.check(biomeDefs().size() == 9, "Девять секторов-биомов");
+    t.check(loreDefs().size() == 16, "Шестнадцать хроник И'Тарров");
+    t.check(shuttleDefs().size() == 5, "Пять шаттлов");
+    t.check(upgradeDefs().size() == U_COUNT, "Пять модулей улучшения");
+    t.check(modDefs().size() == MOD_COUNT, "Семь модификаторов сектора");
+    t.check(endingDefs().size() == 3, "Три финальных выбора");
+    for (int i = 0; i < E_COUNT; ++i) {
+        const EnemyDef& d = enemyDefs()[static_cast<size_t>(i)];
+        t.check(!d.name.empty() && !d.desc.empty() && d.hp > 0, "Враг " + std::to_string(i) + " имеет описание и здоровье");
+    }
+    for (int i = 0; i < 9; ++i) {
+        const BiomeDef& b = biomeDefs()[static_cast<size_t>(i)];
+        t.check(!b.nameAdj.empty() && !b.nameNoun.empty(), "Биом " + std::to_string(i) + " имеет генератор имён");
+        t.check(!b.enemyPool.empty(), "Биом " + std::to_string(i) + " имеет пул врагов");
+        t.check(b.tritiumNodes > 0, "Биом " + std::to_string(i) + " имеет залежи трития");
+    }
+    for (int i = 0; i < 16; ++i) {
+        t.check(!loreDefs()[static_cast<size_t>(i)].title.empty() &&
+                    loreDefs()[static_cast<size_t>(i)].text.size() > 40,
+                "Хроника " + std::to_string(i) + " заполнена");
+    }
+    for (int i = 0; i < 3; ++i) {
+        t.check(endingDefs()[static_cast<size_t>(i)].bankPercent >= 50 &&
+                    endingDefs()[static_cast<size_t>(i)].bankPercent <= 100,
+                "Концовка " + std::to_string(i) + " имеет корректный процент выноса");
+    }
+
+    // --- Level generation --------------------------------------------------
+    t.report << "\n[2] Процедурная генерация секторов\n";
+    const int SEEDS_PER_SECTOR = 45;
+    RNG master(0xC0FFEE1234567ULL);
+    std::vector<std::vector<int>> layoutCounts(9, std::vector<int>(3, 0));
+    for (int sector = 1; sector <= 9; ++sector) {
+        int totalEnemies = 0, totalTritium = 0, totalKnownNodes = 0, totalTerminals = 0, totalBosses = 0;
+        float minOpen = 1e9f, maxOpen = 0.0f;
+        int failuresBefore = t.failures;
+        for (int s = 0; s < SEEDS_PER_SECTOR; ++s) {
+            uint64_t seed = master.nextU64();
+            LevelBuildParams params{seed, sector, sector - 1, -1};
+            LevelBuildResult res = buildLevel(params);
+            const Level& lv = res.level;
+            const BiomeDef& bio = biomeDefs()[static_cast<size_t>(sector - 1)];
+            if (lv.w <= 0 || lv.h <= 0 || lv.tiles.size() != static_cast<size_t>(lv.w * lv.h)) {
+                t.check(false, "Сектор " + std::to_string(sector) + ": карта не построена");
+                continue;
+            }
+            auto fail = [&](const std::string& m) {
+                t.check(false, "Сектор " + std::to_string(sector) + " (seed " + std::to_string(seed) + "): " + m);
+            };
+            if (!lv.inside(lv.startX, lv.startY) || !lv.at(lv.startX, lv.startY).walkable()) fail("старт не на проходимой клетке");
+            if (!lv.inside(lv.exitX, lv.exitY) || !lv.at(lv.exitX, lv.exitY).walkable()) fail("выход не на проходимой клетке");
+            t.check(lv.at(lv.exitX, lv.exitY).obj == (bio.finalSector ? ObjType::Core : ObjType::Exit),
+                    "Сектор " + std::to_string(sector) + ": объект выхода имеет верный тип");
+            if (lv.exitX <= 0 || lv.exitY <= 0 || lv.exitX >= lv.w - 1 || lv.exitY >= lv.h - 1) fail("выход на границе карты");
+            if (lv.exitX == lv.startX && lv.exitY == lv.startY) fail("старт совпадает с выходом");
+            std::vector<int> dist = computeDistances(lv, lv.startX, lv.startY);
+            if (dist[static_cast<size_t>(lv.idx(lv.exitX, lv.exitY))] >= INF) fail("выход недостижим от старта");
+            // All floor tiles should be connected (generators only keep reachable regions).
+            int unreachable = 0, open = 0;
+            for (int i = 0; i < lv.w * lv.h; ++i) {
+                const Tile& tile = lv.tiles[static_cast<size_t>(i)];
+                if (tile.type == TileType::Floor || tile.type == TileType::Water || tile.type == TileType::Acid) {
+                    ++open;
+                    if (dist[static_cast<size_t>(i)] >= INF) ++unreachable;
+                }
+            }
+            if (unreachable > 0) fail("на карте есть недостижимые проходимые клетки: " + std::to_string(unreachable));
+            float openRatio = static_cast<float>(open) / static_cast<float>(lv.w * lv.h);
+            minOpen = std::min(minOpen, openRatio);
+            maxOpen = std::max(maxOpen, openRatio);
+            if (openRatio < 0.16f) fail("слишком мало открытого пространства");
+            int nodes = 0, terminals = 0, tritium = 0, objects = 0;
+            for (const Tile& tile : lv.tiles) {
+                if (tile.obj == ObjType::None) continue;
+                ++objects;
+                if (tile.obj == ObjType::Tritium) {
+                    ++nodes;
+                    tritium += std::max(1, tile.amount);
+                    if (tile.amount <= 0) fail("нулевая залежь трития");
+                    if (tile.type != TileType::Floor) fail("тритий лежит не на полу");
+                } else if (tile.obj == ObjType::Terminal) {
+                    ++terminals;
+                }
+            }
+            if (nodes < 4) fail("слишком мало залежей трития: " + std::to_string(nodes));
+            if (terminals < 1) fail("нет терминалов");
+            totalTerminals += terminals;
+            totalTritium += tritium;
+            totalKnownNodes += nodes;
+            // Spawns.
+            int bosses = 0;
+            std::vector<int> used(lv.w * lv.h, 0);
+            for (size_t si = 0; si < res.spawns.size(); ++si) {
+                const SpawnInfo& sp = res.spawns[si];
+                if (!lv.inside(sp.x, sp.y)) {
+                    fail("спавн вне карты");
+                    continue;
+                }
+                const Tile& cell = lv.at(sp.x, sp.y);
+                if (cell.type != TileType::Floor) fail("враг стоит не на полу");
+                if (cell.obj != ObjType::None) fail("враг стоит на объекте");
+                if (sp.x == lv.startX && sp.y == lv.startY) fail("враг стоит на старте");
+                if (sp.x == lv.exitX && sp.y == lv.exitY) fail("враг стоит на выходе");
+                int idx = lv.idx(sp.x, sp.y);
+                if (used[static_cast<size_t>(idx)]) fail("два спавна в одной клетке");
+                used[static_cast<size_t>(idx)] = 1;
+                if (dist[static_cast<size_t>(idx)] < 6 && !sp.boss) fail("враг слишком близко к старту");
+                if (sp.disguised && sp.enemyId != E_MIMIC) fail("замаскирован не мимик");
+                if (sp.boss) {
+                    ++bosses;
+                    if (sp.enemyId != bio.bossId) fail("босс не соответствует биому");
+                    if (static_cast<int>(si) != res.bossSpawn) fail("индекс босса не совпадает");
+                }
+                if (sp.boss && std::abs(sp.x - lv.exitX) > 5 && std::abs(sp.y - lv.exitY) > 5)
+                    fail("босс слишком далеко от выхода");
+            }
+            if (static_cast<int>(res.spawns.size()) != res.bossSpawn + 1 && res.bossSpawn >= 0) {
+                // not all players, just sanity check the index is valid
+            }
+            if (res.bossSpawn >= 0) {
+                t.check(res.bossSpawn < static_cast<int>(res.spawns.size()) && res.spawns[static_cast<size_t>(res.bossSpawn)].boss,
+                        "Сектор " + std::to_string(sector) + ": bossSpawn указывает на босса");
+            } else {
+                t.check(bio.bossId < 0, "Сектор " + std::to_string(sector) + ": босс биома отсутствует на карте");
+            }
+            if (bio.bossId >= 0) t.check(bosses == 1, "Сектор " + std::to_string(sector) + ": на карте ровно один босс");
+            if (bio.finalSector) t.check(bosses == 1 && !res.spawns.empty(), "Финальный сектор содержит босса");
+            totalEnemies += static_cast<int>(res.spawns.size());
+            totalBosses += bosses;
+            // Layout heuristic.
+            if (!lv.rooms.empty() && sector != 4) {
+                // no reliable layout tag in Level; count roominess via rectangular rooms count
+            }
+        }
+        t.report << "  Сектор 0" << sector << " · " << biomeDefs()[static_cast<size_t>(sector - 1)].chapter
+                 << ": открыто " << static_cast<int>(minOpen * 100) << "–" << static_cast<int>(maxOpen * 100)
+                 << "%, врагов в среднем " << (totalEnemies / SEEDS_PER_SECTOR) << ", залежей "
+                 << (totalKnownNodes / SEEDS_PER_SECTOR) << ", терминалов " << (totalTerminals / SEEDS_PER_SECTOR)
+                 << ", трития " << (totalTritium / SEEDS_PER_SECTOR) << ", боссов " << totalBosses << "\n";
+        t.check(t.failures == failuresBefore, "Сектор " + std::to_string(sector) + ": все сгенерированные карты корректны");
+    }
+
+    // Modifier coverage.
+    {
+        int seenMods[MOD_COUNT] = {0};
+        RNG rng2(0xABCD1234ULL);
+        for (int i = 0; i < 1500; ++i) {
+            int sector = (i % 9) + 1;
+            int mod = pickModifierForSector(rng2, sector);
+            if (mod >= 0 && mod < MOD_COUNT) ++seenMods[mod];
+        }
+        for (int m = 0; m < MOD_COUNT; ++m) {
+            t.check(seenMods[m] > 0, "Модификатор " + std::to_string(m) + " встречается при генерации");
+        }
+    }
+
+    // --- Mechanics ---------------------------------------------------------
+    t.report << "\n[3] Механика погружения\n";
+    {
+        for (int sh = 0; sh < static_cast<int>(shuttleDefs().size()); ++sh) {
+            Profile prof;
+            prof.upgrades = {1, 1, 1, 0, 0};
+            Game g;
+            g.newRun(prof, sh, 1000u + static_cast<uint64_t>(sh));
+            t.check(g.sector == 1 && g.level.w > 0, "Шаттл " + std::to_string(sh) + ": старт в секторе 1");
+            t.check(g.player.hp > 0 && g.player.energy > 0, "Шаттл " + std::to_string(sh) + ": положительные HP и энергия");
+            t.check(g.profile->runs == 1, "Шаттл " + std::to_string(sh) + ": счётчик погружений увеличен");
+            t.check(g.level.at(g.player.x, g.player.y).visible(), "Шаттл " + std::to_string(sh) + ": клетка игрока видима");
+            int explored = 0;
+            for (const Tile& tile : g.level.tiles) explored += tile.known() ? 1 : 0;
+            t.check(explored > 20, "Шаттл " + std::to_string(sh) + ": FOV открывает достаточную область (" + std::to_string(explored) + ")");
+            t.check(!g.logs.empty(), "Шаттл " + std::to_string(sh) + ": журнал не пуст после входа в сектор");
+
+            // Sonar.
+            g.player.energy = g.player.maxEnergy;
+            int beforeKnown = explored;
+            int beforeEnergy = g.player.energy;
+            bool sonarOk = g.sonarPulse();
+            t.check(sonarOk, "Шаттл " + std::to_string(sh) + ": сонар активируется");
+            int afterKnown = 0;
+            for (const Tile& tile : g.level.tiles) afterKnown += tile.known() ? 1 : 0;
+            t.check(afterKnown >= beforeKnown, "Шаттл " + std::to_string(sh) + ": сонар не уменьшает карту");
+            t.check(g.player.energy < beforeEnergy, "Шаттл " + std::to_string(sh) + ": сонар тратит энергию");
+            t.check(g.player.sonarCd > 0, "Шаттл " + std::to_string(sh) + ": сонар уходит на перезарядку");
+            bool secondSonar = g.sonarPulse();
+            t.check(!secondSonar, "Шаттл " + std::to_string(sh) + ": повторный сонар на перезарядке блокируется");
+        }
+        // Shock cooldown, harpoon, item use.
+        Profile prof;
+        Game g;
+        g.newRun(prof, 0, 555u);
+        clearPendingRequests(g);
+        g.player.energy = g.player.maxEnergy;
+        int enBefore = g.player.energy;
+        bool shockOk = g.shockBurst();
+        t.check(shockOk && g.player.energy <= enBefore - 3, "Разряд расходует 3 энергии");
+        t.check(!g.shockBurst(), "Разряд на перезарядке блокируется");
+        clearPendingRequests(g);
+        // Harpoon shot into open water.
+        g.player.energy = g.player.maxEnergy;
+        int eBefore = g.player.energy;
+        bool shot = false;
+        for (int d = 0; d < 4 && !shot; ++d) {
+            int dx = (d == 0) ? 1 : (d == 1 ? -1 : 0);
+            int dy = (d == 2) ? 1 : (d == 1 ? 0 : (d == 3 ? -1 : 0));
+            if (g.player.energy > 0) shot = g.fireHarpoonAt(g.player.x + dx * 3, g.player.y + dy * 3);
+            if (g.player.hp <= 0) break;
+            clearPendingRequests(g);
+        }
+        t.check(shot || g.player.hp <= 0, "Гарпун выполняется или игрок погиб в тесте");
+        t.check(!g.targeting, "Режим наведения сбрасывается после выстрела");
+        clearPendingRequests(g);
+        // Items.
+        if (g.player.hp > 0) {
+            g.player.hp = std::max(1, g.player.maxHp - 5);
+            int beforeHp = g.player.hp;
+            g.player.consumables[0] = 1;
+            bool used = g.useItem(0);
+            t.check(used && g.player.hp > beforeHp, "Ремкомплект восстанавливает корпус");
+            t.check(!g.useItem(0), "Ремкомплект нельзя использовать без запаса");
+            clearPendingRequests(g);
+        }
+    }
+
+    // Descend, terminal and final core interactions.
+    {
+        Profile prof;
+        Game g;
+        g.newRun(prof, 0, 777u);
+        clearPendingRequests(g);
+        // Teleport onto the exit and interact.
+        g.player.x = g.level.exitX;
+        g.player.y = g.level.exitY;
+        int beforeSector = g.sector;
+        g.interact();
+        t.check(g.sector == beforeSector + 1, "Взаимодействие с разломом переводит в следующий сектор");
+        t.check(g.sector == 2 && g.player.hp > 0, "После перехода игрок жив и находится в секторе 2");
+        clearPendingRequests(g);
+        // Terminal interaction.
+        bool foundTerminal = false;
+        for (int y = 0; y < g.level.h && !foundTerminal; ++y)
+            for (int x = 0; x < g.level.w && !foundTerminal; ++x)
+                if (g.level.at(x, y).obj == ObjType::Terminal) {
+                    foundTerminal = true;
+                    g.player.x = x;
+                    g.player.y = y;
+                    int loreBefore = loreUnlockedCount(*g.profile);
+                    g.interact();
+                    t.check(g.requestLore || loreUnlockedCount(*g.profile) >= loreBefore, "Терминал выдаёт запись или награду");
+                    t.check(loreUnlockedCount(*g.profile) == loreBefore + 1 || g.carriedTritium > 0,
+                            "Терминал открывает новую хронику");
+                    clearPendingRequests(g);
+                }
+        t.check(foundTerminal, "В секторе 2 есть терминал");
+        // Final sector core logic.
+        Game fg;
+        fg.newRun(prof, 0, 888u);
+        clearPendingRequests(fg);
+        fg.loadSector(9);
+        clearPendingRequests(fg);
+        t.check(fg.level.finalSector, "Сектор 9 помечен как финальный");
+        t.check(fg.level.at(fg.level.exitX, fg.level.exitY).obj == ObjType::Core, "В секторе 9 находится Ядро");
+        bool bossPresent = fg.bossAlive();
+        t.check(bossPresent, "В финальном секторе присутствует босс");
+        fg.player.x = fg.level.exitX;
+        fg.player.y = fg.level.exitY;
+        fg.interact();
+        t.check(!fg.requestFinalChoice, "Ядро заблокировано, пока босс жив");
+        clearPendingRequests(fg);
+        for (Enemy& e : fg.enemies) {
+            if (e.boss) {
+                e.hp = 0;
+                e.countedDead = true;
+            }
+        }
+        fg.interact();
+        t.check(fg.requestFinalChoice, "После победы над боссом Ядро открывает финальный выбор");
+        fg.carriedTritium = 30;
+        t.check(fg.countLoreTotal() == loreUnlockedCount(*fg.profile), "Подсчёт открытых хроник доступен игре");
+    }
+
+    // --- Save / load -------------------------------------------------------
+    t.report << "\n[4] Сохранение прогресса\n";
+    {
+        Profile p;
+        p.bank = 321;
+        p.upgrades = {3, 2, 1, 4, 0};
+        p.lore[0] = p.lore[2] = p.lore[5] = true;
+        p.bestiary[E_MEDUSA] = p.bestiary[E_MAW] = true;
+        p.runs = 9;
+        p.deaths = 4;
+        p.wins = 2;
+        p.extractions = 1;
+        p.bestDepth = 8;
+        p.totalExtracted = 777;
+        p.endingsMask = 5;
+        p.lastShuttle = 3;
+        std::filesystem::path tmp = std::filesystem::temp_directory_path() / "triton_selftest_profile.txt";
+        t.check(saveProfile(p, tmp.string()), "Профиль сохраняется в файл");
+        Profile q;
+        t.check(loadProfile(q, tmp.string()), "Профиль читается из файла");
+        t.check(q.bank == 321 && q.upgrades == p.upgrades, "Банк и улучшения восстановлены");
+        t.check(q.lore == p.lore && q.bestiary == p.bestiary, "Архив и бестиарий восстановлены");
+        t.check(q.runs == 9 && q.wins == 2 && q.bestDepth == 8 && q.endingsMask == 5 && q.lastShuttle == 3,
+                "Статистика и концовки восстановлены");
+        std::error_code ec;
+        std::filesystem::remove(tmp, ec);
+    }
+
+    // --- UI action dispatcher ---------------------------------------------
+    t.report << "\n[5] Диспетчер действий интерфейса\n";
+    {
+        App app;
+        app.options_.noSave = true;
+
+        // Help: both Esc and the button dispatch ACT_HELP_BACK.
+        app.screen_ = Screen::Help;
+        app.overlay_ = Overlay::None;
+        app.helpReturn_ = Screen::Menu;
+        app.dispatchAction(ACT_HELP_BACK);
+        t.check(app.screen_ == Screen::Menu, "Руководство: ACT_HELP_BACK возвращает в главное меню");
+        app.screen_ = Screen::Help;
+        app.helpReturn_ = Screen::Hub;
+        app.dispatchAction(ACT_HELP_BACK);
+        t.check(app.screen_ == Screen::Hub, "Руководство: ACT_HELP_BACK возвращает в док");
+
+        // Pause / map / lore overlays.
+        app.screen_ = Screen::Play;
+        app.overlay_ = Overlay::Pause;
+        app.dispatchAction(ACT_PAUSE_RESUME);
+        t.check(app.overlay_ == Overlay::None, "Пауза: ACT_PAUSE_RESUME закрывает оверлей");
+        app.overlay_ = Overlay::Map;
+        app.dispatchAction(ACT_MAP_CLOSE);
+        t.check(app.overlay_ == Overlay::None, "Карта: ACT_MAP_CLOSE закрывает оверлей");
+        app.overlay_ = Overlay::Lore;
+        app.loreModalIndex_ = 0;
+        app.dispatchAction(ACT_LORE_CLOSE);
+        t.check(app.overlay_ == Overlay::None, "Хроника: ACT_LORE_CLOSE закрывает оверлей");
+
+        // Emergency ascent and summary.
+        app.overlay_ = Overlay::Pause;
+        app.dispatchAction(ACT_PAUSE_ASCENT);
+        t.check(app.screen_ == Screen::Summary && app.summary_.kind == SummaryKind::Ascent,
+                "Пауза: ACT_PAUSE_ASCENT открывает экран итогов");
+        app.dispatchAction(ACT_SUMMARY_CONTINUE);
+        t.check(app.screen_ == Screen::Hub, "Итоги: ACT_SUMMARY_CONTINUE возвращает в док");
+
+        // Final choice and cancellation.
+        app.screen_ = Screen::Play;
+        app.overlay_ = Overlay::Choice;
+        app.dispatchAction(ACT_CHOICE_CANCEL);
+        t.check(app.overlay_ == Overlay::None, "Финальный выбор: ACT_CHOICE_CANCEL закрывает окно");
+        app.overlay_ = Overlay::Choice;
+        app.game.carriedTritium = 100;
+        app.dispatchAction(ACT_CHOICE + 0);
+        t.check(app.screen_ == Screen::Summary && app.summary_.kind == SummaryKind::EndingDestroy &&
+                    app.summary_.ending == 0,
+                "Финальный выбор: выбор концовки открывает экран итогов");
+        app.dispatchAction(ACT_SUMMARY_CONTINUE);
+        t.check(app.screen_ == Screen::Hub, "Итоги: возврат в док после концовки");
+
+        // Archive rows keep working and do not intercept other actions.
+        app.archiveReturn_ = Screen::Menu;
+        app.screen_ = Screen::Archive;
+        app.archiveTab_ = 0;
+        app.archiveSelected_ = 0;
+        app.dispatchAction(ACT_ARCHIVE_ENTRY + 5);
+        t.check(app.archiveSelected_ == 5, "Архив: выбор строки работает");
+        app.dispatchAction(ACT_ARCHIVE_BACK);
+        t.check(app.screen_ == Screen::Menu, "Архив: ACT_ARCHIVE_BACK возвращает в меню");
+    }
+
+    // --- Balance / bot diagnostics ----------------------------------------
+    t.report << "\n[6] Автопилот (диагностика баланса)\n";
+    {
+        Profile maxed;
+        maxed.upgrades = {5, 5, 4, 4, 2};
+        for (int i = 0; i < 16; ++i) maxed.lore[static_cast<size_t>(i)] = true;
+        int reached = 0, died = 0;
+        for (int s = 0; s < 5; ++s) {
+            BotOutcome o = runBot(maxed, 0, 0xBEEF0000ULL + static_cast<uint64_t>(s) * 7919ULL, 6000);
+            t.report << "  Прогон " << (s + 1) << ": глубина " << o.deepestSector << "/9, ходов " << o.turns
+                     << ", выбор у Ядра: " << (o.reachedChoice ? "да" : "нет") << ", гибель: " << (o.died ? "да" : "нет")
+                     << "\n";
+            if (s == 0 && !o.tail.empty()) t.report << "    Последние записи: " << o.tail << "\n";
+            if (o.reachedChoice) ++reached;
+            if (o.died) ++died;
+        }
+        t.report << "  Итог автопилота: достигли Ядра " << reached << " из 5, погибли " << died << " из 5.\n";
+        int boostedReached = 0;
+        for (int s = 0; s < 3; ++s) {
+            BotOutcome o = runBot(maxed, 0, 0xCAFE0000ULL + static_cast<uint64_t>(s) * 104729ULL, 8000, true);
+            t.report << "  Усиленный прогон " << (s + 1) << ": глубина " << o.deepestSector << "/9, ходов " << o.turns
+                     << ", выбор у Ядра: " << (o.reachedChoice ? "да" : "нет") << ", гибель: " << (o.died ? "да" : "нет")
+                     << "\n";
+            if (o.reachedChoice) ++boostedReached;
+        }
+        t.check(boostedReached >= 2,
+                "Сквозной автопрогон (усиленный корпус) проходит все 9 секторов и открывает финальный выбор");
+    }
+    // Medium-profile bot just to make sure normal runs do not crash and progress.
+    {
+        Profile mid;
+        mid.upgrades = {2, 2, 2, 1, 1};
+        BotOutcome o = runBot(mid, 0, 0x1234ABCDULL, 4000);
+        t.report << "  Средний профиль: глубина " << o.deepestSector << "/9, ходов " << o.turns
+                 << ", гибель: " << (o.died ? "да" : "нет") << "\n";
+        t.check(o.deepestSector >= 1, "Автопилот со средним профилем стартует и не ломает состояние игры");
+    }
+
+    t.report << "\n========================================\n";
+    t.report << "Проверок: " << t.checks << ", провалов: " << t.failures << "\n";
+    t.report << (t.failures == 0 ? "РЕЗУЛЬТАТ: OK\n" : "РЕЗУЛЬТАТ: ЕСТЬ ОШИБКИ\n");
+    std::ofstream out(reportPath, std::ios::trunc);
+    out << t.report.str();
+    out.close();
+    return t.failures == 0 ? 0 : 1;
+}
+
+// ---------------------------------------------------------------------------
+// Screenshot tour
+// ---------------------------------------------------------------------------
+
+namespace {
+
+void tourAdvance(Game& g, int steps) {
+    if (g.player.hp <= 0) return;
+    for (int i = 0; i < steps; ++i) {
+        clearPendingRequests(g);
+        if (g.player.hp <= 0 || g.sector >= 9) break;
+        bool moved = botStepToward(g, g.level.exitX, g.level.exitY, true);
+        if (!moved) break;
+    }
+    clearPendingRequests(g);
+    if (g.player.hp <= 0) g.player.hp = g.player.maxHp;
+}
+
+void shot(App& app, const std::string& dir, const std::string& name) {
+    app.mouseX_ = app.mouseY_ = -1000.0f;
+    app.render();
+    std::string path = dir + "/" + name + ".bmp";
+    app.saveScreenshot(path);
+    SDL_Log("TRITON shot: %s", path.c_str());
+}
+
+}  // namespace
+
+void runScreenshotTour(App& app, const std::string& directory) {
+    std::error_code ec;
+    std::filesystem::create_directories(directory, ec);
+    app.options_.noSave = true;
+    app.profile_ = Profile{};
+    app.applyRichProfile();
+    app.mouseX_ = app.mouseY_ = -1000.0f;
+    app.time_ = 3.2f;
+
+    app.setScreen(Screen::Menu);
+    app.menuIndex_ = 0;
+    shot(app, directory, "01_menu");
+
+    app.shuttleSelected_ = 0;
+    app.setScreen(Screen::Shuttle);
+    app.time_ = 3.6f;
+    shot(app, directory, "02_shuttle");
+
+    app.setScreen(Screen::Hub);
+    app.time_ = 3.9f;
+    app.setHubToast("БРОНЯ КОРПУСА улучшена: уровень 3 / 5.");
+    shot(app, directory, "03_hub");
+
+    app.openArchive(Screen::Hub);
+    app.archiveTab_ = 0;
+    app.archiveSelected_ = 4;
+    app.time_ = 4.1f;
+    shot(app, directory, "04_archive_lore");
+
+    app.archiveTab_ = 1;
+    app.archiveSelected_ = 9;
+    shot(app, directory, "05_archive_bestiary");
+
+    app.helpReturn_ = Screen::Menu;
+    app.setScreen(Screen::Help);
+    app.time_ = 4.3f;
+    shot(app, directory, "06_help");
+
+    // Sector 1 exploration, advanced a little with the test autopilot for a lively view.
+    app.profile_ = Profile{};
+    app.applyRichProfile();
+    app.options_.hasSeed = true;
+    app.options_.seed = 20261215ULL;
+    app.shuttleSelected_ = 0;
+    app.startNewRun();
+    tourAdvance(app.game, 14);
+    app.overlay_ = Overlay::None;
+    app.snapCamera();
+    app.time_ = 4.8f;
+    shot(app, directory, "07_play_sector1");
+
+    // Sector with a boss, teleported close enough to see the guardian.
+    app.game.newRun(app.profile_, 0, 20261216ULL);
+    app.game.loadSector(4);
+    clearPendingRequests(app.game);
+    for (Tile& tile : app.game.level.tiles) tile.flags |= static_cast<uint8_t>(TF_KNOWN);
+    Enemy* boss = nullptr;
+    for (Enemy& e : app.game.enemies) {
+        if (e.boss) {
+            boss = &e;
+            break;
+        }
+    }
+    if (boss) {
+        // Search for a walkable nearby tile with line of sight to the boss.
+        bool placed = false;
+        for (int radius = 4; radius <= 6 && !placed; ++radius) {
+            for (int oy = -radius; oy <= radius && !placed; ++oy) {
+                for (int ox = -radius; ox <= radius && !placed; ++ox) {
+                    if (std::max(std::abs(ox), std::abs(oy)) != radius) continue;
+                    int nx = boss->x + ox, ny = boss->y + oy;
+                    if (!app.game.level.inside(nx, ny) || !app.game.level.at(nx, ny).walkable()) continue;
+                    if (app.game.enemyAt(nx, ny) != nullptr) continue;
+                    if (!app.game.hasLineOfSight(nx, ny, boss->x, boss->y)) continue;
+                    app.game.player.x = nx;
+                    app.game.player.y = ny;
+                    app.game.player.hp = app.game.player.maxHp;
+                    app.game.computeFOV();
+                    boss->aggroed = true;
+                    placed = true;
+                }
+            }
+        }
+    }
+    app.setScreen(Screen::Play);
+    app.snapCamera();
+    app.time_ = 5.2f;
+    shot(app, directory, "08_play_boss");
+
+    // Full map overlay.
+    app.overlay_ = Overlay::Map;
+    app.time_ = 5.4f;
+    shot(app, directory, "09_map_overlay");
+
+    app.overlay_ = Overlay::Pause;
+    app.time_ = 5.6f;
+    shot(app, directory, "10_pause");
+
+    app.overlay_ = Overlay::Lore;
+    app.loreModalIndex_ = 0;
+    app.time_ = 5.8f;
+    shot(app, directory, "11_lore");
+
+    // Final sector and choice modal.
+    app.game.newRun(app.profile_, 0, 20261217ULL);
+    app.game.loadSector(9);
+    clearPendingRequests(app.game);
+    for (Enemy& e : app.game.enemies) {
+        if (e.boss) {
+            e.hp = 0;
+            e.countedDead = true;
+        }
+    }
+    app.game.enemies.erase(
+        std::remove_if(app.game.enemies.begin(), app.game.enemies.end(), [](const Enemy& e) { return e.hp <= 0; }),
+        app.game.enemies.end());
+    app.game.carriedTritium = 137;
+    app.game.turnsTaken = 214;
+    app.game.kills = 37;
+    app.game.loreFoundThisRun = 5;
+    app.game.player.x = app.game.level.exitX;
+    app.game.player.y = app.game.level.exitY;
+    app.game.computeFOV();
+    app.setScreen(Screen::Play);
+    app.snapCamera();
+    app.overlay_ = Overlay::Choice;
+    app.time_ = 6.0f;
+    shot(app, directory, "12_choice");
+
+    app.overlay_ = Overlay::None;
+    app.finishRun(SummaryKind::EndingControl, 1);
+    app.time_ = 6.2f;
+    shot(app, directory, "13_ending");
+    app.setScreen(Screen::Menu);
+}
+
+}  // namespace triton

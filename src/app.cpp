@@ -1,0 +1,1046 @@
+#include "app.h"
+
+#include "selftest.h"
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace triton {
+
+namespace {
+
+bool parseSeedArg(const char* s, uint64_t& out) {
+    if (!s || !*s) return false;
+    char* end = nullptr;
+    errno = 0;
+    unsigned long long v = std::strtoull(s, &end, 10);
+    if (errno != 0 || end == s || *end != '\0') return false;
+    out = static_cast<uint64_t>(v);
+    return true;
+}
+
+int dirFromScancode(int sc, int& dx, int& dy) {
+    dx = dy = 0;
+    switch (sc) {
+        case SDL_SCANCODE_W:
+        case SDL_SCANCODE_UP:
+        case SDL_SCANCODE_KP_8: dy = -1; return 1;
+        case SDL_SCANCODE_S:
+        case SDL_SCANCODE_DOWN:
+        case SDL_SCANCODE_KP_2: dy = 1; return 1;
+        case SDL_SCANCODE_A:
+        case SDL_SCANCODE_LEFT:
+        case SDL_SCANCODE_KP_4: dx = -1; return 1;
+        case SDL_SCANCODE_D:
+        case SDL_SCANCODE_RIGHT:
+        case SDL_SCANCODE_KP_6: dx = 1; return 1;
+        case SDL_SCANCODE_Y:
+        case SDL_SCANCODE_KP_7: dx = -1; dy = -1; return 1;
+        case SDL_SCANCODE_U:
+        case SDL_SCANCODE_KP_9: dx = 1; dy = -1; return 1;
+        case SDL_SCANCODE_B:
+        case SDL_SCANCODE_KP_1: dx = -1; dy = 1; return 1;
+        case SDL_SCANCODE_N:
+        case SDL_SCANCODE_KP_3: dx = 1; dy = 1; return 1;
+        default: return 0;
+    }
+}
+
+}  // namespace
+
+App::App() = default;
+App::~App() { cleanup(); }
+
+bool App::init(int argc, char** argv) {
+    options_ = AppOptions{};
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--no-save") options_.noSave = true;
+        else if (a == "--rich") options_.richProfile = true;
+        else if (a == "--mute") options_.mute = true;
+        else if (a == "--shots" && i + 1 < argc) {
+            options_.shots = true;
+            options_.shotsDir = argv[++i];
+            options_.noSave = true;
+        } else if (a == "--seed" && i + 1 < argc) {
+            uint64_t v = 0;
+            if (parseSeedArg(argv[i + 1], v)) {
+                options_.hasSeed = true;
+                options_.seed = v;
+                ++i;
+            }
+        }
+    }
+    if (options_.shots) options_.noSave = true;
+
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "ТРИТОН", SDL_GetError(), nullptr);
+        return false;
+    }
+
+    // Locate assets next to the executable, falling back to the working directory.
+    const char* base = SDL_GetBasePath();
+    assetDir_ = base ? (std::string(base) + "assets/") : std::string("assets/");
+    {
+        FILE* f = std::fopen((assetDir_ + "fonts/Play-Regular.ttf").c_str(), "rb");
+        if (f) std::fclose(f);
+        else assetDir_ = "assets/";
+    }
+    savePath_ = defaultProfilePath();
+    if (!options_.noSave) loadProfile(profile_, savePath_);
+    if (options_.richProfile) applyRichProfile();
+
+    if (options_.shots) {
+        if (!initOffscreen()) {
+            SDL_Log("TRITON: offscreen initialisation failed");
+            return false;
+        }
+        active_ = true;
+        time_ = 3.2f;
+        runScreenshotTour(*this, options_.shotsDir);
+        quitAfterInit_ = true;
+        return true;
+    }
+
+    if (!initWindow()) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "ТРИТОН",
+                                 "Не удалось запустить SDL3-рендерер или загрузить ресурсы из папки assets.",
+                                 window_);
+        return false;
+    }
+    active_ = true;
+    audio_.setMode(MusicMode::Menu);
+    screen_ = Screen::Menu;
+    menuIndex_ = 0;
+    shuttleSelected_ = clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
+    snapCameraNext_ = true;
+    perfLast_ = SDL_GetPerformanceCounter();
+    time_ = 0.0f;
+    return true;
+}
+
+bool App::initCommon(const std::string& assetDir) {
+    assetDir_ = assetDir;
+    if (!gfx_.init(renderer_, assetDir_)) {
+        return false;
+    }
+    if (!offscreen_) {
+        audio_.init();
+        if (options_.mute) audio_.setMuted(true);
+    }
+    RNG rng(0xB0BB1E5EEDULL);
+    bubbles_.clear();
+    for (int i = 0; i < 64; ++i) {
+        Bubble b;
+        b.x = rng.unit();
+        b.y = rng.unit();
+        b.r = 0.8f + rng.unit() * 2.2f;
+        b.speed = 8.0f + rng.unit() * 24.0f;
+        b.phase = rng.unit() * 6.28318f;
+        b.alpha = 34.0f + rng.unit() * 92.0f;
+        bubbles_.push_back(b);
+    }
+    perfLast_ = SDL_GetPerformanceCounter();
+    return true;
+}
+
+bool App::initWindow() {
+    window_ = SDL_CreateWindow("ТРИТОН — Глубины Трития", SCREEN_W, SCREEN_H, SDL_WINDOW_RESIZABLE);
+    if (!window_) {
+        SDL_Log("TRITON: SDL_CreateWindow failed: %s", SDL_GetError());
+        return false;
+    }
+    SDL_SetWindowMinimumSize(window_, 960, 540);
+    renderer_ = SDL_CreateRenderer(window_, nullptr);
+    if (!renderer_) {
+        SDL_Log("TRITON: SDL_CreateRenderer failed: %s", SDL_GetError());
+        return false;
+    }
+    SDL_SetRenderVSync(renderer_, 1);
+    frameTarget_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, SCREEN_W,
+                                     SCREEN_H);
+    if (!frameTarget_) {
+        SDL_Log("TRITON: failed to create frame target: %s", SDL_GetError());
+        return false;
+    }
+    SDL_SetTextureScaleMode(frameTarget_, SDL_SCALEMODE_NEAREST);
+    SDL_SetTextureBlendMode(frameTarget_, SDL_BLENDMODE_NONE);
+    offscreen_ = false;
+    if (!initCommon(assetDir_)) {
+        SDL_Log("TRITON: initCommon failed");
+        return false;
+    }
+    rebuildOutputLayout();
+    return true;
+}
+
+bool App::initOffscreen() {
+    offscreen_ = true;
+    offscreenSurface_ = SDL_CreateSurface(SCREEN_W, SCREEN_H, SDL_PIXELFORMAT_XRGB8888);
+    if (!offscreenSurface_) {
+        SDL_Log("TRITON: SDL_CreateSurface failed: %s", SDL_GetError());
+        return false;
+    }
+    renderer_ = SDL_CreateSoftwareRenderer(offscreenSurface_);
+    if (!renderer_) {
+        SDL_Log("TRITON: SDL_CreateSoftwareRenderer failed: %s", SDL_GetError());
+        return false;
+    }
+    if (!initCommon(assetDir_)) {
+        SDL_Log("TRITON: initCommon failed");
+        return false;
+    }
+    rebuildOutputLayout();
+    return true;
+}
+
+void App::cleanup() {
+    if (active_ && !options_.noSave && !offscreen_ && !savePath_.empty()) {
+        saveProfile(profile_, savePath_);
+    }
+    active_ = false;
+    audio_.shutdown();
+    gfx_.shutdown();
+    if (cursor_) {
+        SDL_DestroyCursor(cursor_);
+        cursor_ = nullptr;
+    }
+    if (frameTarget_) {
+        SDL_DestroyTexture(frameTarget_);
+        frameTarget_ = nullptr;
+    }
+    if (renderer_) {
+        SDL_DestroyRenderer(renderer_);
+        renderer_ = nullptr;
+    }
+    if (window_) {
+        SDL_DestroyWindow(window_);
+        window_ = nullptr;
+    }
+    if (offscreenSurface_) {
+        SDL_DestroySurface(offscreenSurface_);
+        offscreenSurface_ = nullptr;
+    }
+}
+
+void App::rebuildOutputLayout() {
+    if (offscreen_) {
+        outW_ = SCREEN_W;
+        outH_ = SCREEN_H;
+        outScale_ = 1.0f;
+        outDest_ = Rect{0, 0, SCREEN_W, SCREEN_H};
+        return;
+    }
+    int w = SCREEN_W, h = SCREEN_H;
+    if (renderer_) SDL_GetRenderOutputSize(renderer_, &w, &h);
+    if (w <= 0 || h <= 0) {
+        w = SCREEN_W;
+        h = SCREEN_H;
+    }
+    outW_ = w;
+    outH_ = h;
+    float sc = std::min(static_cast<float>(w) / SCREEN_W, static_cast<float>(h) / SCREEN_H);
+    if (sc <= 0.0f) sc = 1.0f;
+    outScale_ = sc;
+    float dw = SCREEN_W * sc, dh = SCREEN_H * sc;
+    outDest_ = Rect{(w - dw) * 0.5f, (h - dh) * 0.5f, dw, dh};
+}
+
+void App::updateMouseFromWindow(float wx, float wy) {
+    if (offscreen_ || !window_) {
+        mouseX_ = mouseY_ = -1000.0f;
+        return;
+    }
+    rebuildOutputLayout();
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(window_, &ww, &wh);
+    if (ww <= 0 || wh <= 0 || outDest_.w <= 0 || outDest_.h <= 0) {
+        mouseX_ = mouseY_ = -1000.0f;
+        return;
+    }
+    float px = wx * (static_cast<float>(outW_) / ww);
+    float py = wy * (static_cast<float>(outH_) / wh);
+    mouseX_ = (px - outDest_.x) * SCREEN_W / outDest_.w;
+    mouseY_ = (py - outDest_.y) * SCREEN_H / outDest_.h;
+}
+
+void App::updateMouseFromState() {
+    if (offscreen_ || !window_) {
+        mouseX_ = mouseY_ = -1000.0f;
+        return;
+    }
+    float x = 0.0f, y = 0.0f;
+    SDL_GetMouseState(&x, &y);
+    updateMouseFromWindow(x, y);
+}
+
+bool App::saveScreenshot(const std::string& path) {
+    if (!renderer_) return false;
+    SDL_Surface* ss = SDL_RenderReadPixels(renderer_, nullptr);
+    if (!ss) {
+        SDL_Log("TRITON: SDL_RenderReadPixels failed: %s", SDL_GetError());
+        return false;
+    }
+    bool ok = SDL_SaveBMP(ss, path.c_str());
+    if (!ok) SDL_Log("TRITON: SDL_SaveBMP(%s) failed: %s", path.c_str(), SDL_GetError());
+    SDL_DestroySurface(ss);
+    return ok;
+}
+
+// ---------------------------------------------------------------------------
+// Events and input
+// ---------------------------------------------------------------------------
+
+bool App::handleEvent(const SDL_Event& ev) {
+    if (ev.type == SDL_EVENT_QUIT) return false;
+    if (ev.type == SDL_EVENT_WINDOW_RESIZED || ev.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+        ev.type == SDL_EVENT_WINDOW_MAXIMIZED || ev.type == SDL_EVENT_WINDOW_RESTORED) {
+        rebuildOutputLayout();
+        updateMouseFromState();
+        return true;
+    }
+    if (ev.type == SDL_EVENT_MOUSE_MOTION) {
+        updateMouseFromWindow(ev.motion.x, ev.motion.y);
+        return true;
+    }
+    if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) {
+        updateMouseFromWindow(ev.button.x, ev.button.y);
+        // In aiming mode a click on the map fires the harpoon.
+        if (screen_ == Screen::Play && overlay_ == Overlay::None && game.targeting) {
+            Rect mapArea{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
+            if (mapArea.contains(mouseX_, mouseY_) && game.level.w > 0) {
+                int camX = static_cast<int>(std::lround(cameraX_));
+                int camY = static_cast<int>(std::lround(cameraY_));
+                int tx = camX + static_cast<int>(std::floor((mouseX_ - PLAY_MAP_X) / TILE));
+                int ty = camY + static_cast<int>(std::floor((mouseY_ - PLAY_MAP_Y) / TILE));
+                if (game.level.inside(tx, ty)) doFireHarpoon(tx, ty);
+                return true;
+            }
+        }
+        for (auto it = buttons_.rbegin(); it != buttons_.rend(); ++it) {
+            if (it->rect.contains(mouseX_, mouseY_)) {
+                if (it->enabled) dispatchAction(it->action);
+                else audio_.play(Sfx::Error, 0.6f);
+                return true;
+            }
+        }
+        return true;
+    }
+    if (ev.type == SDL_EVENT_KEY_DOWN) {
+        if (ev.key.repeat) return true;
+        int sc = ev.key.scancode;
+        if (sc == SDL_SCANCODE_F10) {
+            audio_.toggleMute();
+            return true;
+        }
+        if (sc == SDL_SCANCODE_F11) {
+            if (window_) {
+                bool isFull = (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
+                SDL_SetWindowFullscreen(window_, !isFull);
+            }
+            return true;
+        }
+        handleKey(ev.key.key, sc);
+        return true;
+    }
+    return true;
+}
+
+void App::handleKey(const SDL_Keycode& key, int sc) {
+    (void)key;
+    auto activateMenu = [&](int idx) {
+        switch (idx) {
+            case 0: dispatchAction(ACT_MENU_DIVE); break;
+            case 1: dispatchAction(ACT_MENU_ARCHIVE); break;
+            case 2: dispatchAction(ACT_MENU_HELP); break;
+            default: dispatchAction(ACT_MENU_QUIT); break;
+        }
+    };
+    if (overlay_ != Overlay::None) {
+        if (overlay_ == Overlay::Pause) {
+            if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER)
+                dispatchAction(ACT_PAUSE_RESUME);
+            else if (sc == SDL_SCANCODE_A) dispatchAction(ACT_PAUSE_ASCENT);
+            return;
+        }
+        if (overlay_ == Overlay::Map) {
+            if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_M || sc == SDL_SCANCODE_TAB)
+                dispatchAction(ACT_MAP_CLOSE);
+            return;
+        }
+        if (overlay_ == Overlay::Lore) {
+            if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_E || sc == SDL_SCANCODE_RETURN ||
+                sc == SDL_SCANCODE_SPACE || sc == SDL_SCANCODE_KP_ENTER)
+                dispatchAction(ACT_LORE_CLOSE);
+            return;
+        }
+        if (overlay_ == Overlay::Choice) {
+            if (sc == SDL_SCANCODE_ESCAPE) dispatchAction(ACT_CHOICE_CANCEL);
+            else if (sc == SDL_SCANCODE_1) dispatchAction(ACT_CHOICE + 0);
+            else if (sc == SDL_SCANCODE_2) dispatchAction(ACT_CHOICE + 1);
+            else if (sc == SDL_SCANCODE_3) dispatchAction(ACT_CHOICE + 2);
+            return;
+        }
+    }
+
+    switch (screen_) {
+        case Screen::Menu: {
+            if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) {
+                menuIndex_ = (menuIndex_ + 3) % 4;
+                audio_.play(Sfx::UiMove);
+            } else if (sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_S) {
+                menuIndex_ = (menuIndex_ + 1) % 4;
+                audio_.play(Sfx::UiMove);
+            } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE) {
+                activateMenu(menuIndex_);
+            }
+            break;
+        }
+        case Screen::Shuttle: {
+            int picked = -1;
+            if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_5) picked = sc - SDL_SCANCODE_1;
+            if (sc >= SDL_SCANCODE_KP_1 && sc <= SDL_SCANCODE_KP_5) picked = sc - SDL_SCANCODE_KP_1;
+            if (picked >= 0 && picked < static_cast<int>(shuttleDefs().size()))
+                dispatchAction(ACT_SHUTTLE_PICK + picked);
+            else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE)
+                dispatchAction(ACT_SHUTTLE_START);
+            else if (sc == SDL_SCANCODE_ESCAPE) dispatchAction(ACT_SHUTTLE_BACK);
+            else if (sc == SDL_SCANCODE_LEFT && shuttleSelected_ > 0)
+                dispatchAction(ACT_SHUTTLE_PICK + shuttleSelected_ - 1);
+            else if (sc == SDL_SCANCODE_RIGHT &&
+                     shuttleSelected_ + 1 < static_cast<int>(shuttleDefs().size()))
+                dispatchAction(ACT_SHUTTLE_PICK + shuttleSelected_ + 1);
+            break;
+        }
+        case Screen::Hub: {
+            if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE)
+                dispatchAction(ACT_HUB_DIVE);
+            else if (sc == SDL_SCANCODE_A) dispatchAction(ACT_HUB_ARCHIVE);
+            else if (sc == SDL_SCANCODE_ESCAPE) dispatchAction(ACT_HUB_MENU);
+            else if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_5)
+                dispatchAction(ACT_HUB_UPGRADE + (sc - SDL_SCANCODE_1));
+            break;
+        }
+        case Screen::Archive: {
+            int count = archiveTab_ == 0 ? static_cast<int>(loreDefs().size()) : static_cast<int>(enemyDefs().size());
+            if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE) dispatchAction(ACT_ARCHIVE_BACK);
+            else if (sc == SDL_SCANCODE_TAB)
+                dispatchAction(archiveTab_ == 0 ? ACT_ARCHIVE_TAB_BESTIARY : ACT_ARCHIVE_TAB_LORE);
+            else if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) {
+                archiveSelected_ = (archiveSelected_ + count - 1) % count;
+                audio_.play(Sfx::UiMove);
+            } else if (sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_S) {
+                archiveSelected_ = (archiveSelected_ + 1) % count;
+                audio_.play(Sfx::UiMove);
+            } else if (sc == SDL_SCANCODE_PAGEUP) {
+                archiveSelected_ = (archiveSelected_ + count - 5) % count;
+                audio_.play(Sfx::UiMove);
+            } else if (sc == SDL_SCANCODE_PAGEDOWN) {
+                archiveSelected_ = (archiveSelected_ + 5) % count;
+                audio_.play(Sfx::UiMove);
+            } else if (sc == SDL_SCANCODE_1) dispatchAction(ACT_ARCHIVE_TAB_LORE);
+            else if (sc == SDL_SCANCODE_2) dispatchAction(ACT_ARCHIVE_TAB_BESTIARY);
+            break;
+        }
+        case Screen::Help: {
+            if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_SPACE ||
+                sc == SDL_SCANCODE_KP_ENTER)
+                dispatchAction(ACT_HELP_BACK);
+            break;
+        }
+        case Screen::Summary: {
+            if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_SPACE ||
+                sc == SDL_SCANCODE_KP_ENTER)
+                dispatchAction(ACT_SUMMARY_CONTINUE);
+            break;
+        }
+        case Screen::Play: {
+            handlePlayKey(sc);
+            break;
+        }
+    }
+}
+
+void App::handlePlayKey(int sc) {
+    if (game.targeting) {
+        if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_F) {
+            game.cancelAim();
+            audio_.play(Sfx::UiMove);
+            return;
+        }
+        int dx = 0, dy = 0;
+        if (dirFromScancode(sc, dx, dy)) {
+            doFireHarpoon(game.player.x + dx * game.player.range, game.player.y + dy * game.player.range);
+        }
+        return;
+    }
+    int dx = 0, dy = 0;
+    if (dirFromScancode(sc, dx, dy)) {
+        doMove(dx, dy);
+        return;
+    }
+    switch (sc) {
+        case SDL_SCANCODE_SPACE:
+        case SDL_SCANCODE_KP_5:
+        case SDL_SCANCODE_PERIOD:
+            doWait();
+            break;
+        case SDL_SCANCODE_F:
+            if (game.beginAim()) audio_.play(Sfx::UiClick, 0.6f);
+            else audio_.play(Sfx::Error, 0.7f);
+            break;
+        case SDL_SCANCODE_G:
+            doSonar();
+            break;
+        case SDL_SCANCODE_R:
+            doShock();
+            break;
+        case SDL_SCANCODE_E:
+            doInteract();
+            break;
+        case SDL_SCANCODE_1:
+            doUseItem(0);
+            break;
+        case SDL_SCANCODE_2:
+            doUseItem(1);
+            break;
+        case SDL_SCANCODE_3:
+            doUseItem(2);
+            break;
+        case SDL_SCANCODE_M:
+        case SDL_SCANCODE_TAB:
+            overlay_ = Overlay::Map;
+            audio_.play(Sfx::UiClick, 0.6f);
+            break;
+        case SDL_SCANCODE_ESCAPE:
+            overlay_ = Overlay::Pause;
+            audio_.play(Sfx::UiClick, 0.6f);
+            break;
+        default:
+            break;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Gameplay action wrappers
+// ---------------------------------------------------------------------------
+
+void App::doMove(int dx, int dy) {
+    int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
+    int prevSector = game.sector;
+    bool hadEnemy = game.enemyAt(game.player.x + dx, game.player.y + dy) != nullptr;
+    bool ok = game.tryMove(dx, dy);
+    if (ok) {
+        if (hadEnemy) audio_.play(Sfx::Hit, 0.85f);
+        else audio_.play(Sfx::UiMove, 0.35f);
+    }
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+}
+
+void App::doFireHarpoon(int tx, int ty) {
+    int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
+    int prevSector = game.sector;
+    bool ok = game.fireHarpoonAt(tx, ty);
+    if (ok) audio_.play(Sfx::Shoot, 0.9f);
+    else audio_.play(Sfx::Error, 0.7f);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+}
+
+void App::doSonar() {
+    int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
+    int prevSector = game.sector;
+    bool ok = game.sonarPulse();
+    if (ok) audio_.play(Sfx::Sonar, 1.0f);
+    else audio_.play(Sfx::Error, 0.7f);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+}
+
+void App::doShock() {
+    int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
+    int prevSector = game.sector;
+    bool ok = game.shockBurst();
+    if (ok) audio_.play(Sfx::Shock, 0.9f);
+    else audio_.play(Sfx::Error, 0.7f);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+}
+
+void App::doWait() {
+    int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
+    int prevSector = game.sector;
+    game.waitTurn();
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+}
+
+void App::doUseItem(int idx) {
+    int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
+    int prevSector = game.sector;
+    bool ok = game.useItem(idx);
+    if (ok) audio_.play(Sfx::Heal, 0.9f);
+    else audio_.play(Sfx::Error, 0.7f);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+}
+
+void App::doInteract() {
+    int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
+    int prevSector = game.sector;
+    size_t prevLogs = game.logs.size();
+    game.interact();
+    bool special = game.requestLore || game.requestFinalChoice || game.sector != prevSector;
+    bool reward = game.carriedTritium > prevTrit;
+    if (!special && !reward && (game.logs.size() != prevLogs || true)) audio_.play(Sfx::Error, 0.45f);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+}
+
+void App::afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSector) {
+    (void)prevKills;
+    if (screen_ != Screen::Play) return;
+    if (game.requestLore) {
+        overlay_ = Overlay::Lore;
+        loreModalIndex_ = game.targetLoreIndex;
+        game.requestLore = false;
+        game.targetLoreIndex = -1;
+        audio_.play(Sfx::Lore, 1.0f);
+        return;
+    }
+    if (game.requestFinalChoice) {
+        overlay_ = Overlay::Choice;
+        game.requestFinalChoice = false;
+        audio_.play(Sfx::Alert, 0.9f);
+        return;
+    }
+    if (game.player.hp <= 0) {
+        finishRun(SummaryKind::Death);
+        return;
+    }
+    if (game.sector != prevSector) {
+        snapCameraNext_ = true;
+        audio_.play(Sfx::Descend, 0.9f);
+        return;
+    }
+    if (game.carriedTritium > prevTritium) audio_.play(Sfx::Pickup, 0.75f);
+    else if (game.player.hp < prevHp) audio_.play(Sfx::Hurt, 0.9f);
+}
+
+// ---------------------------------------------------------------------------
+// Actions, screens and run lifecycle
+// ---------------------------------------------------------------------------
+
+void App::setHubToast(const std::string& text) {
+    hubToast_ = text;
+    hubToastTime_ = 2.6f;
+}
+
+void App::updateAudioMode() {
+    MusicMode mode = MusicMode::Menu;
+    switch (screen_) {
+        case Screen::Menu: mode = MusicMode::Menu; break;
+        case Screen::Play: mode = MusicMode::Dive; break;
+        case Screen::Archive: mode = archiveReturn_ == Screen::Hub ? MusicMode::Station : MusicMode::Menu; break;
+        case Screen::Help: mode = helpReturn_ == Screen::Hub ? MusicMode::Station : MusicMode::Menu; break;
+        default: mode = MusicMode::Station; break;
+    }
+    audio_.setMode(mode);
+}
+
+void App::setScreen(Screen s) {
+    screen_ = s;
+    overlay_ = Overlay::None;
+    choiceHover_ = -1;
+    if (s == Screen::Menu) menuIndex_ = 0;
+    if (s == Screen::Shuttle)
+        shuttleSelected_ = clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
+    if (s == Screen::Play) snapCameraNext_ = true;
+    buttons_.clear();
+    updateAudioMode();
+}
+
+void App::openArchive(Screen from) {
+    archiveReturn_ = from;
+    archiveTab_ = 0;
+    archiveSelected_ = 0;
+    setScreen(Screen::Archive);
+    updateAudioMode();
+}
+
+void App::closeOverlay() {
+    if (overlay_ == Overlay::Lore) {
+        if (!options_.noSave) saveProfile(profile_, savePath_);
+        loreModalIndex_ = -1;
+    }
+    overlay_ = Overlay::None;
+    buttons_.clear();
+    updateAudioMode();
+}
+
+void App::applyRichProfile() {
+    profile_ = Profile{};
+    profile_.bank = 165;
+    profile_.upgrades = {2, 2, 2, 1, 1};
+    for (int i = 0; i < 16; ++i) profile_.lore[static_cast<size_t>(i)] = i < 10;
+    for (int i : {E_MEDUSA, E_CRAB, E_MINNOW, E_LURKFIN, E_PROWLER, E_RAY, E_BORER, E_CTENO, E_SHADE, E_SCORPION})
+        profile_.bestiary[static_cast<size_t>(i)] = true;
+    profile_.runs = 6;
+    profile_.deaths = 3;
+    profile_.wins = 1;
+    profile_.extractions = 2;
+    profile_.bestDepth = 8;
+    profile_.totalExtracted = 388;
+    profile_.endingsMask = 1;
+    profile_.lastShuttle = 0;
+}
+
+bool App::endingAvailable(int endingIdx) const {
+    const auto& defs = endingDefs();
+    if (endingIdx < 0 || endingIdx >= static_cast<int>(defs.size())) return false;
+    const EndingDef& d = defs[static_cast<size_t>(endingIdx)];
+    if (endingIdx == 0) return true;
+    if (d.needTritium > 0 && game.carriedTritium < d.needTritium) return false;
+    if (d.needLore > 0 && game.countLoreTotal() < d.needLore) return false;
+    return true;
+}
+
+void App::startNewRun() {
+    uint64_t seed = options_.hasSeed ? options_.seed : nowSeed();
+    game.newRun(profile_, shuttleSelected_, seed);
+    overlay_ = Overlay::None;
+    screen_ = Screen::Play;
+    snapCameraNext_ = true;
+    snapCamera();
+    buttons_.clear();
+    updateAudioMode();
+    audio_.play(Sfx::Descend, 0.9f);
+    if (!options_.noSave) saveProfile(profile_, savePath_);
+}
+
+void App::chooseEnding(int endingIdx) {
+    if (!endingAvailable(endingIdx)) {
+        audio_.play(Sfx::Error, 0.8f);
+        return;
+    }
+    finishRun(static_cast<SummaryKind>(static_cast<int>(SummaryKind::EndingDestroy) + endingIdx), endingIdx);
+}
+
+void App::finishRun(SummaryKind kind, int endingIdx) {
+    int carried = game.carriedTritium;
+    int percent = 0;
+    int ending = -1;
+    SummaryData sd;
+    sd.kind = kind;
+    sd.carried = carried;
+    sd.sector = std::max(1, game.sector);
+    sd.turns = game.turnsTaken;
+    sd.kills = game.kills;
+    sd.loreFound = loreUnlockedCount(profile_);
+    Sfx finishSfx = Sfx::Confirm;
+
+    if (kind == SummaryKind::Death) {
+        percent = game.deathSalvagePercent();
+        sd.title = "СИГНАЛ ПОТЕРЯН";
+        sd.subtitle = "ПОГРУЖЕНИЕ ПРЕРВАНО";
+        sd.color = pal::Red;
+        sd.body = fmt("Корпус разрушен в секторе %02d. Течение уносит обломки в темноту, и сигнал маяка гаснет. "
+                      "«Каллисто-II» ещё не знает, что осталась без пилота. Аварийный контейнер успел передать "
+                      "наверх %d%% груза — остальное останется на дне вместе с вами.",
+                      sd.sector, percent);
+        sd.note = fmt("Аварийный контейнер: сохранено %d%% трития. Потеряно: %d.", percent, carried - (carried * percent / 100));
+        profile_.deaths++;
+        finishSfx = Sfx::Death;
+    } else if (kind == SummaryKind::Ascent) {
+        percent = 70;
+        sd.title = "ЭКСТРЕННОЕ ВСПЛЫТИЕ";
+        sd.subtitle = "ПОГРУЖЕНИЕ ЗАВЕРШЕНО";
+        sd.color = pal::Amber;
+        sd.body = fmt("Вы отдаёте команду на аварийный подъём. Челнок срывается с якоря, оставляя сектор %02d "
+                      "позади; обшивка стонет, но вода отпускает. Наверх уходит %d%% груза — остальное потеряно "
+                      "при разгоне. В доке вас встретят молчанием: трития снова меньше, чем нужно.",
+                      sd.sector, percent);
+        sd.note = fmt("Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d.", percent,
+                      carried - (carried * percent / 100));
+        profile_.extractions++;
+        finishSfx = Sfx::Descend;
+    } else {
+        ending = static_cast<int>(kind) - static_cast<int>(SummaryKind::EndingDestroy);
+        ending = clampInt(ending, 0, 2);
+        const EndingDef& d = endingDefs()[static_cast<size_t>(ending)];
+        percent = d.bankPercent;
+        sd.ending = ending;
+        sd.title = d.title;
+        sd.subtitle = d.option;
+        sd.body = d.epilogue;
+        sd.color = d.color;
+        profile_.wins++;
+        profile_.endingsMask |= (1 << ending);
+        int endingsOpen = 0;
+        for (int i = 0; i < 3; ++i)
+            if (profile_.endingsMask & (1 << i)) ++endingsOpen;
+        sd.note = fmt("Хроник открыто: %d / 16 · Концовок открыто: %d / 3", loreUnlockedCount(profile_), endingsOpen);
+        finishSfx = Sfx::Confirm;
+    }
+    int banked = carried * percent / 100;
+    sd.banked = banked;
+    sd.bankPercent = percent;
+    profile_.bank += banked;
+    profile_.totalExtracted += banked;
+    summary_ = sd;
+    game.inRun = false;
+    overlay_ = Overlay::None;
+    screen_ = Screen::Summary;
+    buttons_.clear();
+    updateAudioMode();
+    if (!options_.noSave) saveProfile(profile_, savePath_);
+    audio_.play(finishSfx, 1.0f);
+}
+
+void App::dispatchAction(int action) {
+    if (action >= ACT_SHUTTLE_PICK && action < ACT_SHUTTLE_PICK + 5) {
+        if (screen_ == Screen::Shuttle) {
+            shuttleSelected_ = action - ACT_SHUTTLE_PICK;
+            audio_.play(Sfx::UiMove);
+        }
+        return;
+    }
+    if (action >= ACT_HUB_UPGRADE && action < ACT_HUB_UPGRADE + U_COUNT) {
+        if (screen_ != Screen::Hub) return;
+        int id = action - ACT_HUB_UPGRADE;
+        const UpgradeDef& def = upgradeDefs()[static_cast<size_t>(id)];
+        int lvl = profile_.upgrades[static_cast<size_t>(id)];
+        int cost = upgradeCost(id, lvl);
+        if (lvl >= def.maxLevel) {
+            audio_.play(Sfx::Error, 0.7f);
+            setHubToast("Этот модуль уже улучшен до предела.");
+            return;
+        }
+        if (profile_.bank < cost) {
+            audio_.play(Sfx::Error, 0.7f);
+            setHubToast(fmt("Недостаточно трития: нужно %d, на складе %d.", cost, profile_.bank));
+            return;
+        }
+        profile_.bank -= cost;
+        profile_.upgrades[static_cast<size_t>(id)]++;
+        if (!options_.noSave) saveProfile(profile_, savePath_);
+        audio_.play(Sfx::Confirm, 0.9f);
+        setHubToast(fmt("%s улучшен: уровень %d / %d.", def.name.c_str(), lvl + 1, def.maxLevel));
+        return;
+    }
+    // The list shows 16 lore entries or E_COUNT bestiary entries. Do not use a wide range here:
+    // actions >= 80 (help, pause, map, choices, summary) must fall through to the switch below.
+    if (action >= ACT_ARCHIVE_ENTRY && action < ACT_ARCHIVE_ENTRY + E_COUNT) {
+        if (screen_ != Screen::Archive) return;
+        int count = archiveTab_ == 0 ? static_cast<int>(loreDefs().size()) : static_cast<int>(enemyDefs().size());
+        int idx = action - ACT_ARCHIVE_ENTRY;
+        if (idx >= 0 && idx < count) {
+            archiveSelected_ = idx;
+            audio_.play(Sfx::UiMove);
+        }
+        return;
+    }
+    if (action >= ACT_CHOICE && action < ACT_CHOICE + 3) {
+        if (screen_ == Screen::Play && overlay_ == Overlay::Choice) chooseEnding(action - ACT_CHOICE);
+        return;
+    }
+
+    switch (action) {
+        case ACT_MENU_DIVE:
+            audio_.play(Sfx::UiClick);
+            setScreen(Screen::Hub);
+            break;
+        case ACT_MENU_ARCHIVE:
+            audio_.play(Sfx::UiClick);
+            openArchive(Screen::Menu);
+            break;
+        case ACT_MENU_HELP:
+            audio_.play(Sfx::UiClick);
+            helpReturn_ = Screen::Menu;
+            setScreen(Screen::Help);
+            break;
+        case ACT_MENU_QUIT:
+            audio_.play(Sfx::UiClick);
+            if (!options_.noSave) saveProfile(profile_, savePath_);
+            quitRequested_ = true;
+            break;
+        case ACT_SHUTTLE_START:
+            if (screen_ == Screen::Shuttle) {
+                audio_.play(Sfx::Confirm);
+                startNewRun();
+            }
+            break;
+        case ACT_SHUTTLE_BACK:
+            if (screen_ == Screen::Shuttle) {
+                audio_.play(Sfx::UiClick);
+                setScreen(Screen::Hub);
+            }
+            break;
+        case ACT_HUB_DIVE:
+            if (screen_ == Screen::Hub) {
+                audio_.play(Sfx::UiClick);
+                shuttleSelected_ = clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
+                setScreen(Screen::Shuttle);
+            }
+            break;
+        case ACT_HUB_ARCHIVE:
+            if (screen_ == Screen::Hub) {
+                audio_.play(Sfx::UiClick);
+                openArchive(Screen::Hub);
+            }
+            break;
+        case ACT_HUB_MENU:
+            if (screen_ == Screen::Hub) {
+                audio_.play(Sfx::UiClick);
+                setScreen(Screen::Menu);
+            }
+            break;
+        case ACT_ARCHIVE_BACK:
+            if (screen_ == Screen::Archive) {
+                audio_.play(Sfx::UiClick);
+                Screen back = archiveReturn_;
+                archiveReturn_ = back;
+                setScreen(back);
+                updateAudioMode();
+            }
+            break;
+        case ACT_ARCHIVE_TAB_LORE:
+            if (screen_ == Screen::Archive) {
+                archiveTab_ = 0;
+                archiveSelected_ = 0;
+                audio_.play(Sfx::UiClick, 0.7f);
+            }
+            break;
+        case ACT_ARCHIVE_TAB_BESTIARY:
+            if (screen_ == Screen::Archive) {
+                archiveTab_ = 1;
+                archiveSelected_ = 0;
+                audio_.play(Sfx::UiClick, 0.7f);
+            }
+            break;
+        case ACT_HELP_BACK:
+            if (screen_ == Screen::Help) {
+                audio_.play(Sfx::UiClick);
+                Screen back = helpReturn_;
+                helpReturn_ = back;
+                setScreen(back);
+                updateAudioMode();
+            }
+            break;
+        case ACT_PAUSE_RESUME:
+            audio_.play(Sfx::UiClick);
+            overlay_ = Overlay::None;
+            updateAudioMode();
+            break;
+        case ACT_PAUSE_ASCENT:
+            overlay_ = Overlay::None;
+            finishRun(SummaryKind::Ascent);
+            break;
+        case ACT_MAP_CLOSE:
+            audio_.play(Sfx::UiClick, 0.6f);
+            overlay_ = Overlay::None;
+            updateAudioMode();
+            break;
+        case ACT_LORE_CLOSE:
+            audio_.play(Sfx::UiClick, 0.7f);
+            closeOverlay();
+            break;
+        case ACT_CHOICE_CANCEL:
+            audio_.play(Sfx::UiClick, 0.7f);
+            overlay_ = Overlay::None;
+            updateAudioMode();
+            break;
+        case ACT_SUMMARY_CONTINUE:
+            if (screen_ == Screen::Summary) {
+                audio_.play(Sfx::UiClick);
+                setScreen(Screen::Hub);
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+void App::snapCamera() {
+    if (game.level.w <= 0) return;
+    float tx = static_cast<float>(game.player.x - VIEW_COLS / 2);
+    float ty = static_cast<float>(game.player.y - VIEW_ROWS / 2);
+    tx = clampF(tx, 0.0f, static_cast<float>(std::max(0, game.level.w - VIEW_COLS)));
+    ty = clampF(ty, 0.0f, static_cast<float>(std::max(0, game.level.h - VIEW_ROWS)));
+    cameraX_ = tx;
+    cameraY_ = ty;
+    snapCameraNext_ = false;
+}
+
+// ---------------------------------------------------------------------------
+// Frame update and presentation
+// ---------------------------------------------------------------------------
+
+void App::update() {
+    if (quitAfterInit_ || offscreen_) return;
+    uint64_t now = SDL_GetPerformanceCounter();
+    uint64_t freq = SDL_GetPerformanceFrequency();
+    float dt = freq > 0 ? static_cast<float>(static_cast<double>(now - perfLast_) / static_cast<double>(freq)) : 0.016f;
+    perfLast_ = now;
+    dt = std::clamp(dt, 0.0f, 0.05f);
+    dt_ = dt;
+    time_ += dt;
+    if (hubToastTime_ > 0.0f) hubToastTime_ = std::max(0.0f, hubToastTime_ - dt);
+    if (screen_ == Screen::Play && game.level.w > 0) {
+        game.update(dt);
+        float tx = static_cast<float>(game.player.x - VIEW_COLS / 2);
+        float ty = static_cast<float>(game.player.y - VIEW_ROWS / 2);
+        tx = clampF(tx, 0.0f, static_cast<float>(std::max(0, game.level.w - VIEW_COLS)));
+        ty = clampF(ty, 0.0f, static_cast<float>(std::max(0, game.level.h - VIEW_ROWS)));
+        if (snapCameraNext_) {
+            cameraX_ = tx;
+            cameraY_ = ty;
+            snapCameraNext_ = false;
+        } else {
+            float k = std::min(1.0f, dt * 13.0f);
+            cameraX_ += (tx - cameraX_) * k;
+            cameraY_ += (ty - cameraY_) * k;
+        }
+    }
+    updateMouseFromState();
+    audio_.update();
+}
+
+void App::renderToFrame() {
+    buttons_.clear();
+    gfx_.setButtons(&buttons_);
+    gfx_.setMouse(mouseX_, mouseY_);
+    gfx_.setTime(time_);
+
+    bool toTarget = (!offscreen_ && frameTarget_ != nullptr);
+    if (toTarget) {
+        SDL_SetRenderTarget(renderer_, frameTarget_);
+        SDL_SetRenderViewport(renderer_, nullptr);
+        SDL_SetRenderScale(renderer_, 1.0f, 1.0f);
+    }
+    gfx_.clear(pal::BgDeep);
+    drawCurrent();
+    switch (overlay_) {
+        case Overlay::Pause: drawPauseOverlay(); break;
+        case Overlay::Map: drawMapOverlay(); break;
+        case Overlay::Lore: drawLoreOverlay(); break;
+        case Overlay::Choice: drawChoiceOverlay(); break;
+        default: break;
+    }
+    SDL_SetRenderClipRect(renderer_, nullptr);
+
+    if (toTarget) {
+        SDL_SetRenderTarget(renderer_, nullptr);
+        rebuildOutputLayout();
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+        SDL_RenderClear(renderer_);
+        SDL_FRect dst{outDest_.x, outDest_.y, outDest_.w, outDest_.h};
+        SDL_SetTextureColorMod(frameTarget_, 255, 255, 255);
+        SDL_SetTextureAlphaMod(frameTarget_, 255);
+        SDL_RenderTexture(renderer_, frameTarget_, nullptr, &dst);
+        SDL_RenderPresent(renderer_);
+    }
+}
+
+void App::render() { renderToFrame(); }
+
+}  // namespace triton

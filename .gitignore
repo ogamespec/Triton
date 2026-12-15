@@ -1,0 +1,8 @@
+/build/
+/.vs/
+/.work/
+*.user
+*.suo
+*.VC.db
+selftest_report*.txt
+screenshots_tmp/

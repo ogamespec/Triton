@@ -1,0 +1,679 @@
+#include "app.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace triton {
+
+namespace {
+
+bool isNegativeBonus(const std::string& s) {
+    return s.find("раньше") != std::string::npos || s == "−10 к корпусу";
+}
+
+int popcount3(int mask) {
+    int n = 0;
+    for (int i = 0; i < 3; ++i)
+        if (mask & (1 << i)) ++n;
+    return n;
+}
+
+int bestiaryCount(const Profile& p) {
+    int n = 0;
+    for (bool b : p.bestiary) n += b ? 1 : 0;
+    return n;
+}
+
+SpriteId objectSprite(ObjType obj) {
+    switch (obj) {
+        case ObjType::Tritium: return SpriteId::ObjTritium;
+        case ObjType::Repair: return SpriteId::ObjRepair;
+        case ObjType::Cell: return SpriteId::ObjCell;
+        case ObjType::Antidote: return SpriteId::ObjAntidote;
+        case ObjType::Artifact: return SpriteId::ObjArtifact;
+        case ObjType::Terminal: return SpriteId::ObjTerminal;
+        case ObjType::Exit: return SpriteId::ObjExit;
+        case ObjType::Core: return SpriteId::ObjCore;
+        default: return SpriteId::ObjTritium;
+    }
+}
+
+Color objectGlow(ObjType obj) {
+    switch (obj) {
+        case ObjType::Tritium: return pal::Cyan;
+        case ObjType::Repair: return pal::Green;
+        case ObjType::Cell: return pal::Amber;
+        case ObjType::Antidote: return pal::Green;
+        case ObjType::Artifact: return pal::Yellow;
+        case ObjType::Terminal: return pal::CyanBright;
+        case ObjType::Exit: return pal::Violet;
+        case ObjType::Core: return pal::CyanBright;
+        default: return pal::Cyan;
+    }
+}
+
+TileKind tileKindFor(const Tile& t) {
+    switch (t.type) {
+        case TileType::Floor: return static_cast<TileKind>(static_cast<int>(TileKind::Floor0) + (t.variant % 4));
+        case TileType::Wall: return static_cast<TileKind>(static_cast<int>(TileKind::Wall0) + (t.variant % 4));
+        case TileType::Water: return TileKind::Water;
+        case TileType::Acid: return TileKind::Acid;
+        case TileType::Vent: return TileKind::Vent;
+        default: return TileKind::Void;
+    }
+}
+
+std::vector<Vec2i> linePointsApp(int x0, int y0, int x1, int y1) {
+    std::vector<Vec2i> pts;
+    int dx = std::abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    int dy = -std::abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+    for (;;) {
+        pts.push_back({x0, y0});
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x0 += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y0 += sy;
+        }
+    }
+    return pts;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Shared UI helpers
+// ---------------------------------------------------------------------------
+
+void App::drawCurrent() {
+    switch (screen_) {
+        case Screen::Menu: drawMenu(); break;
+        case Screen::Shuttle: drawShuttle(); break;
+        case Screen::Hub: drawHub(); break;
+        case Screen::Play: drawPlay(); break;
+        case Screen::Archive: drawArchive(); break;
+        case Screen::Help: drawHelp(); break;
+        case Screen::Summary: drawSummary(); break;
+    }
+}
+
+void App::drawBubbles(float x, float y, float w, float h, float intensity, float speedMul) {
+    if (w <= 0 || h <= 0) return;
+    for (const Bubble& b : bubbles_) {
+        float yy = b.y * h - time_ * b.speed * speedMul;
+        yy = std::fmod(yy, h);
+        if (yy < 0) yy += h;
+        float xx = b.x * w + std::sin(time_ * 0.35f + b.phase) * 14.0f;
+        xx = std::fmod(xx, w);
+        if (xx < 0) xx += w;
+        float pulse = 0.75f + 0.25f * std::sin(time_ * 1.7f + b.phase);
+        int alpha = clampInt(static_cast<int>(b.alpha * intensity * pulse), 0, 255);
+        gfx_.glow(x + xx, y + yy, b.r * 4.5f, withAlpha(pal::Cyan, alpha / 2), 1.0f);
+        gfx_.circle(x + xx, y + yy, b.r, rgba(150, 232, 238, std::min(210, alpha + 50)));
+        gfx_.ring(x + xx, y + yy, b.r + 0.8f, withAlpha(pal::CyanBright, std::min(170, alpha / 2)));
+    }
+}
+
+void App::drawHintsLine(float x, float y, float w, const std::vector<std::pair<std::string, Color>>& segments,
+                        int fontSize) {
+    auto totalWidth = [&](int fs) {
+        float tw = 0.0f;
+        for (const auto& s : segments) tw += gfx_.textWidth(FontId::Pixel, fs, s.first);
+        return tw;
+    };
+    int fs = fontSize;
+    while (fs > 11 && totalWidth(fs) > w) --fs;
+    float tw = totalWidth(fs);
+    float cx = x + (w - tw) * 0.5f;
+    for (const auto& s : segments) {
+        gfx_.text(FontId::Pixel, fs, cx, y, s.second, s.first, TextAlign::Left, false);
+        cx += gfx_.textWidth(FontId::Pixel, fs, s.first);
+    }
+}
+
+void App::drawKeyValue(const std::string& key, const std::string& value, float x, float y, Color valueColor) {
+    gfx_.text(FontId::Pixel, 19, x, y, pal::TextDim, key, TextAlign::Left);
+    gfx_.text(FontId::Pixel, 20, x + 300, y, valueColor, value, TextAlign::Right);
+}
+
+// ---------------------------------------------------------------------------
+// Main menu
+// ---------------------------------------------------------------------------
+
+void App::drawMenu() {
+    gfx_.drawBackground(gfx_.titleBg(), 0.14f);
+    gfx_.gradientRect(Rect{0, 0, 790, SCREEN_H}, rgba(2, 7, 13, 246), rgba(2, 7, 13, 0), true);
+    gfx_.gradientRect(Rect{0, 0, SCREEN_W, 74}, rgba(2, 7, 13, 220), rgba(2, 7, 13, 0), false);
+    gfx_.gradientRect(Rect{0, SCREEN_H - 92, SCREEN_W, 92}, rgba(2, 7, 13, 0), rgba(2, 7, 13, 235), false);
+    drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.85f, 1.0f);
+    gfx_.vignette(0.42f);
+
+    gfx_.text(FontId::Pixel, 19, 56, 24, pal::Cyan,
+              "СИСТЕМА НЕКРОПОЛИС // ПЛАНЕТА ТРИТОН // ПОЛЕВОЙ КОДЕКС 01", TextAlign::Left);
+    gfx_.text(FontId::Pixel, 19, 1224, 24, pal::TextDim,
+              "ГЛУБИННЫЙ СРЕЗ: 11 480 М // ДАВЛЕНИЕ: 114.6 МРА", TextAlign::Right);
+    gfx_.fillRect(Rect{56, 52, 1168, 1}, withAlpha(pal::Border, 190));
+
+    // Expedition reticle.
+    float ex = 102.0f, ey = 102.0f;
+    gfx_.glow(ex, ey, 52.0f, withAlpha(pal::Cyan, 65), 1.0f);
+    gfx_.ring(ex, ey, 27.0f, pal::Cyan, 1.5f);
+    gfx_.ring(ex, ey, 19.0f, withAlpha(pal::Cyan, 150), 1.0f);
+    gfx_.circle(ex, ey, 4.2f, pal::CyanBright);
+    for (int i = 0; i < 4; ++i) {
+        float ang = i * 1.570796f;
+        float c = std::cos(ang), s = std::sin(ang);
+        gfx_.line(ex + c * 20.0f, ey + s * 20.0f, ex + c * 31.0f, ey + s * 31.0f, pal::Cyan, 2.0f);
+        gfx_.line(ex - c * 20.0f, ey - s * 20.0f, ex - c * 31.0f, ey - s * 31.0f, withAlpha(pal::Cyan, 120), 1.0f);
+    }
+    gfx_.text(FontId::Pixel, 23, 146, 79, pal::Text, "АРХИВ ЭКСПЕДИЦИИ «КАЛЛИСТО-II»");
+    gfx_.text(FontId::Pixel, 23, 146, 108, pal::Green, "СТАТУС ИЗЛУЧЕНИЯ: АКТИВНО");
+
+    // Logo.
+    gfx_.glow(300, 212, 330.0f, withAlpha(pal::Cyan, 34), 1.0f);
+    gfx_.text(FontId::Bold, 146, 68, 154, rgba(26, 152, 162, 230), "ТРИТОН", TextAlign::Left, false);
+    gfx_.text(FontId::Bold, 146, 64, 150, pal::White, "ТРИТОН", TextAlign::Left, true);
+
+    gfx_.gradientRect(Rect{64, 304, 528, 44}, rgba(22, 108, 112, 244), rgba(8, 40, 50, 238), true);
+    gfx_.fillRect(Rect{64, 304, 4, 44}, pal::CyanBright);
+    gfx_.text(FontId::Bold, 32, 84, 309, pal::White, "ГЛУБИНЫ ТРИТИЯ", TextAlign::Left, true);
+    gfx_.text(FontId::Pixel, 23, 614, 314, pal::Cyan, "// ПОГРУЖЕНИЕ", TextAlign::Left);
+
+    // Tagline.
+    gfx_.panel(Rect{64, 364, 622, 68}, rgba(5, 17, 25, 225), pal::Border, false);
+    gfx_.fillRect(Rect{64, 364, 3, 68}, pal::Teal);
+    gfx_.textWrapped(FontId::Regular, 19, 84, 378, 586, pal::Text,
+                     "«Технологический океанический мир, где память стала топливом, а хор — вирусом.»", 4.0f);
+
+    static const char* labels[4] = {"ВОЙТИ В ДОК «КАЛЛИСТО-II»", "АРХИВ ГЛУБИН", "КАК ИГРАТЬ", "ВЫХОД"};
+    static const int actions[4] = {ACT_MENU_DIVE, ACT_MENU_ARCHIVE, ACT_MENU_HELP, ACT_MENU_QUIT};
+    for (int i = 0; i < 4; ++i) {
+        gfx_.button(Rect{64, 448 + i * 57, 452, 49}, labels[i], actions[i], ButtonStyle::Menu, true, 24,
+                    menuIndex_ == i);
+    }
+
+    // Programme summary card.
+    Rect info{820, 474, 404, 174};
+    gfx_.panel(info, rgba(4, 15, 23, 230), pal::Border, true);
+    gfx_.text(FontId::Pixel, 21, info.x + 16, info.y + 12, pal::Cyan, "ЖУРНАЛ ПРОГРАММЫ «ТРИТОН»");
+    float ly = info.y + 44;
+    gfx_.text(FontId::Pixel, 21, info.x + 18, ly, pal::Text, fmt("ТРИТИЙ НА СКЛАДЕ: %d", profile_.bank));
+    ly += 28;
+    gfx_.text(FontId::Pixel, 20, info.x + 18, ly, pal::Text,
+              fmt("ПОГРУЖЕНИЙ: %d // ГЛУБИНА: %d / 9", profile_.runs, profile_.bestDepth));
+    ly += 26;
+    gfx_.text(FontId::Pixel, 20, info.x + 18, ly, pal::Text,
+              fmt("АРХИВ: %d / 16 // КОНЦОВКИ: %d / 3", loreUnlockedCount(profile_), popcount3(profile_.endingsMask)));
+    ly += 27;
+    gfx_.text(FontId::Pixel, 16, info.x + 18, ly, pal::TextDim,
+              "СИГНАЛ ПЕРЕХВАЧЕН · БАЗА 02-В · СЕКТОР НЕКРОПОЛИС");
+
+    gfx_.text(FontId::Pixel, 16, 56, 694, pal::TextMuted, "КСЕНОМОРФОЛОГИЯ / ЭКЗИСТЕНЦИАЛЬНЫЙ АНАЛИЗ · v1.0");
+    gfx_.text(FontId::Pixel, 16, 1224, 694, pal::TextMuted, "F10 — ЗВУК · F11 — ПОЛНЫЙ ЭКРАН", TextAlign::Right);
+}
+
+// ---------------------------------------------------------------------------
+// Shuttle selection
+// ---------------------------------------------------------------------------
+
+void App::drawShuttle() {
+    gfx_.drawBackground(gfx_.titleBg(), 0.62f);
+    gfx_.gradientRect(Rect{0, 0, SCREEN_W, 130}, rgba(2, 7, 13, 225), rgba(2, 7, 13, 60), false);
+    gfx_.gradientRect(Rect{0, 520, SCREEN_W, 200}, rgba(2, 7, 13, 0), rgba(2, 7, 13, 230), false);
+    drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.55f, 0.9f);
+    gfx_.vignette(0.35f);
+
+    gfx_.text(FontId::Bold, 52, 48, 28, pal::White, "ВЫБОР ЧЕЛНОКА", TextAlign::Left, true);
+    gfx_.text(FontId::Pixel, 23, 50, 92, pal::Cyan,
+              "ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // ПОДГОТОВКА К ПОГРУЖЕНИЮ");
+    gfx_.fillRect(Rect{48, 124, 1184, 1}, withAlpha(pal::Border, 200));
+
+    const auto& shuttles = shuttleDefs();
+    const float cw = 224.0f, ch = 396.0f, gap = 16.0f, y0 = 138.0f, x0 = 48.0f;
+    for (int i = 0; i < static_cast<int>(shuttles.size()); ++i) {
+        const ShuttleDef& sh = shuttles[static_cast<size_t>(i)];
+        Rect r{x0 + i * (cw + gap), y0, cw, ch};
+        bool sel = (i == shuttleSelected_);
+        bool hover = gfx_.mouseIn(r);
+        gfx_.fillRect(r, sel ? rgba(9, 36, 46, 246) : (hover ? pal::PanelHi : rgba(5, 20, 29, 232)));
+        if (sel) gfx_.glow(r.cx(), r.y + ch * 0.42f, 200.0f, withAlpha(pal::Cyan, 34), 1.0f);
+        gfx_.rectOutline(r, sel ? pal::CyanBright : (hover ? pal::BorderHi : pal::Border), sel ? 2.0f : 1.0f);
+        gfx_.fillRect(Rect{r.x, r.y, r.w, 3}, sel ? pal::CyanBright : (hover ? pal::Cyan : pal::Teal));
+        if (sel) gfx_.cornerBrackets(r, pal::CyanBright, 12.0f, 2.0f);
+
+        float tx = r.x + 14.0f, ty = r.y + 13.0f;
+        gfx_.text(FontId::Pixel, 17, tx, ty, pal::Cyan, fmt("%02d // КЛАСС", i + 1));
+        gfx_.text(FontId::Bold, 26, tx, ty + 24, sel ? pal::White : pal::Text, sh.name, TextAlign::Left, true);
+        gfx_.textWrapped(FontId::Regular, 14, tx, ty + 60, cw - 28, pal::TextDim, sh.role, 2.0f);
+
+        float spriteBottom = r.y + 178.0f;
+        gfx_.glow(r.cx(), spriteBottom - 30.0f, 78.0f, withAlpha(sel ? pal::Cyan : pal::Teal, sel ? 80 : 38), 1.0f);
+        gfx_.spriteAnchored(sh.shipSprite, r.cx(), spriteBottom, 2.15f,
+                            sel ? pal::White : rgba(205, 225, 230, 255));
+        gfx_.fillRect(Rect{tx, r.y + 190, cw - 28, 1}, withAlpha(pal::Border, 210));
+
+        float yDesc = r.y + 200.0f;
+        float hDesc = gfx_.textWrapped(FontId::Regular, 15, tx, yDesc, cw - 28, pal::TextDim, sh.desc, 2.2f);
+        float yBonus = std::max(r.y + 286.0f, yDesc + hDesc + 6.0f);
+        if (yBonus > r.y + 294.0f) yBonus = r.y + 294.0f;
+        const std::string* bonuses[3] = {&sh.bonus1, &sh.bonus2, &sh.bonus3};
+        for (int k = 0; k < 3; ++k) {
+            const std::string& b = *bonuses[k];
+            if (b.empty()) continue;
+            Color bc = isNegativeBonus(b) ? pal::Red : pal::Green;
+            float bh = gfx_.textWrapped(FontId::Pixel, 19, tx, yBonus, cw - 28, bc, b, 1.0f);
+            yBonus += bh + 2.0f;
+        }
+        if (sel) {
+            gfx_.circle(r.x + r.w - 22.0f, r.y + 24.0f, 8.0f, pal::Cyan);
+            gfx_.circle(r.x + r.w - 22.0f, r.y + 24.0f, 4.0f, pal::BgDeep);
+        }
+        gfx_.hitRegion(r, ACT_SHUTTLE_PICK + i, true);
+    }
+
+    Rect brief{48, 548, 1184, 78};
+    gfx_.panel(brief, rgba(5, 17, 25, 232), pal::Border, true);
+    gfx_.text(FontId::Pixel, 21, brief.x + 18, brief.y + 10, pal::Cyan, "БРИФИНГ КАПИТАНА ТОРРЕС");
+    gfx_.textWrapped(FontId::Regular, 17, brief.x + 18, brief.y + 36, brief.w - 36, pal::Text,
+                     "«У тебя один челнок, девять секторов и один шанс услышать, что поёт в глубине. Не заставляй "
+                     "меня ждать ещё одну потерянную экспедицию.»",
+                     3.0f);
+
+    gfx_.button(Rect{48, 644, 340, 50}, "НАЧАТЬ ПОГРУЖЕНИЕ [Enter]", ACT_SHUTTLE_START, ButtonStyle::Primary, true,
+                22);
+    gfx_.button(Rect{402, 644, 150, 50}, "НАЗАД [Esc]", ACT_SHUTTLE_BACK, ButtonStyle::Ghost, true, 20);
+    gfx_.text(FontId::Pixel, 20, 1232, 660, pal::TextDim,
+              fmt("ВЫБРАН: %s // СЕКТОР 01 ЖДЁТ", shuttles[static_cast<size_t>(shuttleSelected_)].name.c_str()),
+              TextAlign::Right);
+}
+
+// ---------------------------------------------------------------------------
+// Station hub
+// ---------------------------------------------------------------------------
+
+void App::drawHub() {
+    gfx_.drawBackground(gfx_.stationBg(), 0.32f);
+    gfx_.gradientRect(Rect{0, 0, SCREEN_W, 128}, rgba(2, 8, 14, 235), rgba(2, 8, 14, 70), false);
+    gfx_.gradientRect(Rect{0, 0, 800, SCREEN_H}, rgba(2, 8, 14, 100), rgba(2, 8, 14, 0), true);
+    drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.45f, 0.75f);
+    gfx_.vignette(0.35f);
+
+    gfx_.text(FontId::Bold, 36, 48, 23, pal::White, "ОРБИТАЛЬНАЯ СТАНЦИЯ «КАЛЛИСТО-II»", TextAlign::Left, true);
+    gfx_.text(FontId::Pixel, 21, 50, 72, pal::Cyan,
+              "ПОРТОВЫЙ ДОК // ПОСЛЕДНИЙ МАЯК ЧЕЛОВЕЧЕСТВА У КРАЯ БЕЗДНЫ");
+    gfx_.text(FontId::Bold, 50, 1232, 15, pal::CyanBright, fmt("%d", profile_.bank), TextAlign::Right, true);
+    gfx_.text(FontId::Pixel, 17, 1232, 76, pal::TextDim, "ТРИТИЙ НА СКЛАДЕ", TextAlign::Right);
+    gfx_.fillRect(Rect{48, 108, 1184, 1}, withAlpha(pal::Border, 200));
+
+    gfx_.text(FontId::Pixel, 24, 48, 124, pal::Cyan, "МОДЕРНИЗАЦИЯ ЧЕЛНОКА");
+    if (hubToastTime_ <= 0.0f)
+        gfx_.text(FontId::Pixel, 16, 808, 128, pal::TextMuted, "1–5 — БЫСТРАЯ ПОКУПКА", TextAlign::Right);
+
+    const auto& upgDefs = upgradeDefs();
+    for (int i = 0; i < U_COUNT; ++i) {
+        const UpgradeDef& def = upgDefs[static_cast<size_t>(i)];
+        int lvl = profile_.upgrades[static_cast<size_t>(i)];
+        int cost = upgradeCost(i, lvl);
+        bool maxed = lvl >= def.maxLevel;
+        bool canBuy = !maxed && profile_.bank >= cost;
+        Rect r{48, 164 + i * 86, 760, 78};
+        bool hover = gfx_.mouseIn(r);
+        gfx_.fillRect(r, (hover && canBuy) ? pal::PanelHi : rgba(6, 21, 30, 228));
+        gfx_.rectOutline(r, (hover && canBuy) ? pal::BorderHi : pal::Border, 1.0f);
+        if (hover && canBuy) gfx_.fillRect(Rect{r.x, r.y, 3, r.h}, pal::CyanBright);
+
+        Rect iconFrame{r.x + 12, r.y + 15, 48, 48};
+        gfx_.fillRect(iconFrame, rgba(4, 14, 21, 242));
+        gfx_.rectOutline(iconFrame, pal::Border, 1.0f);
+        gfx_.glow(iconFrame.cx(), iconFrame.cy(), 38.0f, withAlpha(canBuy ? pal::Cyan : pal::TextMuted, 34), 1.0f);
+        gfx_.sprite(def.icon, iconFrame.cx() - 14.0f, iconFrame.cy() - 14.0f, 2.0f,
+                    canBuy ? Color{255, 255, 255, 255} : rgba(120, 140, 150, 255));
+
+        gfx_.text(FontId::Bold, 21, r.x + 72, r.y + 9, canBuy ? pal::White : pal::Text, def.name, TextAlign::Left,
+                  true);
+        gfx_.textWrapped(FontId::Regular, 15, r.x + 72, r.y + 38, 400, pal::TextDim, def.desc, 2.0f);
+
+        for (int k = 0; k < def.maxLevel; ++k) {
+            Rect pip{r.x + 486 + k * 16.0f, r.y + 17, 11, 11};
+            gfx_.fillRect(pip, k < lvl ? pal::Cyan : rgba(12, 34, 44, 255));
+            gfx_.rectOutline(pip, k < lvl ? pal::CyanBright : pal::Border, 1.0f);
+        }
+        gfx_.text(FontId::Pixel, 17, r.x + 486, r.y + 38, pal::TextDim, fmt("УРОВЕНЬ %d / %d", lvl, def.maxLevel));
+        std::string label = maxed ? "МАКС." : fmt("КУПИТЬ %d", cost);
+        gfx_.button(Rect{r.x + 620, r.y + 19, 126, 40}, label, ACT_HUB_UPGRADE + i, ButtonStyle::Primary, canBuy, 18);
+        gfx_.hitRegion(r, ACT_HUB_UPGRADE + i, canBuy);
+    }
+
+    // Station condition panel.
+    Rect st{48, 596, 760, 100};
+    gfx_.panel(st, rgba(5, 18, 27, 228), pal::Border, true);
+    gfx_.text(FontId::Pixel, 20, st.x + 16, st.y + 9, pal::Cyan, "СОСТОЯНИЕ СТАНЦИИ");
+    int energyPct = clampInt(18 + profile_.bank / 12, 18, 95);
+    struct BarData {
+        const char* label;
+        int pct;
+        Color color;
+    } bars[3] = {{"ЖИЗНЕОБЕСПЕЧЕНИЕ", 62, pal::Green},
+                 {"ЭНЕРГОСЕТЬ", energyPct, energyPct < 35 ? pal::Red : (energyPct < 60 ? pal::Amber : pal::Green)},
+                 {"КОРПУС", 71, pal::Cyan}};
+    for (int b = 0; b < 3; ++b) {
+        float bx = st.x + 16 + b * 244.0f;
+        gfx_.text(FontId::Pixel, 16, bx, st.y + 38, pal::TextDim,
+                  fmt("%s  %d%%", bars[b].label, bars[b].pct));
+        Rect bar{bx, st.y + 64, 224, 8};
+        gfx_.fillRect(bar, rgba(8, 28, 38, 255));
+        gfx_.fillRect(Rect{bar.x, bar.y, bar.w * bars[b].pct / 100.0f, bar.h}, bars[b].color);
+        gfx_.rectOutline(bar, pal::Border, 1.0f);
+    }
+
+    // Dossier panel.
+    Rect pa{824, 130, 408, 204};
+    gfx_.panel(pa, rgba(5, 18, 27, 230), pal::Border, true);
+    gfx_.text(FontId::Pixel, 22, pa.x + 16, pa.y + 11, pal::Cyan, "АРХИВ И СТАТИСТИКА");
+    int loreCount = loreUnlockedCount(profile_);
+    int bestCount = bestiaryCount(profile_);
+    auto progressBar = [&](float bx, float by, float bw, int value, int total, Color col) {
+        gfx_.fillRect(Rect{bx, by, bw, 6}, rgba(8, 28, 38, 255));
+        gfx_.fillRect(Rect{bx, by, bw * std::clamp(value, 0, total) / std::max(1, total), 6}, col);
+        gfx_.rectOutline(Rect{bx, by, bw, 6}, pal::Border, 1.0f);
+    };
+    gfx_.text(FontId::Pixel, 19, pa.x + 16, pa.y + 45, pal::TextDim, "ХРОНИКИ И'ТАРРОВ");
+    gfx_.text(FontId::Pixel, 21, pa.x + pa.w - 16, pa.y + 45, pal::CyanBright, fmt("%d / 16", loreCount),
+              TextAlign::Right);
+    progressBar(pa.x + 16, pa.y + 70, pa.w - 32, loreCount, 16, pal::Teal);
+    gfx_.text(FontId::Pixel, 19, pa.x + 16, pa.y + 84, pal::TextDim, "БЕСТИАРИЙ");
+    gfx_.text(FontId::Pixel, 21, pa.x + pa.w - 16, pa.y + 84, pal::CyanBright, fmt("%d / %d", bestCount, E_COUNT),
+              TextAlign::Right);
+    progressBar(pa.x + 16, pa.y + 109, pa.w - 32, bestCount, E_COUNT, pal::Green);
+    gfx_.text(FontId::Pixel, 19, pa.x + 16, pa.y + 123, pal::TextDim, "КОНЦОВКИ");
+    gfx_.text(FontId::Pixel, 21, pa.x + pa.w - 16, pa.y + 123, pal::CyanBright,
+              fmt("%d / 3", popcount3(profile_.endingsMask)), TextAlign::Right);
+    for (int e = 0; e < 3; ++e) {
+        bool open = (profile_.endingsMask & (1 << e)) != 0;
+        Rect pip{pa.x + 16 + e * 60.0f, pa.y + 148, 48, 7};
+        gfx_.fillRect(pip, open ? pal::Cyan : rgba(10, 32, 42, 255));
+        gfx_.rectOutline(pip, open ? pal::CyanBright : pal::Border, 1.0f);
+    }
+    gfx_.text(FontId::Pixel, 17, pa.x + 16, pa.y + 166, pal::TextDim,
+              fmt("ПОГРУЖЕНИЙ: %d · ПОБЕД: %d · ГЛУБИНА: %d / 9", profile_.runs, profile_.wins, profile_.bestDepth));
+    gfx_.text(FontId::Pixel, 17, pa.x + 16, pa.y + 184, pal::TextDim,
+              fmt("ВСЕГО ВЫНЕСЕНО: %d ТРИТИЯ", profile_.totalExtracted));
+
+    // Station signal quote.
+    Rect pb{824, 342, 408, 144};
+    gfx_.panel(pb, rgba(5, 18, 27, 230), pal::Border, true);
+    gfx_.text(FontId::Pixel, 22, pb.x + 16, pb.y + 11, pal::Cyan, "СИГНАЛ СТАНЦИИ");
+    static const char* quotes[4] = {
+        "«Запасы на критическом уровне. Если следующий челнок вернётся пустым, нам конец.»",
+        "«Инженеры снова слышали этот шёпот в системах связи. Говорят, это помехи от трития...»",
+        "«Он снова идёт вниз. Безумие. Но, может, именно безумцы и вытащат нас отсюда.»",
+        "«Тритиевое свечение в глубине похоже на город. Только вот город этот не спит.»",
+    };
+    int qi = (profile_.runs + loreCount + profile_.bestDepth) % 4;
+    gfx_.textWrapped(FontId::Regular, 17, pb.x + 16, pb.y + 42, pb.w - 32, pal::Text, quotes[qi], 4.0f);
+
+    gfx_.button(Rect{824, 496, 408, 54}, "НОВОЕ ПОГРУЖЕНИЕ [Enter]", ACT_HUB_DIVE, ButtonStyle::Primary, true, 22);
+    gfx_.button(Rect{824, 558, 197, 44}, "АРХИВ [A]", ACT_HUB_ARCHIVE, ButtonStyle::Ghost, true, 19);
+    gfx_.button(Rect{1035, 558, 197, 44}, "В МЕНЮ [Esc]", ACT_HUB_MENU, ButtonStyle::Ghost, true, 19);
+    gfx_.text(FontId::Pixel, 16, 1232, 612, pal::TextMuted, "F10 — ЗВУК · F11 — ПОЛНЫЙ ЭКРАН", TextAlign::Right);
+
+    Rect tip{824, 630, 408, 66};
+    gfx_.panel(tip, rgba(5, 18, 27, 224), pal::Border, false);
+    gfx_.text(FontId::Pixel, 18, tip.x + 14, tip.y + 7, pal::Cyan, "СОВЕТ");
+    gfx_.textWrapped(FontId::Regular, 15, tip.x + 14, tip.y + 28, tip.w - 28, pal::TextDim,
+                     "Сонар (G) подсвечивает врагов сквозь стены и отключает механических стражей на два хода.", 2.0f);
+
+    if (hubToastTime_ > 0.0f && !hubToast_.empty()) {
+        float tw = gfx_.textWidth(FontId::Pixel, 21, hubToast_) + 36.0f;
+        Rect tr{640 - tw * 0.5f, 116, tw, 34};
+        gfx_.fillRect(tr, rgba(8, 38, 46, 245));
+        gfx_.rectOutline(tr, pal::BorderHi, 1.0f);
+        gfx_.text(FontId::Pixel, 21, tr.cx(), tr.y + 6, pal::CyanBright, hubToast_, TextAlign::Center, true);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Archive / codex
+// ---------------------------------------------------------------------------
+
+void App::drawArchive() {
+    gfx_.drawBackground(gfx_.titleBg(), 0.62f);
+    gfx_.backdrop(0.22f);
+    drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.4f, 0.75f);
+    gfx_.vignette(0.35f);
+
+    gfx_.text(FontId::Bold, 46, 48, 26, pal::White, "АРХИВ ГЛУБИН", TextAlign::Left, true);
+    gfx_.text(FontId::Pixel, 22, 50, 84, pal::Cyan, "УЛИКИ, ЗАПИСИ И ОБИТАТЕЛИ ТРИТОНА");
+    gfx_.fillRect(Rect{48, 120, 1184, 1}, withAlpha(pal::Border, 200));
+
+    int loreCount = loreUnlockedCount(profile_);
+    int bestCount = bestiaryCount(profile_);
+    gfx_.button(Rect{48, 134, 320, 38}, fmt("ХРОНИКИ И'ТАРРОВ  %d/16", loreCount), ACT_ARCHIVE_TAB_LORE,
+                ButtonStyle::Small, true, 22, archiveTab_ == 0);
+    gfx_.button(Rect{380, 134, 300, 38}, fmt("БЕСТИАРИЙ  %d/%d", bestCount, E_COUNT), ACT_ARCHIVE_TAB_BESTIARY,
+                ButtonStyle::Small, true, 22, archiveTab_ == 1);
+    gfx_.button(Rect{1114, 134, 118, 38}, "НАЗАД", ACT_ARCHIVE_BACK, ButtonStyle::Ghost, true, 18);
+
+    const int count = archiveTab_ == 0 ? static_cast<int>(loreDefs().size()) : static_cast<int>(enemyDefs().size());
+    archiveSelected_ = clampInt(archiveSelected_, 0, std::max(0, count - 1));
+
+    Rect list{48, 184, 404, 502};
+    gfx_.panel(list, rgba(4, 15, 23, 232), pal::Border, true);
+    for (int i = 0; i < count; ++i) {
+        Rect row{56, 196 + i * 26.0f, 388, 24};
+        bool sel = (i == archiveSelected_);
+        bool hover = gfx_.mouseIn(row);
+        bool unlocked = archiveTab_ == 0 ? profile_.lore[static_cast<size_t>(i)]
+                                         : profile_.bestiary[static_cast<size_t>(i)];
+        if (sel) gfx_.fillRect(row, rgba(17, 73, 82, 235));
+        else if (hover) gfx_.fillRect(row, pal::PanelHi);
+        if (sel) gfx_.fillRect(Rect{row.x, row.y, 3, row.h}, pal::CyanBright);
+        Color col = !unlocked ? pal::TextMuted : (sel ? pal::White : (hover ? pal::CyanBright : pal::Text));
+        gfx_.text(FontId::Pixel, 19, row.x + 8, row.y + 2, sel ? pal::Cyan : pal::TextMuted, fmt("%02d", i + 1));
+        std::string label;
+        if (archiveTab_ == 0) label = unlocked ? loreDefs()[static_cast<size_t>(i)].title : "ФРАГМЕНТ НЕ РАСШИФРОВАН";
+        else label = unlocked ? enemyDefs()[static_cast<size_t>(i)].name : "ОРГАНИЗМ НЕ ОБНАРУЖЕН";
+        gfx_.text(FontId::Pixel, 20, row.x + 40, row.y + 1, col, label);
+        gfx_.hitRegion(row, ACT_ARCHIVE_ENTRY + i, true);
+    }
+
+    Rect detail{464, 184, 768, 502};
+    gfx_.panel(detail, rgba(4, 15, 23, 232), pal::Border, true);
+    float dx = detail.x + 24.0f;
+    float dw = detail.w - 48.0f;
+
+    if (archiveTab_ == 0) {
+        const LoreDef& ld = loreDefs()[static_cast<size_t>(archiveSelected_)];
+        if (profile_.lore[static_cast<size_t>(archiveSelected_)]) {
+            gfx_.text(FontId::Bold, 34, dx, detail.y + 20, pal::CyanBright, ld.title, TextAlign::Left, true);
+            float sy = detail.y + 66;
+            float sh = gfx_.textWrapped(FontId::Pixel, 22, dx, sy, dw, pal::Cyan, ld.source, 2.0f);
+            float lineY = sy + sh + 10;
+            gfx_.fillRect(Rect{dx, lineY, dw, 1}, withAlpha(pal::Border, 200));
+            gfx_.textWrapped(FontId::Regular, 21, dx, lineY + 16, dw, pal::Text, ld.text, 8.0f);
+            gfx_.text(FontId::Pixel, 18, dx, detail.bottom() - 30, pal::TextMuted,
+                      fmt("ЗАПИСЬ %02d / 16", archiveSelected_ + 1));
+        } else {
+            gfx_.glow(detail.cx(), detail.y + 190, 150.0f, withAlpha(pal::Cyan, 24), 1.0f);
+            gfx_.sprite(SpriteId::IconLock, detail.cx() - 30.0f, detail.y + 110, 4.0f, rgba(135, 160, 170, 255));
+            gfx_.text(FontId::Bold, 28, detail.cx(), detail.y + 200, pal::TextDim, "ФРАГМЕНТ НЕ РАСШИФРОВАН",
+                      TextAlign::Center, true);
+            gfx_.textWrapped(FontId::Regular, 19, detail.x + 100, detail.y + 252, detail.w - 200, pal::TextDim,
+                             "Информация всё ещё ждёт своего исследователя. Найдите терминал Древних в одном из "
+                             "секторов Тритона и активируйте его.",
+                             6.0f, false, TextAlign::Center);
+        }
+    } else {
+        const EnemyDef& ed = enemyDefs()[static_cast<size_t>(archiveSelected_)];
+        if (profile_.bestiary[static_cast<size_t>(archiveSelected_)]) {
+            gfx_.text(FontId::Bold, 32, dx, detail.y + 20, pal::CyanBright, ed.name, TextAlign::Left, true);
+            gfx_.text(FontId::Pixel, 22, dx, detail.y + 62, pal::Amber, ed.role);
+            Rect portrait{detail.x + detail.w - 180, detail.y + 16, 160, 146};
+            gfx_.fillRect(portrait, rgba(3, 11, 18, 235));
+            gfx_.rectOutline(portrait, pal::Border, 1.0f);
+            gfx_.glow(portrait.cx(), portrait.cy(), 78.0f, withAlpha(ed.glow, 70), 1.0f);
+            gfx_.spriteAnchored(ed.sprite, portrait.cx(), portrait.bottom() - 14.0f, 3.5f);
+            float descH = gfx_.textWrapped(FontId::Regular, 19, dx, detail.y + 106, 530, pal::Text, ed.desc, 4.0f);
+            (void)descH;
+            float fy = detail.y + 228;
+            gfx_.text(FontId::Pixel, 18, dx, fy, pal::TextMuted, "СРЕДА ОБИТАНИЯ");
+            gfx_.textWrapped(FontId::Regular, 18, dx, fy + 23, dw, pal::Text, ed.habitat, 2.0f);
+            fy += 66;
+            gfx_.text(FontId::Pixel, 18, dx, fy, pal::TextMuted, "ПОВЕДЕНИЕ");
+            gfx_.textWrapped(FontId::Regular, 18, dx, fy + 23, dw, pal::Text, ed.behavior, 2.0f);
+            fy += 66;
+            gfx_.text(FontId::Pixel, 18, dx, fy, pal::TextMuted, "РОЛЬ НА ТРИТОНЕ");
+            gfx_.textWrapped(FontId::Regular, 18, dx, fy + 23, dw, pal::Text, ed.role, 2.0f);
+            gfx_.text(FontId::Pixel, 18, dx, detail.bottom() - 30, pal::TextMuted,
+                      fmt("ЗАПИСЬ БЕСТИАРИЯ %02d / %d", archiveSelected_ + 1, E_COUNT));
+        } else {
+            gfx_.glow(detail.cx(), detail.y + 190, 150.0f, withAlpha(pal::Cyan, 24), 1.0f);
+            gfx_.sprite(SpriteId::IconLock, detail.cx() - 30.0f, detail.y + 110, 4.0f, rgba(135, 160, 170, 255));
+            gfx_.text(FontId::Bold, 28, detail.cx(), detail.y + 200, pal::TextDim, "ОРГАНИЗМ НЕ ОБНАРУЖЕН",
+                      TextAlign::Center, true);
+            gfx_.textWrapped(FontId::Regular, 19, detail.x + 100, detail.y + 252, detail.w - 200, pal::TextDim,
+                             "Встретьте это существо в глубинах Тритона, и бестиарий пополнится его досье.",
+                             6.0f, false, TextAlign::Center);
+        }
+    }
+
+    gfx_.text(FontId::Pixel, 18, SCREEN_W * 0.5f, 694, pal::TextMuted,
+              "TAB — СМЕНИТЬ РАЗДЕЛ · ↑↓ — ВЫБОР · ESC — НАЗАД", TextAlign::Center);
+}
+
+// ---------------------------------------------------------------------------
+// Field manual
+// ---------------------------------------------------------------------------
+
+void App::drawHelp() {
+    gfx_.drawBackground(gfx_.titleBg(), 0.64f);
+    gfx_.backdrop(0.22f);
+    drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.35f, 0.7f);
+    gfx_.vignette(0.38f);
+    Rect panel{60, 34, 1160, 650};
+    gfx_.panel(panel, rgba(4, 15, 23, 238), pal::Border, true);
+    gfx_.text(FontId::Bold, 44, 88, 50, pal::White, "ПОЛЕВОЙ УСТАВ", TextAlign::Left, true);
+    gfx_.text(FontId::Pixel, 22, 90, 99, pal::Cyan, "КАК ВЫЖИТЬ НА ТРИТОНЕ");
+    gfx_.fillRect(Rect{88, 130, 1104, 1}, withAlpha(pal::Border, 200));
+
+    gfx_.text(FontId::Pixel, 24, 88, 146, pal::Cyan, "УПРАВЛЕНИЕ");
+    struct CtlRow {
+        const char* key;
+        const char* desc;
+    };
+    static const CtlRow rows[] = {
+        {"WASD / СТРЕЛКИ", "шаг на клетку; атака — шаг во врага"},
+        {"YUBN / NUMPAD", "движение по диагонали"},
+        {"F", "прицельный гарпун (1 энергия)"},
+        {"G", "сонар: карта, скрытые враги, глушение механизмов"},
+        {"R", "электрический разряд по соседям (3 энергии)"},
+        {"E", "действие: терминал, разлом, Сердце Тритона"},
+        {"1 / 2 / 3", "ремкомплект / энергоячейка / антидот"},
+        {"SPACE", "пропустить ход"},
+        {"M / TAB", "карта сектора"},
+        {"ESC", "пауза и экстренное всплытие"},
+        {"F10 / F11", "звук / полноэкранный режим"},
+    };
+    float y = 186.0f;
+    for (const auto& row : rows) {
+        gfx_.text(FontId::Pixel, 20, 88, y, pal::CyanBright, row.key);
+        float dh = gfx_.textWrapped(FontId::Regular, 15, 292, y + 2, 346, pal::TextDim, row.desc, 1.5f);
+        y += std::max(29.0f, dh + 7.0f);
+    }
+
+    gfx_.text(FontId::Pixel, 24, 668, 146, pal::Cyan, "ЗАКОНЫ ГЛУБИНЫ");
+    static const char* rules[] = {
+        "Девять секторов. В каждом — случайная планировка, аномалия и своя фауна. Найдите разлом и нажмите E, "
+        "чтобы погрузиться глубже.",
+        "Тритий — топливо, валюта и ключ к финалу. Залежи светятся, а враги оставляют тритий после гибели.",
+        "Терминалы Древних открывают хроники. Четыре открытые хроники нужны для сигнала бедствия.",
+        "Гибель сохраняет 20% трития (плюс 15% за каждый уровень аварийного контейнера). Экстренное всплытие "
+        "сохраняет 70%.",
+        "Кислота разъедает корпус. Мимики притворяются тритием и травят при укусе — антидот снимает яд и страх.",
+        "Сонар (G) подсвечивает врагов сквозь стены на несколько ходов и отключает механических стражей.",
+        "На девятом секторе Пожиратель Глубин охраняет Сердце Тритона. Победите его и сделайте выбор.",
+        "Улучшения в доке «Каллисто-II» покупаются за вынесенный тритий и остаются навсегда.",
+    };
+    float ry = 186.0f;
+    for (const char* r : rules) {
+        gfx_.fillRect(Rect{668, ry + 6, 5, 5}, pal::Cyan);
+        float h = gfx_.textWrapped(FontId::Regular, 16, 684, ry, 500, pal::Text, r, 4.0f);
+        ry += h + 8.0f;
+    }
+
+    gfx_.button(Rect{SCREEN_W * 0.5f - 140, 632, 280, 42}, "ПОНЯТНО [Esc]", ACT_HELP_BACK, ButtonStyle::Primary, true,
+                21);
+}
+
+// ---------------------------------------------------------------------------
+// Play screen
+// ---------------------------------------------------------------------------
+
+void App::drawMiniMap(const Rect& area, bool detailed) {
+    gfx_.fillRect(area, rgba(3, 11, 18, 240));
+    gfx_.rectOutline(area, pal::Border, 1.0f);
+    const Level& lv = game.level;
+    if (lv.w <= 0 || lv.h <= 0) return;
+    Rect inner = area.inset(6);
+    int cell = std::min(static_cast<int>(inner.w / lv.w), static_cast<int>(inner.h / lv.h));
+    if (cell < 2) cell = 2;
+    int mapW = lv.w * cell, mapH = lv.h * cell;
+    float ox = std::floor(inner.x + (inner.w - mapW) * 0.5f);
+    float oy = std::floor(inner.y + (inner.h - mapH) * 0.5f);
+    gfx_.pushClip(inner);
+    for (int y = 0; y < lv.h; ++y) {
+        for (int x = 0; x < lv.w; ++x) {
+            const Tile& t = lv.at(x, y);
+            if (!t.known() && !t.visible()) continue;
+            Color c = rgba(24, 64, 78, 255);
+            switch (t.type) {
+                case TileType::Wall: c = rgba(27, 54, 72, 255); break;
+                case TileType::Floor: c = t.visible() ? rgba(36, 98, 110, 255) : rgba(23, 62, 76, 255); break;
+                case TileType::Water: c = rgba(20, 74, 120, 255); break;
+                case TileType::Acid: c = rgba(79, 160, 72, 255); break;
+                case TileType::Vent: c = rgba(204, 112, 50, 255); break;
+            }
+            if (t.sonar() && !t.visible()) c = mixColor(c, pal::Magenta, 0.30f);
+            gfx_.fillRect(Rect{ox + x * cell, oy + y * cell, static_cast<float>(cell - (cell >= 4 ? 1 : 0)),
+                               static_cast<float>(cell - (cell >= 4 ? 1 : 0))},
+                          c);
+            if (t.obj != ObjType::None) {
+                Color oc = pal::Yellow;
+                switch (t.obj) {
+                    case ObjType::Tritium: oc = pal::Cyan; break;
+                    case ObjType::Terminal: oc = pal::Magenta; break;
+                    case ObjType::Exit: oc = pal::Green; break;
+                    case ObjType::Core: oc = pal::Yellow; break;
+                    case ObjType::Artifact: oc = pal::Amber; break;
+                    default: oc = pal::Green; break;
+                }
+                float dotSize = std::max(2.0f, cell - 2.0f);
+                gfx_.fillRect(Rect{ox + x * cell + (cell - dotSize) * 0.5f, oy + y * cell + (cell - dotSize) * 0.5f,
+                                   dotSize, dotSize},
+                              oc);
+            }
+        }
+    }
+    for (const Enemy& e : game.enemies) {
+        if (e.hp <= 0 || e.disguised || !game.isEnemyVisible(e)) continue;
+        float s = e.boss ? std::max(4.0f, cell + 1.0f) : static_cast<float>(std::max(2, cell - 1));
+        gfx_.fillRect(Rect{ox + e.x * cell + (cell - s) * 0.5f, oy + e.y * cell + (cell - s) * 0.5f, s, s},
+                      e.boss ? pal::Yellow : pal::Red);
+    }
+    {
+        float blink = 0.5f + 0.5f * std::sin(time_ * 6.0f);
+        Color pc = mixColor(pal::Cyan, pal::White, blink);
+        float s = static_cast<float>(std::max(3, cell));
+        gfx_.fillRect(Rect{ox + game.player.x * cell + (cell - s) * 0.5f,
+                           oy + game.player.y * cell + (cell - s) * 0.5f, s, s},
+                      pc);
+    }
+    gfx_.popClip();
+}
+
+}  // namespace triton

@@ -1,0 +1,862 @@
+#include "app.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace triton {
+
+namespace {
+
+SpriteId objectSprite2(ObjType obj) {
+    switch (obj) {
+        case ObjType::Tritium: return SpriteId::ObjTritium;
+        case ObjType::Repair: return SpriteId::ObjRepair;
+        case ObjType::Cell: return SpriteId::ObjCell;
+        case ObjType::Antidote: return SpriteId::ObjAntidote;
+        case ObjType::Artifact: return SpriteId::ObjArtifact;
+        case ObjType::Terminal: return SpriteId::ObjTerminal;
+        case ObjType::Exit: return SpriteId::ObjExit;
+        case ObjType::Core: return SpriteId::ObjCore;
+        default: return SpriteId::ObjTritium;
+    }
+}
+
+Color objectGlow2(ObjType obj) {
+    switch (obj) {
+        case ObjType::Tritium: return pal::Cyan;
+        case ObjType::Repair: return pal::Green;
+        case ObjType::Cell: return pal::Amber;
+        case ObjType::Antidote: return pal::Green;
+        case ObjType::Artifact: return pal::Yellow;
+        case ObjType::Terminal: return pal::CyanBright;
+        case ObjType::Exit: return pal::Violet;
+        case ObjType::Core: return pal::CyanBright;
+        default: return pal::Cyan;
+    }
+}
+
+TileKind tileKindFor2(const Tile& t) {
+    switch (t.type) {
+        case TileType::Floor: return static_cast<TileKind>(static_cast<int>(TileKind::Floor0) + (t.variant % 4));
+        case TileType::Wall: return static_cast<TileKind>(static_cast<int>(TileKind::Wall0) + (t.variant % 4));
+        case TileType::Water: return TileKind::Water;
+        case TileType::Acid: return TileKind::Acid;
+        case TileType::Vent: return TileKind::Vent;
+        default: return TileKind::Void;
+    }
+}
+
+std::vector<Vec2i> linePointsApp2(int x0, int y0, int x1, int y1) {
+    std::vector<Vec2i> pts;
+    int dx = std::abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    int dy = -std::abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+    for (;;) {
+        pts.push_back({x0, y0});
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x0 += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y0 += sy;
+        }
+    }
+    return pts;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Map rendering for the play screen
+// ---------------------------------------------------------------------------
+
+void App::drawPlayMap(int camX, int camY, float shakeX, float shakeY) {
+    hoverActive_ = false;
+    Level& lv = game.level;
+    if (lv.w <= 0) return;
+    const int biome = lv.biomeId;
+    const Palette& bp = biomeDef(biome).palette;
+    const float ox = PLAY_MAP_X + shakeX, oy = PLAY_MAP_Y + shakeY;
+    const float pcx = game.player.x + 0.5f, pcy = game.player.y + 0.5f;
+    const float fov = static_cast<float>(std::max(1, game.effectiveFov()));
+
+    // Floor, walls, water, acid and vents.
+    for (int sy = 0; sy < VIEW_ROWS; ++sy) {
+        for (int sx = 0; sx < VIEW_COLS; ++sx) {
+            int tx = camX + sx, ty = camY + sy;
+            Rect dst{ox + sx * TILE, oy + sy * TILE, static_cast<float>(TILE), static_cast<float>(TILE)};
+            if (!lv.inside(tx, ty)) {
+                gfx_.tile(biome, TileKind::Void, dst, 0.9f);
+                continue;
+            }
+            const Tile& t = lv.at(tx, ty);
+            bool vis = t.visible();
+            bool son = t.sonar() && !vis;
+            if (!vis && !son && !t.known()) {
+                gfx_.tile(biome, TileKind::Void, dst, 0.92f);
+                continue;
+            }
+            float bright = 0.58f;
+            if (vis) {
+                float dx = tx + 0.5f - pcx, dy = ty + 0.5f - pcy;
+                float dist = std::sqrt(dx * dx + dy * dy);
+                bright = clampF(1.0f - dist / fov * 0.24f, 0.82f, 1.0f);
+            } else if (son) {
+                bright = 0.86f;
+            }
+            gfx_.tile(biome, tileKindFor2(t), dst, bright);
+            if (son) {
+                int a = 25 + static_cast<int>(9.0f * std::sin(time_ * 3.2f + tx * 0.8f + ty * 0.6f));
+                gfx_.fillRect(dst, rgba(55, 210, 230, std::clamp(a, 0, 255)));
+                gfx_.rectOutline(dst, rgba(100, 235, 245, 60), 1.0f);
+            }
+        }
+    }
+    // Terrain glow and pickups / fixtures.
+    for (int sy = 0; sy < VIEW_ROWS; ++sy) {
+        for (int sx = 0; sx < VIEW_COLS; ++sx) {
+            int tx = camX + sx, ty = camY + sy;
+            if (!lv.inside(tx, ty)) continue;
+            const Tile& t = lv.at(tx, ty);
+            bool vis = t.visible();
+            bool son = t.sonar() && !vis;
+            bool lit = vis || son;
+            if (!t.known() && !lit) continue;
+            float cx = ox + sx * TILE + TILE * 0.5f;
+            float cy = oy + sy * TILE + TILE * 0.5f;
+            float tileBottom = oy + sy * TILE + TILE;
+            if (lit) {
+                if (t.type == TileType::Acid) {
+                    gfx_.glow(cx, cy, 24.0f, withAlpha(bp.acidB, 95), 0.62f);
+                } else if (t.type == TileType::Vent) {
+                    gfx_.glow(cx, cy, 26.0f, withAlpha(pal::Orange, 125), 0.72f);
+                } else if (t.type == TileType::Water) {
+                    gfx_.glow(cx, cy, 20.0f, withAlpha(bp.waterB, 55), 0.45f);
+                }
+            }
+            if (t.obj == ObjType::None) continue;
+            SpriteId sid = objectSprite2(t.obj);
+            ObjType obj = t.obj;
+            float pulse = 0.78f + 0.22f * std::sin(time_ * 2.6f + tx * 0.7f + ty * 1.1f);
+            float bob = lit ? std::sin(time_ * 2.1f + tx * 0.9f + ty * 0.7f) * 2.0f : 0.0f;
+            float scale = (obj == ObjType::Exit || obj == ObjType::Core || obj == ObjType::Terminal) ? 1.25f : 1.0f;
+            Color tint{255, 255, 255, 255};
+            int alpha = 255;
+            Color gc = objectGlow2(obj);
+            if (lit) {
+                float rad = obj == ObjType::Core ? 44.0f : (obj == ObjType::Exit ? 34.0f : (obj == ObjType::Terminal ? 30.0f : 22.0f));
+                gfx_.glow(cx, cy - 2.0f, rad, withAlpha(gc, obj == ObjType::Core ? 120 : 84), pulse);
+                if (obj == ObjType::Core || obj == ObjType::Exit) {
+                    gfx_.ring(cx, cy, 11.0f + 2.0f * pulse, withAlpha(gc, 95), 1.2f);
+                }
+            } else {
+                tint = rgba(135, 165, 180, 255);
+                alpha = 150;
+            }
+            gfx_.spriteAnchored(sid, cx, tileBottom - 2.0f + bob, scale, tint, alpha);
+        }
+    }
+
+    // Disguised mimics look exactly like a tritium deposit.
+    for (const Enemy& e : game.enemies) {
+        if (e.hp <= 0 || !e.disguised) continue;
+        if (e.x < camX || e.y < camY || e.x >= camX + VIEW_COLS || e.y >= camY + VIEW_ROWS) continue;
+        const Tile& et = lv.at(e.x, e.y);
+        bool vis = et.visible();
+        bool shown = vis || (et.known() && !et.sonar());
+        if (!shown) continue;
+        float cx = ox + (e.x - camX) * TILE + TILE * 0.5f;
+        float cy = oy + (e.y - camY) * TILE + TILE * 0.5f;
+        float tileBottom = oy + (e.y - camY) * TILE + TILE;
+        float pulse = 0.78f + 0.22f * std::sin(time_ * 2.6f + e.x * 0.7f + e.y * 1.1f);
+        float bob = vis ? std::sin(time_ * 2.1f + e.x * 0.9f + e.y * 0.7f) * 2.0f : 0.0f;
+        Color tint{255, 255, 255, 255};
+        int alpha = 255;
+        if (vis) gfx_.glow(cx, cy - 2.0f, 22.0f, withAlpha(pal::Cyan, 84), pulse);
+        else {
+            tint = rgba(135, 165, 180, 255);
+            alpha = 150;
+        }
+        gfx_.spriteAnchored(SpriteId::ObjTritium, cx, tileBottom - 2.0f + bob, 1.0f, tint, alpha);
+    }
+
+    // Living creatures.
+    for (const Enemy& e : game.enemies) {
+        if (e.hp <= 0 || e.disguised) continue;
+        if (!game.isEnemyVisible(e)) continue;
+        if (e.x < camX || e.y < camY || e.x >= camX + VIEW_COLS || e.y >= camY + VIEW_ROWS) continue;
+        bool xray = !lv.at(e.x, e.y).visible();
+        float cx = ox + (e.x - camX) * TILE + TILE * 0.5f;
+        float cy = oy + (e.y - camY) * TILE + TILE * 0.5f;
+        float tileTop = oy + (e.y - camY) * TILE;
+        float tileBottom = tileTop + TILE;
+        float bob = std::sin(time_ * 2.2f + e.phase) * 1.5f;
+        Color tint = pal::White;
+        if (xray) tint = rgba(155, 225, 240, 255);
+        else if (e.hitFlash > 0.0f) tint = mixColor(pal::White, pal::Red, clampF(e.hitFlash / 0.2f, 0.0f, 1.0f));
+        int alpha = xray ? 215 : 255;
+        float rad = e.boss ? 54.0f : (e.elite ? 34.0f : 22.0f);
+        float pulse = 0.8f + 0.2f * std::sin(time_ * 2.5f + e.phase);
+        gfx_.circle(cx, tileBottom - 8.0f, e.boss ? 16.0f : (e.elite ? 11.0f : 9.0f), rgba(2, 6, 11, 135));
+        if (e.boss || e.elite) {
+            gfx_.ring(cx, tileBottom - 8.0f, e.boss ? 17.0f : 12.0f, withAlpha(e.glow, xray ? 90 : 155),
+                      e.boss ? 2.0f : 1.2f);
+            gfx_.glow(cx, cy, e.boss ? 68.0f : 42.0f, withAlpha(e.glow, 70), pulse);
+        }
+        gfx_.glow(cx, cy, rad, withAlpha(e.glow, xray ? 65 : 88), pulse);
+        float scale = e.boss ? 1.3f : (e.elite ? 1.12f : 1.0f);
+        gfx_.spriteAnchored(e.sprite, cx, tileBottom - 1.0f + bob, scale, tint, alpha);
+        if (e.stun > 0) {
+            gfx_.text(FontId::Pixel, 22, cx, tileTop - 8.0f, pal::Yellow, "!", TextAlign::Center, true);
+        }
+        if (e.poison > 0) {
+            gfx_.circle(cx - 12.0f, tileTop + 6.0f, 2.5f, pal::Green);
+        }
+        if (e.hp < e.maxHp && !e.boss) {
+            float bw = 26.0f;
+            float bx = cx - bw * 0.5f;
+            float by = tileTop + 4.0f;
+            gfx_.fillRect(Rect{bx - 1, by - 1, bw + 2, 5}, rgba(2, 8, 14, 225));
+            gfx_.fillRect(Rect{bx, by, bw * static_cast<float>(e.hp) / static_cast<float>(std::max(1, e.maxHp)), 3.0f},
+                          e.hp * 2 < e.maxHp ? pal::Red : pal::Green);
+        }
+    }
+
+    // Player drone.
+    {
+        int px = game.player.x - camX, py = game.player.y - camY;
+        if (px >= 0 && py >= 0 && px < VIEW_COLS && py < VIEW_ROWS) {
+            float cx = ox + px * TILE + TILE * 0.5f;
+            float cy = oy + py * TILE + TILE * 0.5f;
+            float tileBottom = oy + py * TILE + TILE;
+            float bob = std::sin(time_ * 2.4f) * 1.2f;
+            Color tint = pal::White;
+            if (game.player.hitFlash > 0.0f)
+                tint = mixColor(pal::White, pal::Red, clampF(game.player.hitFlash / 0.26f, 0.0f, 1.0f));
+            gfx_.circle(cx, tileBottom - 8.0f, 10.0f, rgba(2, 6, 11, 125));
+            gfx_.glow(cx, cy, 58.0f, withAlpha(pal::Cyan, 82), 0.86f + 0.14f * std::sin(time_ * 2.0f));
+            gfx_.ring(cx, cy + 12.0f, 15.0f, withAlpha(pal::Cyan, 60 + static_cast<int>(25.0f * std::sin(time_ * 2.6f))), 1.0f);
+            gfx_.spriteAnchored(SpriteId::Player, cx, tileBottom - 1.0f + bob, 1.0f, tint);
+        }
+    }
+
+    // Floating numbers, sparks and rings.
+    for (const Effect& fx : game.effects) {
+        float sx = ox + (fx.x - camX) * TILE;
+        float sy = oy + (fx.y - camY) * TILE;
+        if (sx < ox - 60.0f || sx > ox + PLAY_MAP_W + 60.0f || sy < oy - 60.0f || sy > oy + PLAY_MAP_H + 60.0f)
+            continue;
+        float a = clampF(fx.ttl / fx.maxTtl, 0.0f, 1.0f);
+        if (fx.kind == FxKind::FloatText) {
+            int fs = clampInt(static_cast<int>(fx.size), 12, 32);
+            gfx_.text(FontId::Pixel, fs, sx, sy, withAlpha(fx.color, static_cast<int>(a * 255.0f)), fx.text,
+                      TextAlign::Center, true);
+        } else if (fx.kind == FxKind::Spark) {
+            float s = fx.size * (0.5f + 0.5f * a);
+            gfx_.fillRect(Rect{sx - s * 0.5f, sy - s * 0.5f, s, s}, withAlpha(fx.color, static_cast<int>(a * 255.0f)));
+        } else {
+            float progress = 1.0f - a;
+            float radius = fx.size * TILE * progress;
+            if (radius > 1.0f) {
+                gfx_.ring(sx, sy, radius, withAlpha(fx.color, static_cast<int>(a * 210.0f)), 2.0f);
+            }
+        }
+    }
+
+    // Aiming preview.
+    if (game.targeting) {
+        int ptx = game.player.x - camX, pty = game.player.y - camY;
+        gfx_.rectOutline(Rect{ox + ptx * TILE + 1.0f, oy + pty * TILE + 1.0f, TILE - 2.0f, TILE - 2.0f}, pal::Yellow,
+                         2.0f);
+        Rect mapArea{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
+        if (mapArea.contains(mouseX_, mouseY_)) {
+            int ttx = camX + static_cast<int>(std::floor((mouseX_ - PLAY_MAP_X) / TILE));
+            int tty = camY + static_cast<int>(std::floor((mouseY_ - PLAY_MAP_Y) / TILE));
+            if (lv.inside(ttx, tty)) {
+                auto pts = linePointsApp2(game.player.x, game.player.y, ttx, tty);
+                std::vector<Vec2i> path;
+                bool hit = false;
+                int steps = 0;
+                for (size_t i = 1; i < pts.size() && steps < game.player.range; ++i) {
+                    int cx = pts[i].x, cy = pts[i].y;
+                    if (!lv.inside(cx, cy)) break;
+                    if (lv.opaque(cx, cy)) break;
+                    ++steps;
+                    path.push_back({cx, cy});
+                    if (game.enemyAt(cx, cy) != nullptr) {
+                        hit = true;
+                        break;
+                    }
+                }
+                Color pc = hit ? pal::Red : pal::Yellow;
+                for (size_t i = 0; i < path.size(); ++i) {
+                    int sx = path[i].x - camX, sy = path[i].y - camY;
+                    if (sx < 0 || sy < 0 || sx >= VIEW_COLS || sy >= VIEW_ROWS) continue;
+                    Rect cell{ox + sx * TILE + 2.0f, oy + sy * TILE + 2.0f, TILE - 4.0f, TILE - 4.0f};
+                    gfx_.fillRect(cell, withAlpha(pc, i + 1 == path.size() ? 44 : 20));
+                    gfx_.rectOutline(cell, i + 1 == path.size() ? pc : withAlpha(pc, 150), i + 1 == path.size() ? 2.0f : 1.0f);
+                }
+                if (path.empty()) {
+                    // Mouse is on the player's tile; still show a small reticle.
+                    gfx_.rectOutline(Rect{mouseX_ - 12.0f, mouseY_ - 12.0f, 24.0f, 24.0f}, pal::TextDim, 1.0f);
+                }
+            }
+        }
+    }
+
+    // Hover tooltip payload.
+    if (overlay_ == Overlay::None && !game.targeting) {
+        Rect mapArea{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
+        if (mapArea.contains(mouseX_, mouseY_)) {
+            int htx = camX + static_cast<int>(std::floor((mouseX_ - PLAY_MAP_X) / TILE));
+            int hty = camY + static_cast<int>(std::floor((mouseY_ - PLAY_MAP_Y) / TILE));
+            if (lv.inside(htx, hty)) {
+                const Tile& t = lv.at(htx, hty);
+                if (t.known() || t.visible()) {
+                    Enemy* e = game.enemyAt(htx, hty);
+                    if (e && game.isEnemyVisible(*e)) {
+                        const EnemyDef& ed = enemyDef(e->type);
+                        hoverActive_ = true;
+                        hoverTitle_ = e->name;
+                        hoverBody_ = fmt("HP %d / %d · броня %d\n%s\n%s", e->hp, e->maxHp, e->armor, ed.role.c_str(),
+                                         ed.desc.c_str());
+                        hoverX_ = mouseX_;
+                        hoverY_ = mouseY_;
+                    } else if (t.obj != ObjType::None) {
+                        hoverActive_ = true;
+                        hoverX_ = mouseX_;
+                        hoverY_ = mouseY_;
+                        switch (t.obj) {
+                            case ObjType::Tritium:
+                                hoverTitle_ = "Залежь трития";
+                                hoverBody_ = fmt("Тритий +%d. Ступите на клетку, чтобы забрать ресурс.", std::max(1, t.amount));
+                                break;
+                            case ObjType::Terminal:
+                                hoverTitle_ = "Терминал Древних";
+                                hoverBody_ = "Нажмите E, чтобы расшифровать одну из хроник И'Тарров.";
+                                break;
+                            case ObjType::Exit:
+                                hoverTitle_ = "Разлом погружения";
+                                hoverBody_ = "Нажмите E, чтобы спуститься в следующий сектор.";
+                                break;
+                            case ObjType::Core:
+                                hoverTitle_ = "Сердце Тритона";
+                                hoverBody_ = "Победите Пожирателя Глубин и нажмите E, чтобы сделать финальный выбор.";
+                                break;
+                            case ObjType::Repair:
+                                hoverTitle_ = "Ремкомплект";
+                                hoverBody_ = "Нажмите 1, чтобы восстановить 30 корпуса.";
+                                break;
+                            case ObjType::Cell:
+                                hoverTitle_ = "Энергоячейка";
+                                hoverBody_ = "Нажмите 2, чтобы восстановить 4 энергии.";
+                                break;
+                            case ObjType::Antidote:
+                                hoverTitle_ = "Антидот";
+                                hoverBody_ = "Нажмите 3, чтобы снять яд и страх и восстановить 10 корпуса.";
+                                break;
+                            case ObjType::Artifact:
+                                hoverTitle_ = "Осколок И'Тарров";
+                                hoverBody_ = "Реликвия Древних. +1 к урону до конца погружения.";
+                                break;
+                            default:
+                                hoverActive_ = false;
+                                break;
+                        }
+                    } else if (t.type == TileType::Acid) {
+                        hoverActive_ = true;
+                        hoverTitle_ = "Кислота";
+                        hoverBody_ = "Разъедает корпус в конце каждого хода, проведённого в луже.";
+                        hoverX_ = mouseX_;
+                        hoverY_ = mouseY_;
+                    } else if (t.type == TileType::Vent) {
+                        hoverActive_ = true;
+                        hoverTitle_ = "Термальный жерл";
+                        hoverBody_ = "Непроходимая раскалённая порода. Сонар и оружие не проходят сквозь неё.";
+                        hoverX_ = mouseX_;
+                        hoverY_ = mouseY_;
+                    } else if (t.type == TileType::Water) {
+                        hoverActive_ = true;
+                        hoverTitle_ = "Вода";
+                        hoverBody_ = "Проходима. Челнок не теряет скорость.";
+                        hoverX_ = mouseX_;
+                        hoverY_ = mouseY_;
+                    }
+                }
+            }
+        }
+    }
+}
+
+void App::drawTooltip() {
+    if (!hoverActive_) return;
+    const float w = 344.0f;
+    auto lines = gfx_.wrapText(FontId::Pixel, 18, hoverBody_, w - 28.0f);
+    float step = gfx_.lineStep(FontId::Pixel, 18) + 2.0f;
+    float h = 14.0f + 26.0f + 8.0f + lines.size() * step + 10.0f;
+    float x = hoverX_ + 20.0f;
+    if (x + w > 1256.0f) x = hoverX_ - w - 16.0f;
+    float y = hoverY_ + 20.0f;
+    if (y + h > 700.0f) y = hoverY_ - h - 14.0f;
+    x = clampF(x, 8.0f, 1280.0f - w - 8.0f);
+    y = clampF(y, 8.0f, 720.0f - h - 8.0f);
+    Rect r{x, y, w, h};
+    gfx_.glow(r.cx(), r.cy(), w * 0.7f, withAlpha(pal::Cyan, 20), 1.0f);
+    gfx_.fillRect(r, rgba(4, 17, 26, 246));
+    gfx_.rectOutline(r, pal::BorderHi, 1.0f);
+    gfx_.cornerBrackets(r, pal::CyanBright, 7.0f, 2.0f);
+    gfx_.text(FontId::Bold, 20, r.x + 14.0f, r.y + 11.0f, pal::CyanBright, hoverTitle_, TextAlign::Left, true);
+    gfx_.textWrapped(FontId::Pixel, 18, r.x + 14.0f, r.y + 43.0f, w - 28.0f, pal::Text, hoverBody_, 2.0f);
+}
+
+// ---------------------------------------------------------------------------
+// Main play screen
+// ---------------------------------------------------------------------------
+
+void App::drawPlay() {
+    Level& lv = game.level;
+    if (lv.w <= 0) return;
+    const BiomeDef& bio = biomeDef(lv.biomeId);
+
+    gfx_.fillRect(Rect{0, 0, SCREEN_W, SCREEN_H}, rgba(3, 9, 16, 255));
+
+    int camX = clampInt(static_cast<int>(std::lround(cameraX_)), 0, std::max(0, lv.w - VIEW_COLS));
+    int camY = clampInt(static_cast<int>(std::lround(cameraY_)), 0, std::max(0, lv.h - VIEW_ROWS));
+    float shakeX = 0.0f, shakeY = 0.0f;
+    if (game.shakeTime > 0.0f) {
+        float amp = std::min(5.0f, game.shakeTime * 46.0f);
+        shakeX = std::round(std::sin(time_ * 73.0f + 1.3f) * amp);
+        shakeY = std::round(std::cos(time_ * 61.0f) * amp);
+    }
+
+    // Map frame and viewport.
+    Rect frame{PLAY_FRAME_X, PLAY_FRAME_Y, PLAY_FRAME_W, PLAY_FRAME_H};
+    gfx_.fillRect(frame, rgba(2, 9, 16, 255));
+    gfx_.rectOutline(frame, pal::Border, 1.0f);
+    gfx_.pushClip(Rect{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H});
+    drawPlayMap(camX, camY, shakeX, shakeY);
+    gfx_.popClip();
+    gfx_.cornerBrackets(frame, withAlpha(pal::CyanBright, 190), 12.0f, 2.0f);
+
+    const float mapCx = PLAY_MAP_X + PLAY_MAP_W * 0.5f;
+
+    // Boss health bar.
+    const Enemy* boss = nullptr;
+    for (const Enemy& e : game.enemies) {
+        if (e.boss && e.hp > 0 && !e.countedDead && (game.isEnemyVisible(e) || e.aggroed)) {
+            boss = &e;
+            break;
+        }
+    }
+    if (boss) {
+        Rect bar{mapCx - 200.0f, PLAY_FRAME_Y + 8.0f, 400.0f, 42.0f};
+        gfx_.glow(mapCx, bar.y + 20.0f, 250.0f, withAlpha(pal::Red, 28), 1.0f);
+        gfx_.fillRect(bar, rgba(18, 6, 11, 238));
+        gfx_.rectOutline(bar, withAlpha(pal::Red, 220), 1.0f);
+        gfx_.cornerBrackets(bar, pal::Red, 8.0f, 2.0f);
+        gfx_.text(FontId::Pixel, 21, bar.x + 14.0f, bar.y + 4.0f, pal::Yellow, boss->name, TextAlign::Left, true);
+        gfx_.text(FontId::Pixel, 19, bar.right() - 14.0f, bar.y + 6.0f, pal::Text,
+                  fmt("%d / %d", boss->hp, boss->maxHp), TextAlign::Right);
+        Rect hb{bar.x + 14.0f, bar.y + 27.0f, bar.w - 28.0f, 7.0f};
+        gfx_.fillRect(hb, rgba(40, 11, 18, 255));
+        gfx_.fillRect(Rect{hb.x, hb.y, hb.w * static_cast<float>(boss->hp) / static_cast<float>(std::max(1, boss->maxHp)), hb.h},
+                      boss->hp * 3 < boss->maxHp ? pal::Orange : pal::Red);
+        gfx_.rectOutline(hb, pal::Border, 1.0f);
+    }
+
+    // Contextual prompt pill.
+    if (overlay_ == Overlay::None) {
+        const Tile& pt = lv.at(game.player.x, game.player.y);
+        std::string prompt;
+        Color pcol = pal::CyanBright;
+        if (game.targeting) {
+            prompt = "ГАРПУН: ЛКМ ПО ЦЕЛИ · КЛАВИШИ НАПРАВЛЕНИЯ · ESC — ОТМЕНА";
+            pcol = pal::Yellow;
+        } else if (pt.obj == ObjType::Exit) {
+            prompt = "E — ПОГРУЗИТЬСЯ В СЛЕДУЮЩИЙ СЕКТОР";
+        } else if (pt.obj == ObjType::Terminal) {
+            prompt = "E — РАСШИФРОВАТЬ ТЕРМИНАЛ";
+        } else if (pt.obj == ObjType::Core) {
+            if (game.bossAlive()) {
+                prompt = "СЕРДЦЕ ТРИТОНА ЗАБЛОКИРОВАНО";
+                pcol = pal::Red;
+            } else {
+                prompt = "E — АКТИВИРОВАТЬ СЕРДЦЕ ТРИТОНА";
+            }
+        }
+        if (!prompt.empty()) {
+            float tw = gfx_.textWidth(FontId::Pixel, 20, prompt) + 38.0f;
+            Rect pr{mapCx - tw * 0.5f, PLAY_MAP_Y + PLAY_MAP_H - 38.0f, tw, 28.0f};
+            gfx_.glow(pr.cx(), pr.cy(), tw * 0.65f, withAlpha(pcol, 22), 1.0f);
+            gfx_.fillRect(pr, rgba(3, 11, 18, 240));
+            gfx_.rectOutline(pr, withAlpha(pcol, 215), 1.0f);
+            gfx_.text(FontId::Pixel, 20, mapCx, pr.y + 4.0f, pcol, prompt, TextAlign::Center, true);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Sidebar
+    // -----------------------------------------------------------------------
+    Rect side{PLAY_SIDEBAR_X, PLAY_SIDEBAR_Y, PLAY_SIDEBAR_W, PLAY_SIDEBAR_H};
+    gfx_.panel(side, rgba(5, 18, 27, 238), pal::Border, true);
+    const float sxp = 946.0f, sw = 304.0f;
+
+    gfx_.text(FontId::Pixel, 23, sxp, 84.0f, pal::Cyan, fmt("СЕКТОР %02d / 09", game.sector));
+    gfx_.textWrapped(FontId::Bold, 19, sxp, 110.0f, sw, pal::White, bio.chapter, 2.0f);
+    gfx_.textWrapped(FontId::Pixel, 21, sxp, 134.0f, sw, pal::CyanBright, lv.name, 1.0f);
+    gfx_.text(FontId::Pixel, 16, sxp, 158.0f, pal::TextDim, bio.depthLabel);
+    const ModifierDef& md = modDef(lv.modifierId);
+    gfx_.text(FontId::Pixel, 16, sxp + sw, 158.0f, md.color, md.name, TextAlign::Right);
+
+    drawMiniMap(Rect{946, 178, 304, 168}, false);
+
+    gfx_.text(FontId::Pixel, 22, sxp, 354.0f, pal::Cyan, "ЦЕЛЬ");
+    std::string goal;
+    if (lv.finalSector) {
+        goal = game.bossAlive() ? "Уничтожьте Пожирателя Глубин и активируйте Сердце Тритона (E)."
+                                : "Сердце Тритона открыто. Активируйте его (E).";
+    } else {
+        goal = "Найдите разлом погружения и спуститесь глубже (E).";
+    }
+    gfx_.textWrapped(FontId::Regular, 16, sxp, 379.0f, sw, pal::Text, goal, 3.0f);
+    auto cdText = [](int cd) { return cd > 0 ? fmt("%d", cd) : std::string("ГОТОВ"); };
+    gfx_.text(FontId::Pixel, 17, sxp, 424.0f, pal::TextDim,
+              fmt("СОНАР: %s   РАЗРЯД: %s", cdText(game.player.sonarCd).c_str(), cdText(game.player.shockCd).c_str()));
+
+    // Log panel.
+    Rect logPanel{946, 446, 304, 246};
+    gfx_.fillRect(logPanel, rgba(3, 12, 19, 238));
+    gfx_.rectOutline(logPanel, pal::Border, 1.0f);
+    gfx_.text(FontId::Pixel, 20, logPanel.x + 12, logPanel.y + 8, pal::Cyan, "ЖУРНАЛ");
+    gfx_.fillRect(Rect{logPanel.x + 10, logPanel.y + 31, logPanel.w - 20, 1}, withAlpha(pal::Border, 140));
+    Rect content{logPanel.x + 10, logPanel.y + 36, logPanel.w - 20, logPanel.h - 44};
+    struct LogBlock {
+        std::vector<std::string> lines;
+        Color color;
+    };
+    std::vector<LogBlock> blocks;
+    float step = gfx_.lineStep(FontId::Pixel, 17) + 1.0f;
+    float used = 0.0f;
+    for (int i = static_cast<int>(game.logs.size()) - 1; i >= 0; --i) {
+        auto lines = gfx_.wrapText(FontId::Pixel, 17, game.logs[static_cast<size_t>(i)].text, content.w);
+        float bh = lines.size() * step + 4.0f;
+        if (used + bh > content.h && !blocks.empty()) break;
+        blocks.push_back({std::move(lines), game.logs[static_cast<size_t>(i)].color});
+        used += bh;
+        if (used >= content.h) break;
+    }
+    std::reverse(blocks.begin(), blocks.end());
+    gfx_.pushClip(content);
+    float ly = content.y + std::max(0.0f, content.h - used);
+    for (const auto& b : blocks) {
+        for (const auto& line : b.lines) {
+            gfx_.text(FontId::Pixel, 17, content.x, ly, b.color, line, TextAlign::Left);
+            ly += step;
+        }
+        ly += 4.0f;
+    }
+    gfx_.popClip();
+
+    // -----------------------------------------------------------------------
+    // Bottom hint bar
+    // -----------------------------------------------------------------------
+    Rect bb{PLAY_BOTTOM_X, PLAY_BOTTOM_Y, PLAY_BOTTOM_W, PLAY_BOTTOM_H};
+    gfx_.panel(bb, rgba(5, 17, 25, 235), pal::Border, false);
+    gfx_.fillRect(Rect{bb.x, bb.y, 4, bb.h}, pal::Teal);
+    std::vector<std::pair<std::string, Color>> hint1 = {
+        {"WASD / СТРЕЛКИ", pal::CyanBright}, {" — ШАГ · ", pal::TextDim}, {"YUBN / NUMPAD", pal::CyanBright},
+        {" — ДИАГОНАЛЬ · ", pal::TextDim}, {"F", pal::CyanBright}, {" — ГАРПУН · ", pal::TextDim},
+        {"G", pal::CyanBright}, {" — СОНАР · ", pal::TextDim}, {"R", pal::CyanBright}, {" — РАЗРЯД", pal::TextDim},
+    };
+    std::vector<std::pair<std::string, Color>> hint2 = {
+        {"E", pal::CyanBright}, {" — ДЕЙСТВИЕ · ", pal::TextDim}, {"1 / 2 / 3", pal::CyanBright},
+        {" — МОДУЛИ · ", pal::TextDim}, {"SPACE", pal::CyanBright}, {" — ЖДАТЬ · ", pal::TextDim},
+        {"M", pal::CyanBright}, {" — КАРТА · ", pal::TextDim}, {"ESC", pal::CyanBright}, {" — ПАУЗА", pal::TextDim},
+    };
+    drawHintsLine(bb.x + 18, bb.y + 8, bb.w - 36, hint1, 19);
+    drawHintsLine(bb.x + 18, bb.y + 33, bb.w - 36, hint2, 19);
+
+    // -----------------------------------------------------------------------
+    // Top status bar
+    // -----------------------------------------------------------------------
+    gfx_.gradientRect(Rect{0, 0, SCREEN_W, 64}, rgba(5, 18, 27, 246), rgba(3, 10, 17, 246), false);
+    gfx_.fillRect(Rect{0, 64, SCREEN_W, 1}, pal::Border);
+
+    auto fitFont = [&](FontId f, int start, float maxW, const std::string& s) {
+        int fs = start;
+        while (fs > 11 && gfx_.textWidth(f, fs, s) > maxW) --fs;
+        return fs;
+    };
+    std::string secLine = fmt("СЕКТОР %02d / 09 · %s", game.sector, bio.chapter.c_str());
+    gfx_.text(FontId::Pixel, fitFont(FontId::Pixel, 22, 362.0f, secLine), 16, 7.0f, pal::Cyan, secLine,
+              TextAlign::Left, true);
+    gfx_.text(FontId::Bold, fitFont(FontId::Bold, 18, 362.0f, lv.name), 16, 34.0f, pal::Text, lv.name,
+              TextAlign::Left, true);
+
+    // Hull.
+    float hpX = 388.0f, hpY = 26.0f, hpW = 180.0f, hpH = 16.0f;
+    gfx_.text(FontId::Pixel, 19, hpX, 6.0f, pal::TextDim, "КОРПУС");
+    gfx_.fillRect(Rect{hpX, hpY, hpW, hpH}, rgba(7, 24, 34, 255));
+    float hpRatio = std::clamp(static_cast<float>(game.player.hp) / static_cast<float>(std::max(1, game.player.maxHp)), 0.0f, 1.0f);
+    Color hpCol = hpRatio > 0.5f ? pal::Green : (hpRatio > 0.25f ? pal::Amber : pal::Red);
+    gfx_.fillRect(Rect{hpX + 1, hpY + 1, (hpW - 2) * hpRatio, hpH - 2}, hpCol);
+    gfx_.rectOutline(Rect{hpX, hpY, hpW, hpH}, pal::Border, 1.0f);
+    if (game.player.hitFlash > 0.0f) {
+        gfx_.fillRect(Rect{hpX + 1, hpY + 1, (hpW - 2) * hpRatio, hpH - 2},
+                      rgba(255, 255, 255, clampInt(static_cast<int>(game.player.hitFlash / 0.26f * 120.0f), 0, 255)));
+    }
+    gfx_.text(FontId::Bold, 19, hpX + hpW + 10.0f, hpY - 4.0f, pal::White,
+              fmt("%d / %d", game.player.hp, game.player.maxHp), TextAlign::Left, true);
+
+    // Energy pips.
+    float enX = 696.0f, enY = 26.0f;
+    gfx_.text(FontId::Pixel, 19, enX, 6.0f, pal::TextDim, "ЭНЕРГИЯ");
+    gfx_.text(FontId::Pixel, 18, enX + 204.0f, 6.0f, pal::CyanBright,
+              fmt("%d / %d", game.player.energy, game.player.maxEnergy), TextAlign::Right);
+    for (int k = 0; k < game.player.maxEnergy && k < 18; ++k) {
+        Rect pip{enX + k * 14.0f, enY, 10.0f, 15.0f};
+        bool on = k < game.player.energy;
+        gfx_.fillRect(pip, on ? (k + 1 == game.player.energy ? pal::CyanBright : pal::Cyan) : rgba(8, 28, 38, 255));
+        gfx_.rectOutline(pip, on ? pal::CyanBright : pal::Border, 1.0f);
+    }
+
+    // Tritium and consumables.
+    gfx_.glow(932.0f, 22.0f, 28.0f, withAlpha(pal::Cyan, 55), 1.0f);
+    gfx_.sprite(SpriteId::IconTritium, 916.0f, 7.0f, 1.7f);
+    gfx_.text(FontId::Bold, 30, 952.0f, 1.0f, pal::CyanBright, fmt("%d", game.carriedTritium), TextAlign::Left,
+              true);
+    gfx_.text(FontId::Pixel, 16, 953.0f, 37.0f, pal::TextDim, "ТРИТИЙ");
+    const SpriteId slotSprites[3] = {SpriteId::ObjRepair, SpriteId::ObjCell, SpriteId::ObjAntidote};
+    for (int i = 0; i < 3; ++i) {
+        float scx = 1066.0f + i * 66.0f;
+        int count = game.player.consumables[i];
+        gfx_.sprite(slotSprites[i], scx - 18.0f, 10.0f, 1.25f,
+                    count > 0 ? Color{255, 255, 255, 255} : rgba(110, 130, 140, 255));
+        gfx_.text(FontId::Bold, 22, scx + 2.0f, 6.0f, count > 0 ? pal::Text : pal::TextMuted, fmt("%d", count),
+                  TextAlign::Left, true);
+        gfx_.text(FontId::Pixel, 16, scx + 2.0f, 35.0f, pal::TextMuted, fmt("%d", i + 1));
+    }
+
+    // Status ailments and temporary effects.
+    float stX = hpX;
+    auto statusChip = [&](const std::string& text, Color color) {
+        gfx_.text(FontId::Pixel, 17, stX, 46.0f, color, text);
+        stX += gfx_.textWidth(FontId::Pixel, 17, text) + 14.0f;
+    };
+    if (game.player.poison > 0) statusChip(fmt("ЯД %d", game.player.poison), pal::Green);
+    if (game.player.fear > 0) statusChip(fmt("СТРАХ %d", game.player.fear), pal::Magenta);
+    if (game.player.blind > 0) statusChip(fmt("ТЕМНОТА %d", game.player.blind), pal::Violet);
+    if (game.player.sonarTurns > 0) statusChip(fmt("СОНАР %d", game.player.sonarTurns), pal::Cyan);
+
+    // Hurt flash over the whole screen.
+    if (game.damageFlash > 0.0f) {
+        int a = clampInt(static_cast<int>(game.damageFlash / 0.36f * 28.0f), 0, 255);
+        gfx_.fillRect(Rect{0, 0, SCREEN_W, SCREEN_H}, rgba(255, 40, 60, a));
+    }
+
+    drawTooltip();
+}
+
+// ---------------------------------------------------------------------------
+// Run summary
+// ---------------------------------------------------------------------------
+
+void App::drawSummary() {
+    gfx_.drawBackground(gfx_.titleBg(), 0.58f);
+    gfx_.backdrop(0.2f);
+    drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.45f, 0.8f);
+    gfx_.vignette(0.4f);
+
+    Rect p{166, 42, 948, 636};
+    gfx_.glow(p.cx(), p.cy(), 480.0f, withAlpha(summary_.color, 26), 1.0f);
+    gfx_.panel(p, rgba(4, 15, 23, 244), pal::BorderHi, true);
+    gfx_.text(FontId::Pixel, 20, p.x + 34, p.y + 20, pal::TextDim, "ПРОТОКОЛ ПОГРУЖЕНИЯ // ЗАВЕРШЁН");
+    gfx_.text(FontId::Bold, 54, p.x + 32, p.y + 42, summary_.color, summary_.title, TextAlign::Left, true);
+    gfx_.text(FontId::Pixel, 26, p.x + 34, p.y + 108, pal::Amber, summary_.subtitle, TextAlign::Left, true);
+    gfx_.fillRect(Rect{p.x + 32, p.y + 144, p.w - 64, 1}, withAlpha(pal::Border, 210));
+
+    float bodyY = p.y + 160.0f;
+    float bodyH = gfx_.textWrapped(FontId::Regular, 20, p.x + 34, bodyY, p.w - 68, pal::Text, summary_.body, 7.0f);
+    float noteY = bodyY + bodyH + 12.0f;
+    float noteH = gfx_.textWrapped(FontId::Pixel, 20, p.x + 34, noteY, p.w - 68, pal::Amber, summary_.note, 2.0f);
+
+    float statsY = 486.0f;
+    if (noteY + noteH > 478.0f) statsY = 590.0f;  // keep the grid below long text on unusual data
+    if (statsY > 520.0f) statsY = 520.0f;
+    (void)noteH;
+
+    struct StatBox {
+        std::string label;
+        std::string value;
+    } boxes[6] = {
+        {"СЕКТОР", fmt("%02d / 09", summary_.sector)},
+        {"ТРИТИЙ В ТРЮМЕ", fmt("%d", summary_.carried)},
+        {"ВЫНЕСЕНО НА БАЗУ", fmt("%d (%d%%)", summary_.banked, summary_.bankPercent)},
+        {"ХОДОВ", fmt("%d", summary_.turns)},
+        {"ПОВЕРЖЕНО ВРАГОВ", fmt("%d", summary_.kills)},
+        {"ХРОНИК ОТКРЫТО", fmt("%d", summary_.loreFound)},
+    };
+    for (int i = 0; i < 6; ++i) {
+        int col = i % 3, row = i / 3;
+        Rect bx{p.x + 34 + col * 296.0f, statsY + row * 50.0f, 278.0f, 42.0f};
+        gfx_.fillRect(bx, rgba(3, 12, 19, 232));
+        gfx_.rectOutline(bx, pal::Border, 1.0f);
+        gfx_.text(FontId::Pixel, 16, bx.x + 12, bx.y + 7, pal::TextDim, boxes[i].label);
+        gfx_.text(FontId::Pixel, 23, bx.right() - 12, bx.y + 8, pal::White, boxes[i].value, TextAlign::Right, true);
+    }
+
+    gfx_.button(Rect{p.cx() - 190, p.y + p.h - 66, 380, 44}, "В ДОК «КАЛЛИСТО-II» [Enter]", ACT_SUMMARY_CONTINUE,
+                ButtonStyle::Primary, true, 21);
+}
+
+// ---------------------------------------------------------------------------
+// Overlays
+// ---------------------------------------------------------------------------
+
+void App::drawPauseOverlay() {
+    gfx_.backdrop(0.74f);
+    Rect p{370, 126, 540, 480};
+    gfx_.glow(p.cx(), p.cy(), 330.0f, withAlpha(pal::Cyan, 24), 1.0f);
+    gfx_.panel(p, rgba(5, 18, 27, 246), pal::BorderHi, true);
+    gfx_.text(FontId::Bold, 44, p.cx(), p.y + 18, pal::White, "ПАУЗА", TextAlign::Center, true);
+    gfx_.text(FontId::Pixel, 21, p.cx(), p.y + 74, pal::Cyan, "СИСТЕМЫ ЧЕЛНОКА ЗАМЕРЛИ", TextAlign::Center);
+    gfx_.fillRect(Rect{p.x + 34, p.y + 108, p.w - 68, 1}, withAlpha(pal::Border, 200));
+    static const char* lines[] = {
+        "F — ГАРПУН · G — СОНАР · R — РАЗРЯД",
+        "E — ДЕЙСТВИЕ · 1–3 — МОДУЛИ · SPACE — ЖДАТЬ",
+        "M — КАРТА СЕКТОРА",
+        "ГИБЕЛЬ СОХРАНЯЕТ ЛИШЬ ЧАСТЬ ТРИТИЯ.",
+        "A — ЭКСТРЕННОЕ ВСПЛЫТИЕ (70% ГРУЗА).",
+    };
+    float ly = p.y + 124;
+    for (const char* line : lines) {
+        gfx_.text(FontId::Pixel, 19, p.cx(), ly, pal::TextDim, line, TextAlign::Center);
+        ly += 24.0f;
+    }
+    gfx_.button(Rect{p.x + 40, p.y + 264, p.w - 80, 52}, "ПРОДОЛЖИТЬ [Esc]", ACT_PAUSE_RESUME, ButtonStyle::Primary,
+                true, 23);
+    gfx_.button(Rect{p.x + 40, p.y + 328, p.w - 80, 48}, "ЭКСТРЕННОЕ ВСПЛЫТИЕ · 70%", ACT_PAUSE_ASCENT,
+                ButtonStyle::Ghost, true, 21);
+    gfx_.text(FontId::Pixel, 18, p.cx(), p.y + 394, pal::TextDim,
+              fmt("Будет вынесено: %d из %d трития. Погружение завершится.", game.carriedTritium * 70 / 100,
+                  game.carriedTritium),
+              TextAlign::Center);
+    gfx_.text(FontId::Pixel, 16, p.cx(), p.y + 434, pal::TextMuted,
+              "Экстренное всплытие — безопасный выход, но Ядро Тритона останется недостижимым.", TextAlign::Center);
+}
+
+void App::drawMapOverlay() {
+    gfx_.backdrop(0.82f);
+    Rect p{80, 44, 1120, 632};
+    gfx_.glow(p.cx(), p.cy(), 520.0f, withAlpha(pal::Cyan, 22), 1.0f);
+    gfx_.panel(p, rgba(4, 15, 23, 248), pal::BorderHi, true);
+    Level& lv = game.level;
+    gfx_.text(FontId::Bold, 38, p.x + 32, p.y + 16, pal::White, "КАРТА СЕКТОРА", TextAlign::Left, true);
+    gfx_.text(FontId::Pixel, 21, p.x + 34, p.y + 62, pal::Cyan,
+              fmt("СЕКТОР %02d · %s · %s", game.sector, lv.name.c_str(), biomeDef(lv.biomeId).depthLabel.c_str()));
+    gfx_.text(FontId::Pixel, 19, p.x + p.w - 32, p.y + 64, pal::TextDim,
+              fmt("ЗЕРНО %08X · %s", lv.seed, modDef(lv.modifierId).name.c_str()), TextAlign::Right);
+    gfx_.fillRect(Rect{p.x + 32, p.y + 94, p.w - 64, 1}, withAlpha(pal::Border, 200));
+
+    drawMiniMap(Rect{p.x + 28, p.y + 104, p.w - 56, 432}, true);
+
+    // Legend.
+    struct LegendItem {
+        Color color;
+        const char* label;
+    } items[] = {
+        {pal::White, "ПИЛОТ"}, {pal::Red, "ВРАГИ"}, {pal::Cyan, "ТРИТИЙ"}, {pal::Magenta, "ТЕРМИНАЛ"},
+        {pal::Green, "РАЗЛОМ"}, {pal::Yellow, "ЯДРО"}, {pal::Green, "КИСЛОТА"}, {pal::Teal, "ВОДА"},
+    };
+    float lx = p.x + 40.0f, ly = p.y + 544.0f;
+    for (int i = 0; i < 8; ++i) {
+        if (i == 4) {
+            lx = p.x + 40.0f;
+            ly += 21.0f;
+        }
+        const auto& it = items[i];
+        gfx_.fillRect(Rect{lx, ly + 4.0f, 10.0f, 10.0f}, it.color);
+        gfx_.rectOutline(Rect{lx, ly + 4.0f, 10.0f, 10.0f}, withAlpha(pal::White, 90), 1.0f);
+        gfx_.text(FontId::Pixel, 18, lx + 16.0f, ly, pal::TextDim, it.label);
+        lx += 16.0f + gfx_.textWidth(FontId::Pixel, 18, it.label) + 26.0f;
+    }
+    gfx_.button(Rect{p.cx() - 120, p.y + p.h - 42, 240, 32}, "ЗАКРЫТЬ [M]", ACT_MAP_CLOSE, ButtonStyle::Primary, true,
+                19);
+}
+
+void App::drawLoreOverlay() {
+    if (loreModalIndex_ < 0 || loreModalIndex_ >= static_cast<int>(loreDefs().size())) {
+        overlay_ = Overlay::None;
+        return;
+    }
+    const LoreDef& ld = loreDefs()[static_cast<size_t>(loreModalIndex_)];
+    gfx_.backdrop(0.8f);
+    Rect p{190, 82, 900, 556};
+    gfx_.glow(p.cx(), p.cy(), 460.0f, withAlpha(pal::Cyan, 26), 1.0f);
+    gfx_.panel(p, rgba(4, 16, 24, 248), pal::BorderHi, true);
+    float cxm = p.cx();
+    gfx_.text(FontId::Pixel, 22, cxm, p.y + 20, pal::Cyan, "РАСШИФРОВАННЫЙ ФРАГМЕНТ", TextAlign::Center, true);
+    gfx_.text(FontId::Bold, 36, cxm, p.y + 48, pal::White, ld.title, TextAlign::Center, true);
+    float sy = p.y + 98;
+    float sh = gfx_.textWrapped(FontId::Pixel, 21, p.x + 60, sy, p.w - 120, pal::Cyan, ld.source, 2.0f, false,
+                                TextAlign::Center);
+    float lineY = sy + sh + 12.0f;
+    gfx_.fillRect(Rect{p.x + 56, lineY, p.w - 112, 1}, withAlpha(pal::Border, 210));
+    gfx_.textWrapped(FontId::Regular, 21, p.x + 56, lineY + 18.0f, p.w - 112, pal::Text, ld.text, 8.0f);
+    gfx_.text(FontId::Pixel, 18, cxm, p.y + p.h - 86, pal::TextMuted, fmt("ЗАПИСЬ %02d / 16", loreModalIndex_ + 1),
+              TextAlign::Center);
+    gfx_.button(Rect{cxm - 130, p.y + p.h - 60, 260, 40}, "ЗАКРЫТЬ [E]", ACT_LORE_CLOSE, ButtonStyle::Primary, true,
+                20);
+}
+
+void App::drawChoiceOverlay() {
+    gfx_.backdrop(0.84f);
+    Rect p{100, 38, 1080, 644};
+    gfx_.glow(p.cx(), p.y + 260.0f, 540.0f, withAlpha(pal::Cyan, 30), 1.0f);
+    gfx_.panel(p, rgba(4, 15, 23, 249), pal::BorderHi, true);
+    gfx_.text(FontId::Bold, 42, p.cx(), p.y + 14, pal::CyanBright, "СЕРДЦЕ ТРИТОНА", TextAlign::Center, true);
+    gfx_.text(FontId::Pixel, 23, p.cx(), p.y + 66, pal::Amber, "ПОСЛЕДНИЙ ВЫБОР", TextAlign::Center, true);
+    gfx_.text(FontId::Regular, 18, p.cx(), p.y + 96, pal::TextDim,
+              "Ядро пульсирует в такт вашему пульсу. Три пути — и ни один не обещает тишины.", TextAlign::Center);
+
+    const auto& defs = endingDefs();
+    for (int i = 0; i < 3; ++i) {
+        const EndingDef& def = defs[static_cast<size_t>(i)];
+        Rect card{p.x + 48, p.y + 128 + i * 120.0f, p.w - 96, 110};
+        bool avail = endingAvailable(i);
+        bool hover = avail && gfx_.mouseIn(card);
+        Color col = def.color;
+        if (hover) gfx_.glow(card.cx(), card.cy(), 320.0f, withAlpha(col, 32), 1.0f);
+        gfx_.fillRect(card, !avail ? rgba(6, 16, 22, 232) : (hover ? rgba(11, 40, 50, 248) : rgba(6, 23, 32, 240)));
+        gfx_.rectOutline(card, !avail ? rgba(38, 50, 58, 255) : (hover ? col : pal::Border), hover ? 2.0f : 1.0f);
+        if (avail) gfx_.fillRect(Rect{card.x, card.y, 4, card.h}, col);
+        if (hover) gfx_.cornerBrackets(card, col, 10.0f, 2.0f);
+
+        gfx_.text(FontId::Pixel, 34, card.x + 20, card.y + 18, avail ? col : pal::TextMuted, fmt("0%d", i + 1));
+        gfx_.text(FontId::Bold, 25, card.x + 86, card.y + 12, avail ? (hover ? pal::White : pal::Text) : pal::TextMuted,
+                  def.option, TextAlign::Left, true);
+        gfx_.textWrapped(FontId::Regular, 17, card.x + 86, card.y + 46, card.w - 330, avail ? pal::TextDim : pal::TextMuted,
+                         def.desc, 2.0f);
+        std::string req = avail ? ("ДОСТУПНО · " + def.requirement) : ("НЕДОСТУПНО · " + def.requirement);
+        gfx_.text(FontId::Pixel, 18, card.x + 86, card.y + 82, avail ? pal::Green : pal::Red, req);
+        gfx_.text(FontId::Pixel, 23, card.right() - 16, card.y + 20, avail ? col : pal::TextMuted,
+                  fmt("ВЫНЕСЕТЕ %d%%", def.bankPercent), TextAlign::Right, true);
+        gfx_.text(FontId::Pixel, 17, card.right() - 16, card.y + 54, avail ? pal::Cyan : pal::TextMuted,
+                  avail ? "ВЫБОР ОТКРЫТ" : "УСЛОВИЕ НЕ ВЫПОЛНЕНО", TextAlign::Right);
+        gfx_.hitRegion(card, ACT_CHOICE + i, avail);
+    }
+
+    gfx_.text(FontId::Pixel, 20, p.cx(), p.y + 500, pal::TextDim,
+              fmt("В ТРЮМЕ: %d ТРИТИЯ · ОТКРЫТО ХРОНИК: %d / 16", game.carriedTritium,
+                  loreUnlockedCount(profile_)),
+              TextAlign::Center);
+    gfx_.text(FontId::Pixel, 16, p.cx(), p.y + 524, pal::TextMuted,
+              "Выбор необратим. Одна из трёх концовок будет записана в архив.", TextAlign::Center);
+    gfx_.button(Rect{p.cx() - 120, p.y + p.h - 56, 240, 38}, "ОТОЙТИ [Esc]", ACT_CHOICE_CANCEL, ButtonStyle::Ghost,
+                true, 20);
+}
+
+}  // namespace triton

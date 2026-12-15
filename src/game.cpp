@@ -1,0 +1,1245 @@
+#include "game.h"
+
+#include "data.h"
+#include "level.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <queue>
+
+namespace triton {
+
+namespace {
+
+int sgn(int v) { return (v > 0) - (v < 0); }
+int cheb(int x0, int y0, int x1, int y1) { return std::max(std::abs(x0 - x1), std::abs(y0 - y1)); }
+int manhattan(int x0, int y0, int x1, int y1) { return std::abs(x0 - x1) + std::abs(y0 - y1); }
+
+std::vector<Vec2i> linePoints(int x0, int y0, int x1, int y1) {
+    std::vector<Vec2i> pts;
+    int dx = std::abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    int dy = -std::abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+    for (;;) {
+        pts.push_back({x0, y0});
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x0 += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y0 += sy;
+        }
+    }
+    return pts;
+}
+
+const int DX8[8] = {1, -1, 0, 0, 1, 1, -1, -1};
+const int DY8[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Setup and level loading
+// ---------------------------------------------------------------------------
+
+void Game::newRun(Profile& prof, int shuttle, uint64_t seed) {
+    profile = &prof;
+    inRun = true;
+    shuttleIdx = clampInt(shuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
+    if (profile) {
+        profile->runs++;
+        profile->lastShuttle = shuttleIdx;
+    }
+    const ShuttleDef& sh = shuttleDefs()[static_cast<size_t>(shuttleIdx)];
+    const auto& upg = prof.upgrades;
+
+    player = PlayerState{};
+    player.maxHp = 70 + upg[U_HULL] * 12 + sh.hpDelta;
+    if (player.maxHp < 25) player.maxHp = 25;
+    player.hp = player.maxHp;
+    player.maxEnergy = 9 + upg[U_REACTOR] + sh.energyDelta;
+    if (player.maxEnergy < 3) player.maxEnergy = 3;
+    player.energy = player.maxEnergy;
+    player.dmg = 7 + upg[U_HARPOON] + sh.dmgDelta;
+    if (player.dmg < 2) player.dmg = 2;
+    player.range = 6 + sh.rangeDelta;
+    player.fovBase = 6 + upg[U_SCANNER] + sh.fovDelta;
+    player.sonarRadius = 8 + upg[U_SCANNER];
+    player.aggroMod = sh.aggroDelta;
+    player.dmgTakenMod = sh.dmgTakenDelta;
+    player.acidResist = sh.acidResist;
+    player.regenTurns = sh.regenTurns;
+    player.consumables[0] = 1 + sh.extraRepair;
+    player.consumables[1] = 1 + sh.extraCell;
+    player.consumables[2] = 1 + sh.extraAntidote;
+    player.sonarCd = player.shockCd = player.sonarTurns = player.energyTick = 0;
+    player.poison = player.fear = player.blind = 0;
+    player.hitFlash = 0.0f;
+
+    seedValue = static_cast<int>(seed & 0x7fffffff);
+    rng = RNG(seed);
+    sector = 1;
+    turn = 0;
+    carriedTritium = 0;
+    kills = 0;
+    bossKills = 0;
+    loreFoundThisRun = 0;
+    itemsUsed = 0;
+    damageTaken = 0;
+    turnsTaken = 0;
+    sectorsCleared = 0;
+    requestLore = false;
+    targetLoreIndex = -1;
+    requestFinalChoice = false;
+    targeting = false;
+    shakeTime = 0.0f;
+    damageFlash = 0.0f;
+    enemies.clear();
+    effects.clear();
+    logs.clear();
+    loadSector(1);
+}
+
+void Game::loadSector(int newSector) {
+    sector = clampInt(newSector, 1, static_cast<int>(biomeDefs().size()));
+    LevelBuildParams params;
+    params.seed = rng.nextU64();
+    params.sector = sector;
+    params.biomeId = sector - 1;
+    params.forcedModifier = -1;
+    LevelBuildResult built = buildLevel(params);
+    level = std::move(built.level);
+    if (profile && sector > profile->bestDepth) profile->bestDepth = sector;
+
+    enemies.clear();
+    effects.clear();
+    logs.clear();
+    requestLore = false;
+    targetLoreIndex = -1;
+    requestFinalChoice = false;
+    targeting = false;
+    player.x = level.startX;
+    player.y = level.startY;
+    player.lastDx = 0;
+    player.lastDy = -1;
+    player.poison = 0;
+    player.fear = 0;
+    player.blind = 0;
+    player.sonarCd = 0;
+    player.shockCd = 0;
+    player.sonarTurns = 0;
+    player.energyTick = 0;
+    player.regenCounter = 0;
+    player.hitFlash = 0.0f;
+    if (newSector > 1) {
+        player.energy = std::min(player.maxEnergy, player.energy + 2);
+    }
+    for (const SpawnInfo& sp : built.spawns) {
+        spawnEnemy(sp.enemyId, sp.x, sp.y, sp.disguised, sp.boss, sp.elite, false);
+    }
+    const BiomeDef& bio = biomeDef(sector - 1);
+    addLog(fmt("СЕКТОР %02d · %s", sector, bio.chapter.c_str()), pal::CyanBright);
+    addLog(level.name + ". " + bio.enterLog, pal::Text);
+    if (level.modifierId != MOD_NONE) {
+        const ModifierDef& md = modDef(level.modifierId);
+        addLog(fmt("Аномалия сектора — %s: %s", md.name.c_str(), md.desc.c_str()), md.color);
+    }
+    if (level.finalSector) {
+        addLog("Пожиратель Глубин охраняет Сердце Тритона. Уничтожьте его, чтобы активировать ядро.", pal::Amber);
+    } else if (bio.bossId >= 0) {
+        addLog(fmt("%s где-то в глубине сектора. Найдите выход, но будьте готовы.", enemyDef(bio.bossId).role.c_str()),
+               pal::TextDim);
+    }
+    computeFOV();
+}
+
+// ---------------------------------------------------------------------------
+// Logs and visual effects
+// ---------------------------------------------------------------------------
+
+void Game::addLog(const std::string& text, Color color) {
+    logs.push_back(LogEntry{text, color});
+    while (logs.size() > 90) logs.pop_front();
+}
+
+void Game::addFloat(float tx, float ty, const std::string& text, Color color, float size) {
+    Effect fx;
+    fx.kind = FxKind::FloatText;
+    fx.x = tx;
+    fx.y = ty;
+    fx.vy = -0.85f;
+    fx.ttl = fx.maxTtl = 1.05f;
+    fx.size = size;
+    fx.text = text;
+    fx.color = color;
+    effects.push_back(fx);
+}
+
+void Game::addSparks(float tx, float ty, Color color, int count, float speed) {
+    for (int i = 0; i < count; ++i) {
+        Effect fx;
+        fx.kind = FxKind::Spark;
+        fx.x = tx;
+        fx.y = ty;
+        fx.vx = (rng.unit() * 2.0f - 1.0f) * speed;
+        fx.vy = (rng.unit() * 2.0f - 1.0f) * speed;
+        fx.ttl = fx.maxTtl = 0.32f + rng.unit() * 0.38f;
+        fx.size = 2.0f + rng.unit() * 2.0f;
+        fx.color = color;
+        effects.push_back(fx);
+    }
+}
+
+void Game::addRing(float tx, float ty, Color color, float maxRadius, float ttl) {
+    Effect fx;
+    fx.kind = FxKind::Ring;
+    fx.x = tx;
+    fx.y = ty;
+    fx.ttl = fx.maxTtl = ttl;
+    fx.size = maxRadius;
+    fx.color = color;
+    effects.push_back(fx);
+}
+
+void Game::update(float dt) {
+    for (Effect& fx : effects) {
+        fx.ttl -= dt;
+        if (fx.kind == FxKind::FloatText) {
+            fx.y += fx.vy * dt;
+        } else if (fx.kind == FxKind::Spark) {
+            fx.x += fx.vx * dt;
+            fx.y += fx.vy * dt;
+            fx.vy += 1.2f * dt;
+        }
+    }
+    effects.erase(std::remove_if(effects.begin(), effects.end(), [](const Effect& e) { return e.ttl <= 0; }),
+                  effects.end());
+    if (shakeTime > 0) shakeTime = std::max(0.0f, shakeTime - dt);
+    if (damageFlash > 0) damageFlash = std::max(0.0f, damageFlash - dt);
+    if (player.hitFlash > 0) player.hitFlash = std::max(0.0f, player.hitFlash - dt);
+    for (Enemy& e : enemies) {
+        if (e.hitFlash > 0) e.hitFlash = std::max(0.0f, e.hitFlash - dt);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Queries and FOV
+// ---------------------------------------------------------------------------
+
+int Game::effectiveFov() const {
+    int r = player.fovBase;
+    if (player.blind > 0) r -= 2;
+    if (level.modifierId == MOD_DARK) r -= 1;
+    return std::max(2, r);
+}
+
+int Game::effectiveSonarRadius() const {
+    return player.sonarRadius + (level.modifierId == MOD_ECHO ? 2 : 0);
+}
+
+int Game::effectiveAggro() const {
+    return player.aggroMod + (level.modifierId == MOD_SIGNAL ? 1 : 0);
+}
+
+int Game::acidDamage() const {
+    return std::max(1, 3 + (level.modifierId == MOD_ACID ? 1 : 0) - player.acidResist);
+}
+
+int Game::applyPlayerArmor(int raw) const {
+    int reduction = std::max(0, -player.dmgTakenMod);
+    return std::max(1, raw - reduction);
+}
+
+int Game::playerMeleeDamage() const {
+    int d = player.dmg;
+    if (player.fear > 0) d -= 2;
+    return std::max(1, d);
+}
+
+int Game::playerRangedDamage() const {
+    int d = player.dmg + 2;
+    if (player.fear > 0) d -= 2;
+    return std::max(1, d);
+}
+
+bool Game::bossAlive() const {
+    for (const Enemy& e : enemies) {
+        if (e.boss && e.hp > 0 && !e.countedDead) return true;
+    }
+    return false;
+}
+
+int Game::countBossesAlive() const {
+    int n = 0;
+    for (const Enemy& e : enemies) {
+        if (e.boss && e.hp > 0 && !e.countedDead) ++n;
+    }
+    return n;
+}
+
+void Game::computeFOV() {
+    for (Tile& t : level.tiles) t.flags &= static_cast<uint8_t>(~TF_VISIBLE);
+    auto mark = [&](int x, int y) {
+        if (!level.inside(x, y)) return;
+        Tile& t = level.at(x, y);
+        t.flags |= static_cast<uint8_t>(TF_VISIBLE | TF_KNOWN);
+    };
+    mark(player.x, player.y);
+    int radius = effectiveFov();
+    const int RAYS = 720;
+    const float twoPi = 6.28318530718f;
+    float pcx = player.x + 0.5f, pcy = player.y + 0.5f;
+    for (int i = 0; i < RAYS; ++i) {
+        float ang = (static_cast<float>(i) + 0.37f) * twoPi / RAYS;
+        float c = std::cos(ang), s = std::sin(ang);
+        for (float d = 0.12f; d <= radius + 0.3f; d += 0.08f) {
+            int x = static_cast<int>(std::floor(pcx + c * d));
+            int y = static_cast<int>(std::floor(pcy + s * d));
+            if (!level.inside(x, y)) break;
+            Tile& t = level.at(x, y);
+            t.flags |= static_cast<uint8_t>(TF_VISIBLE | TF_KNOWN);
+            if (t.opaque() && d > 0.65f) break;
+        }
+    }
+    if (profile) {
+        for (const Enemy& e : enemies) {
+            if (e.hp > 0 && level.at(e.x, e.y).visible()) {
+                profile->bestiary[static_cast<size_t>(e.type)] = true;
+            }
+        }
+    }
+}
+
+bool Game::hasLineOfSight(int x0, int y0, int x1, int y1) const {
+    auto pts = linePoints(x0, y0, x1, y1);
+    for (size_t i = 1; i < pts.size(); ++i) {
+        if (level.opaque(pts[i].x, pts[i].y)) return false;
+    }
+    return true;
+}
+
+bool Game::isEnemyVisible(const Enemy& e) const {
+    if (e.hp <= 0 || e.disguised) return false;
+    if (level.inside(e.x, e.y) && level.at(e.x, e.y).visible()) return true;
+    if (player.sonarTurns > 0 && level.inside(e.x, e.y)) {
+        int r = effectiveSonarRadius();
+        int dx = e.x - player.x, dy = e.y - player.y;
+        if (dx * dx + dy * dy <= r * r) return true;
+    }
+    return false;
+}
+
+Enemy* Game::enemyAt(int x, int y) {
+    for (Enemy& e : enemies) {
+        if (e.hp > 0 && e.x == x && e.y == y) return &e;
+    }
+    return nullptr;
+}
+
+const Enemy* Game::enemyAt(int x, int y) const {
+    for (const Enemy& e : enemies) {
+        if (e.hp > 0 && e.x == x && e.y == y) return &e;
+    }
+    return nullptr;
+}
+
+bool Game::isFreeForEnemy(int x, int y) const {
+    if (!level.inside(x, y) || !level.at(x, y).walkable()) return false;
+    if (x == player.x && y == player.y) return false;
+    return enemyAt(x, y) == nullptr;
+}
+
+// ---------------------------------------------------------------------------
+// Enemies: creation, damage, death
+// ---------------------------------------------------------------------------
+
+void Game::spawnEnemy(int enemyId, int x, int y, bool disguised, bool boss, bool elite, bool summoned) {
+    const EnemyDef& d = enemyDef(enemyId);
+    Enemy e;
+    e.type = enemyId;
+    e.x = x;
+    e.y = y;
+    float hpMul;
+    if (d.boss) hpMul = 1.0f + 0.035f * (sector - 1);
+    else if (d.elite || elite) hpMul = 1.0f + 0.055f * (sector - 1);
+    else hpMul = 1.0f + 0.11f * (sector - 1);
+    if (summoned) hpMul *= 0.72f;
+    e.maxHp = e.hp = std::max(2, static_cast<int>(std::lround(d.hp * hpMul)));
+    e.dmg = d.dmg + (sector >= 6 ? 1 : 0) + ((d.boss && sector >= 9) ? 1 : 0);
+    if (summoned) e.dmg = std::max(1, e.dmg - 1);
+    e.armor = d.armor;
+    e.range = d.range;
+    e.aggro = d.aggro;
+    e.ai = d.ai;
+    e.special = d.special;
+    e.boss = d.boss || boss;
+    e.elite = d.elite || elite;
+    e.mechanical = d.mechanical;
+    e.disguised = disguised;
+    e.aggroed = false;
+    e.specialCd = e.boss ? 0 : rng.range(0, 2);
+    e.tritiumDrop = d.tritium > 0
+                        ? std::max(1, static_cast<int>(std::lround(d.tritium * (1.0f + 0.06f * (sector - 1)))))
+                        : 0;
+    if (summoned) e.tritiumDrop = std::min(e.tritiumDrop, 1);
+    e.phase = rng.unit() * 6.28318f;
+    e.sprite = d.sprite;
+    e.glow = d.glow;
+    e.name = d.name;
+    e.defId = d.id;
+    enemies.push_back(e);
+    if (profile) profile->bestiary[static_cast<size_t>(enemyId)] = true;
+}
+
+void Game::revealEnemy(Enemy& e, const std::string& why) {
+    if (!e.disguised) return;
+    e.disguised = false;
+    e.aggroed = true;
+    e.hitFlash = 0.2f;
+    addLog(why + " " + e.name + " сбрасывает маскировку!", pal::Amber);
+    addRing(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 1.5f, 0.45f);
+    addSparks(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 8, 1.3f);
+}
+
+void Game::revealNearbyMimics() {
+    for (Enemy& e : enemies) {
+        if (e.hp <= 0 || !e.disguised) continue;
+        if (cheb(e.x, e.y, player.x, player.y) <= 2) {
+            revealEnemy(e, "Вы подплыли слишком близко:");
+        }
+    }
+}
+
+void Game::applyDamageToEnemy(int idx, int rawDamage, bool ignoreArmor, bool ranged, bool melee) {
+    if (idx < 0 || idx >= static_cast<int>(enemies.size())) return;
+    Enemy& e = enemies[idx];
+    if (e.hp <= 0) return;
+    int dmg = rawDamage;
+    if (!ignoreArmor) dmg -= e.armor;
+    if (e.defId == "cteno" && ranged) dmg += 2;  // brittle razor plates
+    if (dmg < 1) dmg = 1;
+    bool crit = rng.chance(0.12f);
+    if (crit) dmg = dmg + dmg / 2 + 1;
+    if (e.disguised) e.disguised = false;
+    e.aggroed = true;
+    e.hp -= dmg;
+    e.hitFlash = 0.2f;
+    std::string verb = ranged ? "Гарпун" : (melee ? "Удар" : "Разряд");
+    Color logCol = ranged ? pal::CyanBright : (melee ? pal::Text : pal::Violet);
+    addLog(fmt("%s: %d%s — %s", verb.c_str(), dmg, crit ? " (крит!)" : "", e.name.c_str()), logCol);
+    addFloat(e.x + 0.5f, e.y + 0.16f, fmt("-%d", dmg), crit ? pal::Yellow : pal::White, crit ? 22.0f : 18.0f);
+    addSparks(e.x + 0.5f, e.y + 0.55f, crit ? pal::Yellow : pal::Cyan, crit ? 10 : 5, 1.2f);
+    if (e.hp <= 0) killEnemy(idx);
+}
+
+void Game::killEnemy(int idx) {
+    if (idx < 0 || idx >= static_cast<int>(enemies.size())) return;
+    Enemy& e = enemies[idx];
+    if (e.countedDead) return;
+    e.countedDead = true;
+    e.hp = 0;
+    ++kills;
+    if (e.boss) {
+        ++bossKills;
+        addLog("БОСС ПОВЕРЖЕН: " + e.name + "!", pal::Yellow);
+    }
+    if (e.tritiumDrop > 0) {
+        carriedTritium += e.tritiumDrop;
+        addFloat(e.x + 0.5f, e.y + 0.6f, fmt("+%d трития", e.tritiumDrop), pal::Cyan, 17.0f);
+    }
+    addLog(fmt("Повержен: %s%s", e.name.c_str(),
+               e.tritiumDrop > 0 ? fmt(" (+%d трития)", e.tritiumDrop).c_str() : ""),
+           e.boss || e.elite ? pal::Amber : pal::Green);
+    // Salvage drops.
+    float dropChance = e.boss ? 1.0f : 0.18f;
+    if (rng.chance(dropChance)) {
+        int pick = rng.range(0, 99);
+        int slot = pick < 42 ? 0 : (pick < 78 ? 1 : 2);
+        if (player.consumables[slot] < 9) {
+            player.consumables[slot]++;
+            const char* names[3] = {"ремкомплект", "энергоячейка", "антидот"};
+            addLog(fmt("Трофей: %s.", names[slot]), pal::Green);
+            addFloat(e.x + 0.5f, e.y - 0.1f, names[slot], pal::Green, 15.0f);
+        }
+    }
+    addRing(e.x + 0.5f, e.y + 0.5f, e.glow, e.boss ? 2.8f : 1.6f, e.boss ? 0.8f : 0.45f);
+    addSparks(e.x + 0.5f, e.y + 0.5f, e.glow, e.boss ? 30 : 12, e.boss ? 2.2f : 1.5f);
+}
+
+void Game::hurtPlayer(int damage, const std::string& cause) {
+    if (damage <= 0 || player.hp <= 0) return;
+    int oldHp = player.hp;
+    player.hp = std::max(0, player.hp - damage);
+    int actual = oldHp - player.hp;
+    damageTaken += actual;
+    player.hitFlash = 0.26f;
+    damageFlash = 0.36f;
+    shakeTime = std::max(shakeTime, 0.22f);
+    addFloat(player.x + 0.5f, player.y + 0.1f, fmt("-%d", actual), pal::Red, 20.0f);
+    addSparks(player.x + 0.5f, player.y + 0.5f, pal::Red, 6, 1.0f);
+    if (!cause.empty()) {
+        addLog(fmt("%s (−%d корпуса)", cause.c_str(), actual), pal::Red);
+    }
+    if (player.hp == 0) {
+        addLog("Корпус разрушен. «Каллисто-II» больше не услышит ваш сигнал.", pal::Red);
+        addRing(player.x + 0.5f, player.y + 0.5f, pal::Red, 3.2f, 0.9f);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Player actions
+// ---------------------------------------------------------------------------
+
+void Game::pickupAt(int x, int y) {
+    Tile& t = level.at(x, y);
+    switch (t.obj) {
+        case ObjType::Tritium: {
+            int amount = std::max(1, t.amount);
+            carriedTritium += amount;
+            addLog(fmt("Собрано: тритий +%d (в трюме %d).", amount, carriedTritium), pal::CyanBright);
+            addFloat(x + 0.5f, y + 0.4f, fmt("+%d", amount), pal::CyanBright, 18.0f);
+            addSparks(x + 0.5f, y + 0.5f, pal::Cyan, 6, 0.8f);
+            t.obj = ObjType::None;
+            t.amount = 0;
+            break;
+        }
+        case ObjType::Repair:
+        case ObjType::Cell:
+        case ObjType::Antidote: {
+            int slot = t.obj == ObjType::Repair ? 0 : (t.obj == ObjType::Cell ? 1 : 2);
+            if (player.consumables[slot] >= 9) {
+                addLog("Отсек модулей заполнен — предмет остался на месте.", pal::Amber);
+                break;
+            }
+            player.consumables[slot]++;
+            const char* names[3] = {"ремкомплект", "энергоячейка", "антидот"};
+            const char* icons[3] = {"РЕМКОМПЛЕКТ", "ЭНЕРГОЯЧЕЙКА", "АНТИДОТ"};
+            (void)icons;
+            addLog(fmt("Получено: %s.", names[slot]), pal::Green);
+            addFloat(x + 0.5f, y + 0.35f, names[slot], pal::Green, 15.0f);
+            t.obj = ObjType::None;
+            t.amount = 0;
+            break;
+        }
+        case ObjType::Artifact: {
+            player.dmg += 1;
+            addLog("Осколок И'Тарров вживляется в гарпун: урон +1 до конца погружения.", pal::Yellow);
+            addFloat(x + 0.5f, y + 0.35f, "УРОН +1", pal::Yellow, 18.0f);
+            addRing(x + 0.5f, y + 0.5f, pal::Yellow, 1.6f, 0.5f);
+            t.obj = ObjType::None;
+            t.amount = 0;
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+bool Game::tryMove(int dx, int dy) {
+    if (player.hp <= 0) return false;
+    if ((dx == 0 && dy == 0) || std::abs(dx) > 1 || std::abs(dy) > 1) return false;
+    int nx = player.x + dx, ny = player.y + dy;
+    if (!level.inside(nx, ny)) return false;
+    Tile& target = level.at(nx, ny);
+    if (!target.walkable()) return false;
+    if (dx != 0 && dy != 0) {
+        if (level.opaque(player.x + dx, player.y) && level.opaque(player.x, player.y + dy)) return false;
+    }
+    Enemy* e = enemyAt(nx, ny);
+    if (e) {
+        int idx = static_cast<int>(e - enemies.data());
+        if (e->disguised) revealEnemy(*e, "Вы потревожили:");
+        player.lastDx = dx;
+        player.lastDy = dy;
+        applyDamageToEnemy(idx, playerMeleeDamage(), false, false, true);
+        if (enemies[idx].hp > 0 && enemies[idx].special == Special::Thorns) {
+            addFloat(nx + 0.5f, ny - 0.05f, "ШИПЫ", pal::Magenta, 15.0f);
+            hurtPlayer(applyPlayerArmor(2), "Гребневик-бритва");
+        }
+        if (player.hp <= 0) return true;
+        endTurn();
+        return true;
+    }
+    player.x = nx;
+    player.y = ny;
+    player.lastDx = dx;
+    player.lastDy = dy;
+    pickupAt(nx, ny);
+    endTurn();
+    return true;
+}
+
+bool Game::waitTurn() {
+    if (player.hp <= 0) return false;
+    endTurn();
+    return true;
+}
+
+bool Game::beginAim() {
+    if (player.hp <= 0) return false;
+    if (player.energy < 1) {
+        addLog("Недостаточно энергии для гарпуна.", pal::Amber);
+        return false;
+    }
+    targeting = true;
+    return true;
+}
+
+void Game::cancelAim() { targeting = false; }
+
+bool Game::fireHarpoonAt(int tx, int ty) {
+    if (player.hp <= 0) return false;
+    if (tx == player.x && ty == player.y) return false;
+    if (player.energy < 1) {
+        addLog("Недостаточно энергии для гарпуна.", pal::Amber);
+        targeting = false;
+        return false;
+    }
+    player.energy -= 1;
+    targeting = false;
+    auto pts = linePoints(player.x, player.y, tx, ty);
+    int steps = 0;
+    bool hit = false, blocked = false;
+    float lastX = player.x + 0.5f, lastY = player.y + 0.5f;
+    for (size_t i = 1; i < pts.size() && steps < player.range; ++i) {
+        int x = pts[i].x, y = pts[i].y;
+        ++steps;
+        if (!level.inside(x, y)) break;
+        lastX = x + 0.5f;
+        lastY = y + 0.5f;
+        Tile& t = level.at(x, y);
+        if (t.opaque()) {
+            blocked = true;
+            addSparks(x + 0.5f, y + 0.5f, pal::Cyan, 4, 0.7f);
+            break;
+        }
+        Enemy* e = enemyAt(x, y);
+        if (e) {
+            int idx = static_cast<int>(e - enemies.data());
+            if (e->disguised) revealEnemy(*e, "Гарпун срывает маскировку:");
+            int raw = playerRangedDamage() + rng.range(0, 1);
+            applyDamageToEnemy(idx, raw, false, true, false);
+            addRing(x + 0.5f, y + 0.5f, pal::Cyan, 1.0f, 0.3f);
+            hit = true;
+            break;
+        }
+    }
+    if (!hit) {
+        if (blocked) addLog("Гарпун врезается в породу.", pal::TextDim);
+        else addLog("Гарпун растворяется в тёмной воде.", pal::TextDim);
+        addSparks(lastX, lastY, pal::Cyan, 3, 0.5f);
+    }
+    endTurn();
+    return true;
+}
+
+bool Game::sonarPulse() {
+    if (player.hp <= 0) return false;
+    if (player.sonarCd > 0) {
+        addLog(fmt("Сонар перезаряжается: осталось ходов — %d.", player.sonarCd), pal::Amber);
+        return false;
+    }
+    int cost = std::max(1, 2 - (level.modifierId == MOD_ECHO ? 1 : 0));
+    if (player.energy < cost) {
+        addLog(fmt("Недостаточно энергии для сонара (нужно %d).", cost), pal::Amber);
+        return false;
+    }
+    player.energy -= cost;
+    player.sonarCd = 4;
+    targeting = false;
+    int R = effectiveSonarRadius();
+    for (int dy = -R; dy <= R; ++dy) {
+        for (int dx = -R; dx <= R; ++dx) {
+            if (dx * dx + dy * dy > R * R) continue;
+            int x = player.x + dx, y = player.y + dy;
+            if (!level.inside(x, y)) continue;
+            Tile& t = level.at(x, y);
+            t.flags |= static_cast<uint8_t>(TF_KNOWN | TF_SONAR);
+        }
+    }
+    player.sonarTurns = std::max(player.sonarTurns, 4);
+    int detected = 0;
+    for (Enemy& e : enemies) {
+        if (e.hp <= 0) continue;
+        int dx = e.x - player.x, dy = e.y - player.y;
+        if (dx * dx + dy * dy <= R * R) {
+            if (!e.disguised) ++detected;
+            if (e.mechanical) e.stun = std::max(e.stun, 2);
+        }
+    }
+    addLog(fmt("Сонарный импульс: сектор просканирован. Целей в радиусе: %d.", detected), pal::CyanBright);
+    addRing(player.x + 0.5f, player.y + 0.5f, pal::Cyan, static_cast<float>(R), 0.7f);
+    addFloat(player.x + 0.5f, player.y - 0.2f, "СОНАР", pal::CyanBright, 16.0f);
+    endTurn();
+    return true;
+}
+
+bool Game::shockBurst() {
+    if (player.hp <= 0) return false;
+    if (player.shockCd > 0) {
+        addLog(fmt("Разряд перезаряжается: осталось ходов — %d.", player.shockCd), pal::Amber);
+        return false;
+    }
+    const int cost = 3;
+    if (player.energy < cost) {
+        addLog(fmt("Недостаточно энергии для разряда (нужно %d).", cost), pal::Amber);
+        return false;
+    }
+    player.energy -= cost;
+    player.shockCd = 4;
+    targeting = false;
+    std::vector<int> hitIndices;
+    int hitCount = 0;
+    for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
+        Enemy& e = enemies[i];
+        if (e.hp <= 0) continue;
+        if (cheb(e.x, e.y, player.x, player.y) > 1) continue;
+        ++hitCount;
+        applyDamageToEnemy(i, 6, true, false, false);
+        if (enemies[i].hp > 0) hitIndices.push_back(i);
+    }
+    // Push survivors one tile away from the player.
+    for (int idx : hitIndices) {
+        Enemy& e = enemies[idx];
+        if (e.hp <= 0 || e.boss) continue;
+        int dx = sgn(e.x - player.x), dy = sgn(e.y - player.y);
+        if (dx == 0 && dy == 0) continue;
+        int nx = e.x + dx, ny = e.y + dy;
+        if (!level.inside(nx, ny) || !level.at(nx, ny).walkable()) continue;
+        if (enemyAt(nx, ny) != nullptr || (nx == player.x && ny == player.y)) continue;
+        e.x = nx;
+        e.y = ny;
+    }
+    if (hitCount == 0) addLog("Электрический разряд угасает в воде.", pal::TextDim);
+    else addLog(fmt("Электрический разряд поражает целей: %d.", hitCount), pal::Violet);
+    addRing(player.x + 0.5f, player.y + 0.5f, pal::Violet, 1.8f, 0.5f);
+    addSparks(player.x + 0.5f, player.y + 0.5f, pal::CyanBright, 12, 1.8f);
+    endTurn();
+    return true;
+}
+
+bool Game::useItem(int idx) {
+    if (player.hp <= 0) return false;
+    if (idx < 0 || idx > 2) return false;
+    if (player.consumables[idx] <= 0) {
+        addLog("Такого модуля нет в отсеке.", pal::TextDim);
+        return false;
+    }
+    if (idx == 0) {
+        if (player.hp >= player.maxHp) {
+            addLog("Корпус не повреждён — ремкомплект не нужен.", pal::TextDim);
+            return false;
+        }
+        player.consumables[idx]--;
+        int healed = std::min(30, player.maxHp - player.hp);
+        player.hp += healed;
+        addLog(fmt("Ремкомплект: корпус восстановлен на %d.", healed), pal::Green);
+        addFloat(player.x + 0.5f, player.y + 0.1f, fmt("+%d", healed), pal::Green, 20.0f);
+        addRing(player.x + 0.5f, player.y + 0.5f, pal::Green, 1.4f, 0.45f);
+    } else if (idx == 1) {
+        if (player.energy >= player.maxEnergy) {
+            addLog("Энергия уже на максимуме — ячейка не нужна.", pal::TextDim);
+            return false;
+        }
+        player.consumables[idx]--;
+        int gained = std::min(4, player.maxEnergy - player.energy);
+        player.energy += gained;
+        addLog(fmt("Энергоячейка: заряд восстановлен на %d.", gained), pal::CyanBright);
+        addFloat(player.x + 0.5f, player.y + 0.1f, fmt("+%d энергии", gained), pal::CyanBright, 18.0f);
+        addRing(player.x + 0.5f, player.y + 0.5f, pal::Cyan, 1.4f, 0.4f);
+    } else {
+        bool needs = player.poison > 0 || player.fear > 0 || player.hp < player.maxHp;
+        if (!needs) {
+            addLog("Антидот не требуется.", pal::TextDim);
+            return false;
+        }
+        player.consumables[idx]--;
+        player.poison = 0;
+        player.fear = 0;
+        int healed = std::min(10, player.maxHp - player.hp);
+        player.hp += healed;
+        addLog(fmt("Антидот очищает кровь и восстанавливает %d корпуса.", healed), pal::Green);
+        addFloat(player.x + 0.5f, player.y + 0.1f, "ОЧИЩЕНО", pal::Green, 16.0f);
+        addRing(player.x + 0.5f, player.y + 0.5f, pal::Green, 1.4f, 0.4f);
+    }
+    ++itemsUsed;
+    endTurn();
+    return true;
+}
+
+void Game::interact() {
+    if (player.hp <= 0) return;
+    Tile& t = level.at(player.x, player.y);
+    switch (t.obj) {
+        case ObjType::Exit: {
+            ++sectorsCleared;
+            loadSector(sector + 1);
+            break;
+        }
+        case ObjType::Core: {
+            if (bossAlive()) {
+                addLog("Пожиратель Глубин всё ещё жив. Сердце Тритона недоступно.", pal::Red);
+                addRing(level.exitX + 0.5f, level.exitY + 0.5f, pal::Red, 2.2f, 0.5f);
+                return;
+            }
+            requestFinalChoice = true;
+            break;
+        }
+        case ObjType::Terminal: {
+            std::vector<int> locked;
+            if (profile) {
+                for (int i = 0; i < static_cast<int>(profile->lore.size()); ++i) {
+                    if (!profile->lore[static_cast<size_t>(i)]) locked.push_back(i);
+                }
+            }
+            t.obj = ObjType::None;
+            if (!locked.empty()) {
+                int pick = locked[static_cast<size_t>(rng.range(0, static_cast<int>(locked.size()) - 1))];
+                profile->lore[static_cast<size_t>(pick)] = true;
+                loreFoundThisRun++;
+                targetLoreIndex = pick;
+                requestLore = true;
+                addLog(fmt("Терминал активирован. Расшифрован фрагмент: «%s».", loreDefs()[pick].title.c_str()),
+                       pal::CyanBright);
+                addRing(player.x + 0.5f, player.y + 0.5f, pal::Cyan, 1.8f, 0.6f);
+            } else {
+                carriedTritium += 4;
+                addLog("Терминал пуст, но ядро данных сохранило 4 единицы трития.", pal::CyanBright);
+                addFloat(player.x + 0.5f, player.y + 0.1f, "+4 трития", pal::CyanBright, 18.0f);
+                addRing(player.x + 0.5f, player.y + 0.5f, pal::Cyan, 1.8f, 0.6f);
+            }
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Enemy turn
+// ---------------------------------------------------------------------------
+
+bool Game::enemyStepAllowed(int enemyIdx, int nx, int ny) const {
+    const Enemy& me = enemies[static_cast<size_t>(enemyIdx)];
+    if (!level.inside(nx, ny)) return false;
+    if (!level.at(nx, ny).walkable()) return false;
+    if (nx == player.x && ny == player.y) return false;
+    const Enemy* other = enemyAt(nx, ny);
+    if (other && !(other->x == me.x && other->y == me.y)) return false;
+    // Never let a diagonal squeeze cut through two solid walls.
+    if (nx != me.x && ny != me.y) {
+        int ox = me.x + (nx - me.x), oy = me.y + (ny - me.y);
+        if (level.opaque(ox, me.y) && level.opaque(me.x, oy)) return false;
+    }
+    return true;
+}
+
+bool Game::stepEnemy(int idx, int nx, int ny) {
+    if (!enemyStepAllowed(idx, nx, ny)) return false;
+    enemies[static_cast<size_t>(idx)].x = nx;
+    enemies[static_cast<size_t>(idx)].y = ny;
+    return true;
+}
+
+void Game::enemyWander(int idx) {
+    Enemy& me = enemies[static_cast<size_t>(idx)];
+    int dirs[8];
+    for (int i = 0; i < 8; ++i) dirs[i] = i;
+    for (int i = 7; i > 0; --i) std::swap(dirs[i], dirs[rng.range(0, i)]);
+    for (int k = 0; k < 8; ++k) {
+        int d = dirs[k];
+        int nx = me.x + DX8[d], ny = me.y + DY8[d];
+        if (stepEnemy(idx, nx, ny)) return;
+    }
+}
+
+void Game::enemyMoveToward(int idx, const std::vector<int>& dist) {
+    Enemy& me = enemies[static_cast<size_t>(idx)];
+    int cur = dist[static_cast<size_t>(level.idx(me.x, me.y))];
+    int best = cur;
+    std::vector<int> choices;
+    for (int k = 0; k < 8; ++k) {
+        int nx = me.x + DX8[k], ny = me.y + DY8[k];
+        if (!enemyStepAllowed(idx, nx, ny)) continue;
+        int nd = dist[static_cast<size_t>(level.idx(nx, ny))];
+        if (nd < best) {
+            best = nd;
+            choices.clear();
+            choices.push_back(k);
+        } else if (nd == best && nd < cur) {
+            choices.push_back(k);
+        }
+    }
+    if (!choices.empty()) {
+        int k = choices[static_cast<size_t>(rng.range(0, static_cast<int>(choices.size()) - 1))];
+        stepEnemy(idx, me.x + DX8[k], me.y + DY8[k]);
+    } else if (cur >= 100000000) {
+        enemyWander(idx);
+    }
+}
+
+bool Game::enemyMoveAway(int idx, const std::vector<int>& dist) {
+    Enemy& me = enemies[static_cast<size_t>(idx)];
+    int cur = dist[static_cast<size_t>(level.idx(me.x, me.y))];
+    int best = cur;
+    std::vector<int> choices;
+    for (int k = 0; k < 8; ++k) {
+        int nx = me.x + DX8[k], ny = me.y + DY8[k];
+        if (!enemyStepAllowed(idx, nx, ny)) continue;
+        int nd = dist[static_cast<size_t>(level.idx(nx, ny))];
+        if (nd > best) {
+            best = nd;
+            choices.clear();
+            choices.push_back(k);
+        } else if (nd == best && nd > cur) {
+            choices.push_back(k);
+        }
+    }
+    if (!choices.empty()) {
+        int k = choices[static_cast<size_t>(rng.range(0, static_cast<int>(choices.size()) - 1))];
+        stepEnemy(idx, me.x + DX8[k], me.y + DY8[k]);
+        return true;
+    }
+    return false;
+}
+
+void Game::enemyAttackMelee(int idx) {
+    Enemy& e = enemies[static_cast<size_t>(idx)];
+    int raw = applyPlayerArmor(e.dmg + rng.range(0, 1));
+    std::string name = e.name;
+    hurtPlayer(raw, name + " атакует");
+    if (player.hp <= 0) return;
+    if (e.special == Special::Blind && rng.chance(0.55f)) {
+        player.blind = std::max(player.blind, 2);
+        addLog(e.name + " гасит свет: обзор снижен на 2.", pal::Violet);
+        addRing(player.x + 0.5f, player.y + 0.5f, pal::Violet, 1.6f, 0.5f);
+    }
+    if (e.type == E_MIMIC) {
+        player.poison = std::max(player.poison, 3);
+        addLog("Токсин мимика отравляет корпус (3 хода).", pal::Green);
+        addFloat(player.x + 0.5f, player.y - 0.2f, "ЯД", pal::Green, 16.0f);
+    }
+}
+
+bool Game::enemyRangedAttack(int idx, int rawDamage, bool drainEnergy, int drainAmount) {
+    Enemy& e = enemies[static_cast<size_t>(idx)];
+    int dmg = applyPlayerArmor(rawDamage + rng.range(0, 1));
+    std::string name = e.name;
+    addSparks(player.x + 0.5f, player.y + 0.5f, e.glow, 6, 1.0f);
+    hurtPlayer(dmg, name + " бьёт на дистанции");
+    if (player.hp <= 0) return true;
+    if (drainEnergy && player.energy > 0) {
+        int before = player.energy;
+        player.energy = std::max(0, player.energy - drainAmount);
+        if (player.energy < before) {
+            addLog(fmt("Импульс %s выжигает энергию: −%d.", name.c_str(), before - player.energy), pal::Amber);
+            addFloat(player.x + 0.5f, player.y - 0.25f, fmt("−%d энергии", before - player.energy), pal::Amber,
+                     15.0f);
+        }
+    }
+    return true;
+}
+
+bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
+    (void)dist;
+    Enemy& e = enemies[static_cast<size_t>(idx)];
+    if (!e.aggroed || e.special == Special::None || e.specialCd > 0) return false;
+    int d = cheb(e.x, e.y, player.x, player.y);
+    switch (e.special) {
+        case Special::Summon: {
+            if (d > 9) return false;
+            if (enemies.size() >= 34) return false;
+            int sx = e.x, sy = e.y;
+            std::string name = e.name;
+            std::vector<Vec2i> freeCells;
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx) {
+                    if (dx == 0 && dy == 0) continue;
+                    int nx = sx + dx, ny = sy + dy;
+                    if (!level.inside(nx, ny) || !level.at(nx, ny).walkable()) continue;
+                    if (level.at(nx, ny).type == TileType::Acid) continue;
+                    if (enemyAt(nx, ny) != nullptr) continue;
+                    if (nx == player.x && ny == player.y) continue;
+                    freeCells.push_back({nx, ny});
+                }
+            if (freeCells.empty()) return false;
+            rng.shuffle(freeCells);
+            enemies[static_cast<size_t>(idx)].specialCd = 5;
+            addLog(name + " раскрывает кокон и призывает дронов!", pal::Amber);
+            addRing(sx + 0.5f, sy + 0.5f, pal::Amber, 2.2f, 0.6f);
+            for (int k = 0; k < 2 && k < static_cast<int>(freeCells.size()); ++k) {
+                spawnEnemy(E_DRONE, freeCells[static_cast<size_t>(k)].x, freeCells[static_cast<size_t>(k)].y, false,
+                           false, false, true);
+                // Summoned drones join the fight immediately on their own turns.
+                if (!enemies.empty() && enemies.size() >= 34) break;
+            }
+            return true;
+        }
+        case Special::Whisper: {
+            if (d > 6) return false;
+            if (!hasLineOfSight(e.x, e.y, player.x, player.y)) return false;
+            e.specialCd = 3;
+            std::string name = e.name;
+            player.fear = std::max(player.fear, 3);
+            int before = player.energy;
+            player.energy = std::max(0, player.energy - 1);
+            addLog(name + " шепчет: страх сковывает волю, энергия утекает.", pal::Magenta);
+            if (player.energy < before) {
+                addFloat(player.x + 0.5f, player.y - 0.15f, "СТРАХ", pal::Magenta, 16.0f);
+            }
+            addRing(player.x + 0.5f, player.y + 0.5f, pal::Magenta, 2.0f, 0.55f);
+            addRing(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 2.6f, 0.7f);
+            return true;
+        }
+        case Special::Blink: {
+            if (d > 8) return false;
+            std::vector<Vec2i> cells;
+            for (int oy = -5; oy <= 5; ++oy)
+                for (int ox = -5; ox <= 5; ++ox) {
+                    int nx = player.x + ox, ny = player.y + oy;
+                    if (!level.inside(nx, ny)) continue;
+                    int nd = cheb(nx, ny, player.x, player.y);
+                    if (nd < 2 || nd > 5) continue;
+                    if (!level.at(nx, ny).walkable()) continue;
+                    if (level.at(nx, ny).type == TileType::Acid) continue;
+                    if (enemyAt(nx, ny) != nullptr) continue;
+                    cells.push_back({nx, ny});
+                }
+            if (cells.empty()) return false;
+            int ox = e.x, oy = e.y;
+            bool wasVisible = level.at(ox, oy).visible();
+            Vec2i dest = cells[static_cast<size_t>(rng.range(0, static_cast<int>(cells.size()) - 1))];
+            e.x = dest.x;
+            e.y = dest.y;
+            e.specialCd = 4;
+            addRing(ox + 0.5f, oy + 0.5f, pal::Magenta, 1.8f, 0.45f);
+            addRing(dest.x + 0.5f, dest.y + 0.5f, pal::Magenta, 1.8f, 0.45f);
+            if (wasVisible || level.at(dest.x, dest.y).visible()) {
+                addLog(e.name + " искажает пространство и исчезает.", pal::Magenta);
+            }
+            return true;
+        }
+        case Special::Shockwave: {
+            if (d > 6) return false;
+            if (!hasLineOfSight(e.x, e.y, player.x, player.y)) return false;
+            e.specialCd = 4;
+            int ex = e.x, ey = e.y;
+            int oldPx = player.x, oldPy = player.y;
+            int dmg = applyPlayerArmor(e.dmg + rng.range(0, 1));
+            addLog(e.name + " обрушивает ударную волну!", pal::Red);
+            addRing(ex + 0.5f, ey + 0.5f, pal::Red, 2.4f, 0.55f);
+            addRing(player.x + 0.5f, player.y + 0.5f, pal::Red, 2.0f, 0.55f);
+            // Shockwave hurls the diver one tile away from the maw.
+            int dx = sgn(player.x - ex), dy = sgn(player.y - ey);
+            if (dx != 0 || dy != 0) {
+                int nx = player.x + dx, ny = player.y + dy;
+                if (level.inside(nx, ny) && level.at(nx, ny).walkable() && enemyAt(nx, ny) == nullptr) {
+                    player.x = nx;
+                    player.y = ny;
+                }
+            }
+            hurtPlayer(dmg, "Ударная волна");
+            addSparks(oldPx + 0.5f, oldPy + 0.5f, pal::Red, 10, 1.6f);
+            return true;
+        }
+        case Special::WallBreaker: {
+            if (d <= 1) return false;
+            int ex = e.x, ey = e.y;
+            auto canBreak = [&](int x, int y) {
+                return x > 1 && y > 1 && x < level.w - 2 && y < level.h - 2 &&
+                       level.at(x, y).type == TileType::Wall;
+            };
+            int bx = -1, by = -1;
+            int tx = ex + sgn(player.x - ex), ty = ey + sgn(player.y - ey);
+            if (canBreak(tx, ty)) {
+                bx = tx;
+                by = ty;
+            } else {
+                int dirs[4];
+                for (int i = 0; i < 4; ++i) dirs[i] = i;
+                for (int i = 3; i > 0; --i) std::swap(dirs[i], dirs[rng.range(0, i)]);
+                for (int k = 0; k < 4; ++k) {
+                    int nx = ex + (dirs[k] == 0 ? 1 : (dirs[k] == 1 ? -1 : 0));
+                    int ny = ey + (dirs[k] == 2 ? 1 : (dirs[k] == 3 ? -1 : 0));
+                    if (canBreak(nx, ny)) {
+                        bx = nx;
+                        by = ny;
+                        break;
+                    }
+                }
+            }
+            if (bx < 0) return false;
+            Tile& wall = level.at(bx, by);
+            wall.type = TileType::Floor;
+            wall.variant = static_cast<uint8_t>(rng.range(0, 3));
+            if (level.at(bx, by).visible() || level.at(ex, ey).visible()) {
+                addLog(e.name + " пробивает скалу — открыт новый проход.", pal::Amber);
+            }
+            addSparks(bx + 0.5f, by + 0.5f, pal::Orange, 12, 1.6f);
+            addRing(bx + 0.5f, by + 0.5f, pal::Orange, 1.6f, 0.45f);
+            e.specialCd = 3;
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+void Game::enemyAct(int idx, const std::vector<int>& dist) {
+    Enemy& e = enemies[static_cast<size_t>(idx)];
+    if (e.hp <= 0 || e.disguised) return;
+    if (e.specialCd > 0) --e.specialCd;
+    int d = cheb(e.x, e.y, player.x, player.y);
+
+    if (e.ai == AI::Passive) {
+        if (rng.chance(0.35f)) enemyWander(idx);
+        return;
+    }
+    if (e.ai == AI::Skittish) {
+        int range = e.aggro + effectiveAggro();
+        if (!e.aggroed) {
+            if (d <= range + 1) e.aggroed = true;
+            else {
+                if (rng.chance(0.3f)) enemyWander(idx);
+                return;
+            }
+        }
+        if (d <= range + 2) {
+            if (enemyMoveAway(idx, dist)) return;
+            if (d <= 1) enemyAttackMelee(idx);
+            return;
+        }
+        e.aggroed = false;
+        if (rng.chance(0.3f)) enemyWander(idx);
+        return;
+    }
+
+    if (!e.aggroed) {
+        int activation = e.aggro + effectiveAggro();
+        if (e.ai == AI::Ambusher) activation = 3 + std::max(0, effectiveAggro());
+        if (activation < 1) activation = 1;
+        bool los = hasLineOfSight(e.x, e.y, player.x, player.y);
+        bool triggers = (e.ai == AI::Ambusher) ? (d <= activation) : (d <= activation && (los || d <= 2));
+        if (!triggers) {
+            if (rng.chance(0.2f)) enemyWander(idx);
+            return;
+        }
+        e.aggroed = true;
+        if (e.boss) addLog(e.name + " пробуждается!", pal::Amber);
+    }
+
+    if (tryUseSpecial(idx, dist)) return;
+
+    if (e.ai == AI::Ranged) {
+        bool los = hasLineOfSight(e.x, e.y, player.x, player.y);
+        if (d <= 1) {
+            if (enemyMoveAway(idx, dist)) return;
+            enemyAttackMelee(idx);
+            return;
+        }
+        if (los && d <= e.range + 1) {
+            int raw = e.dmg - (e.boss ? 1 : 3);
+            if (raw < 1) raw = 1;
+            bool drain = e.special == Special::EnergyDrain;
+            int drainAmt = (e.type == E_RAY ? 2 : 1);
+            enemyRangedAttack(idx, raw, drain, drainAmt);
+            return;
+        }
+        enemyMoveToward(idx, dist);
+        return;
+    }
+
+    if (d <= 1) {
+        enemyAttackMelee(idx);
+        return;
+    }
+    enemyMoveToward(idx, dist);
+}
+
+void Game::endTurn() {
+    if (player.hp <= 0) return;
+    ++turn;
+    ++turnsTaken;
+
+    // Terrain damage and statuses on the player.
+    if (level.at(player.x, player.y).type == TileType::Acid) {
+        hurtPlayer(acidDamage(), "Кислота разъедает корпус");
+        if (player.hp <= 0) return;
+    }
+    if (player.poison > 0) {
+        --player.poison;
+        hurtPlayer(1, "Яд");
+        if (player.hp <= 0) return;
+    }
+    if (player.fear > 0) --player.fear;
+    if (player.blind > 0) --player.blind;
+
+    // Reactor trickle charge and symbiotic regeneration.
+    if (++player.energyTick >= 4) {
+        player.energyTick = 0;
+        if (player.energy < player.maxEnergy) ++player.energy;
+    }
+    if (player.regenTurns > 0) {
+        if (++player.regenCounter >= player.regenTurns) {
+            player.regenCounter = 0;
+            if (player.hp < player.maxHp) ++player.hp;
+        }
+    }
+    if (player.sonarCd > 0) --player.sonarCd;
+    if (player.shockCd > 0) --player.shockCd;
+
+    revealNearbyMimics();
+    std::vector<int> dist = computeDistances(level, player.x, player.y);
+    size_t initialCount = enemies.size();
+    for (size_t i = 0; i < initialCount && player.hp > 0; ++i) {
+        Enemy& e = enemies[i];
+        if (e.hp <= 0 || e.disguised) continue;
+        if (level.at(e.x, e.y).type == TileType::Acid) {
+            e.hp -= 2;
+            if (e.hp <= 0) {
+                killEnemy(static_cast<int>(i));
+                continue;
+            }
+        }
+        if (e.stun > 0) {
+            --e.stun;
+            continue;
+        }
+        if (e.poison > 0) {
+            e.hp -= e.poisonDmg;
+            --e.poison;
+            if (e.hp <= 0) {
+                killEnemy(static_cast<int>(i));
+                continue;
+            }
+        }
+        enemyAct(static_cast<int>(i), dist);
+    }
+
+    if (player.sonarTurns > 0) {
+        --player.sonarTurns;
+        if (player.sonarTurns == 0) {
+            for (Tile& t : level.tiles) t.flags &= static_cast<uint8_t>(~TF_SONAR);
+        }
+    }
+
+    enemies.erase(std::remove_if(enemies.begin(), enemies.end(), [](const Enemy& en) { return en.hp <= 0; }),
+                  enemies.end());
+    computeFOV();
+}
+
+int Game::deathSalvagePercent() const {
+    int lvl = profile ? profile->upgrades[U_SALVAGE] : 0;
+    return std::min(80, 20 + 15 * lvl);
+}
+
+int Game::countLoreTotal() const {
+    if (profile) return loreUnlockedCount(*profile);
+    return 0;
+}
+
+}  // namespace triton

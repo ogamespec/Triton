@@ -1,0 +1,170 @@
+#pragma once
+
+#include "core.h"
+#include "data.h"
+#include "level.h"
+#include "save.h"
+#include "sprites.h"
+
+namespace triton {
+
+struct Enemy {
+    int type = 0;
+    int x = 0, y = 0;
+    int hp = 1, maxHp = 1;
+    int dmg = 1, armor = 0, range = 0, aggro = 0;
+    AI ai = AI::Chaser;
+    Special special = Special::None;
+    bool aggroed = false;
+    bool disguised = false;
+    bool boss = false;
+    bool elite = false;
+    bool mechanical = false;
+    bool countedDead = false;
+    int stun = 0;
+    int poison = 0;
+    int poisonDmg = 1;
+    int specialCd = 0;
+    int tritiumDrop = 0;
+    float hitFlash = 0.0f;
+    float phase = 0.0f;
+    SpriteId sprite{};
+    Color glow = pal::Cyan;
+    std::string name;
+    std::string defId;
+};
+
+struct PlayerState {
+    int x = 0, y = 0;
+    int hp = 70, maxHp = 70;
+    int energy = 9, maxEnergy = 9;
+    int dmg = 7;
+    int range = 6;
+    int fovBase = 6;
+    int sonarRadius = 8;
+    int aggroMod = 0;
+    int dmgTakenMod = 0;
+    int acidResist = 0;
+    int regenTurns = 0;
+    int regenCounter = 0;
+    int consumables[3] = {1, 1, 1};  // repair kit, energy cell, antidote
+    int poison = 0;
+    int fear = 0;
+    int blind = 0;
+    int sonarCd = 0;
+    int shockCd = 0;
+    int sonarTurns = 0;
+    int energyTick = 0;
+    int lastDx = 0, lastDy = -1;
+    float hitFlash = 0.0f;
+};
+
+enum class FxKind : int { FloatText = 0, Spark, Ring };
+
+struct Effect {
+    FxKind kind = FxKind::FloatText;
+    float x = 0.0f, y = 0.0f;  // tile coordinates (centre of tile = x, y)
+    float vx = 0.0f, vy = 0.0f;
+    float ttl = 0.0f, maxTtl = 1.0f;
+    float size = 1.0f;
+    std::string text;
+    Color color = pal::White;
+};
+
+struct LogEntry {
+    std::string text;
+    Color color = pal::Text;
+};
+
+class Game {
+public:
+    Profile* profile = nullptr;
+    bool inRun = false;
+    int seedValue = 0;
+    int shuttleIdx = 0;
+    RNG rng;
+    Level level;
+    PlayerState player;
+    std::vector<Enemy> enemies;
+    std::vector<Effect> effects;
+    std::deque<LogEntry> logs;
+
+    int sector = 1;
+    int turn = 0;
+    int carriedTritium = 0;
+    int kills = 0;
+    int bossKills = 0;
+    int loreFoundThisRun = 0;
+    int itemsUsed = 0;
+    int damageTaken = 0;
+    int turnsTaken = 0;
+    int sectorsCleared = 0;
+
+    // Requests for the UI layer. The app clears them after opening the corresponding modal.
+    bool requestLore = false;
+    int targetLoreIndex = -1;
+    bool requestFinalChoice = false;
+
+    bool targeting = false;
+    float shakeTime = 0.0f;
+    float damageFlash = 0.0f;
+
+    void newRun(Profile& prof, int shuttle, uint64_t seed);
+    void loadSector(int newSector);
+
+    void addLog(const std::string& text, Color color = pal::Text);
+    void addFloat(float tx, float ty, const std::string& text, Color color, float size = 18.0f);
+    void addSparks(float tx, float ty, Color color, int count = 8, float speed = 1.4f);
+    void addRing(float tx, float ty, Color color, float maxRadius = 1.6f, float ttl = 0.45f);
+    void update(float dt);
+
+    int effectiveFov() const;
+    int effectiveSonarRadius() const;
+    int effectiveAggro() const;
+    int acidDamage() const;
+    bool bossAlive() const;
+    void computeFOV();
+    bool hasLineOfSight(int x0, int y0, int x1, int y1) const;
+    bool isEnemyVisible(const Enemy& e) const;
+    Enemy* enemyAt(int x, int y);
+    const Enemy* enemyAt(int x, int y) const;
+    bool isFreeForEnemy(int x, int y) const;
+
+    bool tryMove(int dx, int dy);
+    bool waitTurn();
+    bool beginAim();
+    void cancelAim();
+    bool fireHarpoonAt(int tx, int ty);
+    bool sonarPulse();
+    bool shockBurst();
+    bool useItem(int idx);
+    void interact();
+    void endTurn();
+
+    int deathSalvagePercent() const;
+    int countBossesAlive() const;
+    int countLoreTotal() const;
+
+private:
+    void spawnEnemy(int enemyId, int x, int y, bool disguised, bool boss, bool elite, bool summoned);
+    void applyDamageToEnemy(int idx, int rawDamage, bool ignoreArmor, bool ranged, bool melee);
+    void killEnemy(int idx);
+    void hurtPlayer(int damage, const std::string& cause);
+    void revealEnemy(Enemy& e, const std::string& why);
+    void revealNearbyMimics();
+    void enemyAct(int idx, const std::vector<int>& dist);
+    void enemyWander(int idx);
+    void enemyMoveToward(int idx, const std::vector<int>& dist);
+    bool enemyMoveAway(int idx, const std::vector<int>& dist);
+    void enemyAttackMelee(int idx);
+    bool enemyRangedAttack(int idx, int rawDamage, bool drainEnergy, int drainAmount);
+    bool tryUseSpecial(int idx, const std::vector<int>& dist);
+    bool stepEnemy(int idx, int nx, int ny);
+    bool enemyStepAllowed(int enemyIdx, int nx, int ny) const;
+    void pickupAt(int x, int y);
+    int applyPlayerArmor(int raw) const;
+    int playerMeleeDamage() const;
+    int playerRangedDamage() const;
+};
+
+}  // namespace triton

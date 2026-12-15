@@ -1,0 +1,229 @@
+#pragma once
+
+#include "audio.h"
+#include "core.h"
+#include "data.h"
+#include "game.h"
+#include "gfx.h"
+#include "save.h"
+
+namespace triton {
+
+constexpr int VIEW_COLS = 28;
+constexpr int VIEW_ROWS = 17;
+constexpr float PLAY_FRAME_X = 16.0f;
+constexpr float PLAY_FRAME_Y = 76.0f;
+constexpr float PLAY_FRAME_W = 904.0f;
+constexpr float PLAY_FRAME_H = 552.0f;
+constexpr float PLAY_MAP_X = 20.0f;
+constexpr float PLAY_MAP_Y = 80.0f;
+constexpr float PLAY_MAP_W = static_cast<float>(VIEW_COLS * TILE);
+constexpr float PLAY_MAP_H = static_cast<float>(VIEW_ROWS * TILE);
+constexpr float PLAY_SIDEBAR_X = 932.0f;
+constexpr float PLAY_SIDEBAR_Y = 76.0f;
+constexpr float PLAY_SIDEBAR_W = 332.0f;
+constexpr float PLAY_SIDEBAR_H = 628.0f;
+constexpr float PLAY_BOTTOM_X = 16.0f;
+constexpr float PLAY_BOTTOM_Y = 636.0f;
+constexpr float PLAY_BOTTOM_W = 904.0f;
+constexpr float PLAY_BOTTOM_H = 68.0f;
+
+enum class Screen : int { Menu = 0, Shuttle, Hub, Play, Archive, Help, Summary };
+enum class Overlay : int { None = 0, Pause, Map, Lore, Choice };
+enum class SummaryKind : int { Death = 0, Ascent, EndingDestroy, EndingControl, EndingSignal };
+
+enum Action : int {
+    ACT_NONE = 0,
+    ACT_MENU_DIVE = 1,
+    ACT_MENU_ARCHIVE,
+    ACT_MENU_HELP,
+    ACT_MENU_QUIT,
+
+    ACT_SHUTTLE_PICK = 10,  // + 0..4
+    ACT_SHUTTLE_START = 20,
+    ACT_SHUTTLE_BACK,
+
+    ACT_HUB_DIVE = 30,
+    ACT_HUB_ARCHIVE,
+    ACT_HUB_MENU,
+    ACT_HUB_UPGRADE = 40,  // + 0..4
+
+    ACT_ARCHIVE_BACK = 50,
+    ACT_ARCHIVE_TAB_LORE,
+    ACT_ARCHIVE_TAB_BESTIARY,
+    ACT_ARCHIVE_ENTRY = 60,  // + entry
+
+    ACT_HELP_BACK = 80,
+
+    ACT_PAUSE_RESUME = 90,
+    ACT_PAUSE_ASCENT,
+    ACT_MAP_CLOSE = 95,
+    ACT_LORE_CLOSE = 96,
+    ACT_CHOICE = 100,  // + 0..2
+    ACT_CHOICE_CANCEL = 104,
+    ACT_SUMMARY_CONTINUE = 110
+};
+
+static_assert(ACT_SHUTTLE_PICK + 5 <= ACT_SHUTTLE_START, "Action range collision: shuttle pick");
+static_assert(ACT_HUB_UPGRADE + U_COUNT <= ACT_ARCHIVE_BACK, "Action range collision: hub upgrade");
+static_assert(ACT_ARCHIVE_ENTRY + E_COUNT <= ACT_HELP_BACK, "Action range collision: archive entries");
+static_assert(ACT_CHOICE + 3 <= ACT_CHOICE_CANCEL, "Action range collision: ending choice");
+
+struct SummaryData {
+    SummaryKind kind = SummaryKind::Death;
+    int ending = -1;
+    std::string title;
+    std::string subtitle;
+    std::string body;
+    std::string note;
+    Color color = pal::CyanBright;
+    int carried = 0;
+    int banked = 0;
+    int bankPercent = 0;
+    int sector = 1;
+    int turns = 0;
+    int kills = 0;
+    int loreFound = 0;
+};
+
+struct AppOptions {
+    bool noSave = false;
+    bool richProfile = false;
+    bool shots = false;
+    bool hasSeed = false;
+    uint64_t seed = 0;
+    bool mute = false;
+    std::string shotsDir;
+};
+
+class App {
+public:
+    App();
+    ~App();
+
+    bool init(int argc, char** argv);
+    void cleanup();
+    bool handleEvent(const SDL_Event& ev);
+    void update();
+    void render();
+    void renderToFrame();
+    bool saveScreenshot(const std::string& path);
+    bool shouldQuit() const { return quitRequested_ || quitAfterInit_; }
+
+    Screen screen() const { return screen_; }
+    int scalePx() const { return 1; }
+
+    // State (kept public so the built-in screenshot tour and tests can drive the app).
+    AppOptions options_;
+    Gfx gfx_;
+    Audio audio_;
+    Profile profile_;
+    Game game;
+    std::vector<UIButton> buttons_;
+
+    Screen screen_ = Screen::Menu;
+    Overlay overlay_ = Overlay::None;
+    Screen archiveReturn_ = Screen::Menu;
+    Screen helpReturn_ = Screen::Menu;
+
+    int menuIndex_ = 0;
+    int shuttleSelected_ = 0;
+    int archiveTab_ = 0;
+    int archiveSelected_ = 0;
+    int loreModalIndex_ = -1;
+    SummaryData summary_;
+    int choiceHover_ = -1;
+
+    float hubToastTime_ = 0.0f;
+    std::string hubToast_;
+    float time_ = 0.0f;
+    float dt_ = 0.05f;
+    float mouseX_ = -1000.0f, mouseY_ = -1000.0f;
+
+    // Runtime / render state.
+    SDL_Window* window_ = nullptr;
+    SDL_Renderer* renderer_ = nullptr;
+    SDL_Texture* frameTarget_ = nullptr;
+    SDL_Surface* offscreenSurface_ = nullptr;
+    bool offscreen_ = false;
+    bool quitRequested_ = false;
+    bool quitAfterInit_ = false;
+    bool active_ = false;
+    float outScale_ = 1.0f;
+    Rect outDest_{0, 0, SCREEN_W, SCREEN_H};
+    int outW_ = SCREEN_W, outH_ = SCREEN_H;
+    uint64_t perfLast_ = 0;
+    std::string assetDir_;
+    std::string savePath_;
+    std::string lastLoadedSavePath_;
+
+    // Camera.
+    float cameraX_ = 0.0f, cameraY_ = 0.0f;
+    bool snapCameraNext_ = true;
+
+    // UI helpers and actions.
+    void setScreen(Screen s);
+    void applyRichProfile();
+    void dispatchAction(int action);
+    void startNewRun();
+    void finishRun(SummaryKind kind, int endingIdx = -1);
+    void afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSector);
+    bool endingAvailable(int endingIdx) const;
+    void chooseEnding(int endingIdx);
+    void openArchive(Screen from);
+    void closeOverlay();
+    void snapCamera();
+    void setHubToast(const std::string& text);
+    void doMove(int dx, int dy);
+    void doFireHarpoon(int tx, int ty);
+    void doSonar();
+    void doShock();
+    void doInteract();
+    void doWait();
+    void doUseItem(int idx);
+    void handlePlayKey(int scancode);
+    void handleKey(const SDL_Keycode& key, int scancode);
+
+private:
+    struct Bubble {
+        float x, y, r, speed, phase, alpha;
+    };
+
+    bool initWindow();
+    bool initOffscreen();
+    bool initCommon(const std::string& assetDir);
+    void rebuildOutputLayout();
+    void updateMouseFromWindow(float wx, float wy);
+    void updateMouseFromState();
+    void updateAudioMode();
+
+    void drawCurrent();
+    void drawMenu();
+    void drawShuttle();
+    void drawHub();
+    void drawArchive();
+    void drawHelp();
+    void drawPlay();
+    void drawSummary();
+    void drawPauseOverlay();
+    void drawMapOverlay();
+    void drawLoreOverlay();
+    void drawChoiceOverlay();
+    void drawBubbles(float x, float y, float w, float h, float intensity, float speedMul);
+    void drawHintsLine(float x, float y, float w,
+                       const std::vector<std::pair<std::string, Color>>& segments, int fontSize);
+    void drawMiniMap(const Rect& area, bool detailed);
+    void drawPlayMap(int camX, int camY, float shakeX, float shakeY);
+    void drawTooltip();
+    void drawKeyValue(const std::string& key, const std::string& value, float x, float y, Color valueColor);
+    SDL_Texture* cursorTex_ = nullptr;
+    SDL_Cursor* cursor_ = nullptr;
+
+    std::vector<Bubble> bubbles_;
+    int hoverCursor_ = 0;
+    std::string hoverTitle_, hoverBody_;
+    bool hoverActive_ = false;
+    float hoverX_ = 0, hoverY_ = 0;
+};
+
+}  // namespace triton
