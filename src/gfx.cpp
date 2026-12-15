@@ -459,7 +459,9 @@ float Gfx::fontScale(FontId font, int size) {
 
 Gfx::Glyph& Gfx::glyph(FontId font, int size, uint32_t codepoint) {
     int fi = static_cast<int>(font);
-    uint64_t key = (static_cast<uint64_t>(fi) << 56) | (static_cast<uint64_t>(static_cast<uint32_t>(size)) << 32) |
+    float pixelHeight = std::max(1, size) * pixelScale_;
+    int raster64 = std::clamp(static_cast<int>(std::lround(std::max(1.0f, pixelHeight) * 64.0f)), 1, 0xFFFFFF);
+    uint64_t key = (static_cast<uint64_t>(fi) << 56) | (static_cast<uint64_t>(raster64) << 32) |
                    static_cast<uint64_t>(codepoint);
     auto it = glyphs_.find(key);
     if (it != glyphs_.end()) return it->second;
@@ -469,10 +471,7 @@ Gfx::Glyph& Gfx::glyph(FontId font, int size, uint32_t codepoint) {
         auto res = glyphs_.emplace(key, g);
         return res.first->second;
     }
-    float scale = stbtt_ScaleForPixelHeight(&f.info, static_cast<float>(std::max(1, size)));
-    int adv = 0, lsb = 0;
-    stbtt_GetCodepointHMetrics(&f.info, codepoint, &adv, &lsb);
-    g.advance = static_cast<int>(std::lround(adv * scale));
+    float scale = stbtt_ScaleForPixelHeight(&f.info, static_cast<float>(raster64) / 64.0f);
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
     stbtt_GetCodepointBitmapBox(&f.info, codepoint, scale, scale, &x0, &y0, &x1, &y1);
     if (x1 > x0 && y1 > y0) {
@@ -514,9 +513,10 @@ float Gfx::textWidth(FontId font, int size, const std::string& s) {
             prev = 0;
             continue;
         }
-        if (prev) w += std::round(stbtt_GetCodepointKernAdvance(&f.info, prev, cp) * scale);
-        Glyph& g = glyph(font, size, cp);
-        w += g.advance;
+        if (prev) w += stbtt_GetCodepointKernAdvance(&f.info, prev, cp) * scale;
+        int adv = 0, lsb = 0;
+        stbtt_GetCodepointHMetrics(&f.info, cp, &adv, &lsb);
+        w += adv * scale;
         prev = cp;
     }
     maxW = std::max(maxW, w);
@@ -536,37 +536,42 @@ int Gfx::text(FontId font, int size, float x, float y, Color color, const std::s
     FontFace& f = fonts_[static_cast<int>(font)];
     if (!f.valid || s.empty()) return 0;
     float scale = fontScale(font, size);
-    int ascent = static_cast<int>(std::lround(f.ascent * scale));
-    int step = static_cast<int>(lineStep(font, size));
-    int shadowOff = std::max(1, size / 18);
+    float drawScale = pixelScale_;
+    int ascent = static_cast<int>(std::lround(f.ascent * scale * drawScale));
+    int step = static_cast<int>(std::lround(lineStep(font, size)));
+    int shadowOff = std::max(1, static_cast<int>(std::lround(static_cast<float>(size) / 18.0f * drawScale)));
     int maxW = 0;
 
     auto drawOneLine = [&](const std::string& line, float lineY, bool isShadow, Color colorIn) {
         float w = textWidth(font, size, line);
-        maxW = std::max(maxW, static_cast<int>(w));
+        maxW = std::max(maxW, static_cast<int>(std::lround(w)));
         float penX = x;
         if (align == TextAlign::Center) penX = x - w * 0.5f;
         else if (align == TextAlign::Right) penX = x - w;
+        int baseline = static_cast<int>(std::lround(lineY * drawScale)) + ascent;
+        float pen = static_cast<float>(std::lround(penX * drawScale));
         if (isShadow) {
-            penX += shadowOff;
-            lineY += shadowOff;
+            pen += shadowOff;
+            baseline += shadowOff;
         }
-        int baseline = static_cast<int>(std::lround(lineY)) + ascent;
-        int ix = static_cast<int>(std::lround(penX));
         uint32_t prev = 0;
         size_t i = 0;
         while (i < line.size()) {
             uint32_t cp = utf8Next(line, i);
-            if (prev) ix += static_cast<int>(std::lround(stbtt_GetCodepointKernAdvance(&f.info, prev, cp) * scale));
+            if (prev) pen += stbtt_GetCodepointKernAdvance(&f.info, prev, cp) * scale * drawScale;
             Glyph& g = glyph(font, size, cp);
             if (g.hasBitmap && g.tex) {
+                SDL_FRect dst{ (static_cast<float>(std::lround(pen)) + g.xoff) / drawScale,
+                               (static_cast<float>(baseline) + g.yoff) / drawScale,
+                               static_cast<float>(g.w) / drawScale,
+                               static_cast<float>(g.h) / drawScale };
                 SDL_SetTextureColorMod(g.tex, colorIn.r, colorIn.g, colorIn.b);
                 SDL_SetTextureAlphaMod(g.tex, colorIn.a);
-                SDL_FRect dst{static_cast<float>(ix + g.xoff), static_cast<float>(baseline + g.yoff),
-                              static_cast<float>(g.w), static_cast<float>(g.h)};
                 SDL_RenderTexture(ren_, g.tex, nullptr, &dst);
             }
-            ix += g.advance;
+            int adv = 0, lsb = 0;
+            stbtt_GetCodepointHMetrics(&f.info, cp, &adv, &lsb);
+            pen += adv * scale * drawScale;
             prev = cp;
         }
     };

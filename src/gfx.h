@@ -48,6 +48,10 @@ public:
     void setTime(float t) { time_ = t; }
     float time() const { return time_; }
     bool mouseIn(const Rect& r) const { return r.contains(mouseX_, mouseY_); }
+    // Device pixels per logical (1280x720) pixel. Text is rasterized at this
+    // scale so glyphs are never resampled when the window is larger than 720p.
+    void setPixelScale(float s) { pixelScale_ = s > 0.0f ? s : 1.0f; }
+    float pixelScale() const { return pixelScale_; }
 
     // Primitive drawing (logical 1280x720 coordinates).
     void clear(Color c);
@@ -112,7 +116,6 @@ private:
         SDL_Texture* tex = nullptr;
         int w = 0, h = 0;
         int xoff = 0, yoff = 0;
-        int advance = 0;
         bool hasBitmap = false;
     };
     struct BiomeTextures {
@@ -136,6 +139,7 @@ private:
     std::string assetDir_;
     float mouseX_ = -1000, mouseY_ = -1000;
     float time_ = 0;
+    float pixelScale_ = 1.0f;
     std::vector<UIButton>* buttons_ = nullptr;
 
     std::vector<SDL_Texture*> owned_;

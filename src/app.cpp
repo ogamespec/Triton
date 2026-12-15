@@ -67,6 +67,13 @@ bool App::init(int argc, char** argv) {
             options_.shots = true;
             options_.shotsDir = argv[++i];
             options_.noSave = true;
+        } else if (a == "--shots-scale" && i + 1 < argc) {
+            char* end = nullptr;
+            float v = std::strtof(argv[i + 1], &end);
+            if (end != argv[i + 1] && *end == '\0' && v >= 1.0f && v <= 4.0f) {
+                options_.shotsScale = v;
+                ++i;
+            }
         } else if (a == "--seed" && i + 1 < argc) {
             uint64_t v = 0;
             if (parseSeedArg(argv[i + 1], v)) {
@@ -162,14 +169,6 @@ bool App::initWindow() {
         return false;
     }
     SDL_SetRenderVSync(renderer_, 1);
-    frameTarget_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, SCREEN_W,
-                                     SCREEN_H);
-    if (!frameTarget_) {
-        SDL_Log("TRITON: failed to create frame target: %s", SDL_GetError());
-        return false;
-    }
-    SDL_SetTextureScaleMode(frameTarget_, SDL_SCALEMODE_NEAREST);
-    SDL_SetTextureBlendMode(frameTarget_, SDL_BLENDMODE_NONE);
     offscreen_ = false;
     if (!initCommon(assetDir_)) {
         SDL_Log("TRITON: initCommon failed");
@@ -181,7 +180,9 @@ bool App::initWindow() {
 
 bool App::initOffscreen() {
     offscreen_ = true;
-    offscreenSurface_ = SDL_CreateSurface(SCREEN_W, SCREEN_H, SDL_PIXELFORMAT_XRGB8888);
+    int w = std::max(1, static_cast<int>(std::lround(SCREEN_W * options_.shotsScale)));
+    int h = std::max(1, static_cast<int>(std::lround(SCREEN_H * options_.shotsScale)));
+    offscreenSurface_ = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_XRGB8888);
     if (!offscreenSurface_) {
         SDL_Log("TRITON: SDL_CreateSurface failed: %s", SDL_GetError());
         return false;
@@ -210,10 +211,6 @@ void App::cleanup() {
         SDL_DestroyCursor(cursor_);
         cursor_ = nullptr;
     }
-    if (frameTarget_) {
-        SDL_DestroyTexture(frameTarget_);
-        frameTarget_ = nullptr;
-    }
     if (renderer_) {
         SDL_DestroyRenderer(renderer_);
         renderer_ = nullptr;
@@ -230,10 +227,13 @@ void App::cleanup() {
 
 void App::rebuildOutputLayout() {
     if (offscreen_) {
-        outW_ = SCREEN_W;
-        outH_ = SCREEN_H;
-        outScale_ = 1.0f;
-        outDest_ = Rect{0, 0, SCREEN_W, SCREEN_H};
+        outW_ = offscreenSurface_ ? offscreenSurface_->w : SCREEN_W;
+        outH_ = offscreenSurface_ ? offscreenSurface_->h : SCREEN_H;
+        float sc = std::min(static_cast<float>(outW_) / SCREEN_W, static_cast<float>(outH_) / SCREEN_H);
+        if (sc <= 0.0f) sc = 1.0f;
+        outScale_ = sc;
+        float dw = SCREEN_W * sc, dh = SCREEN_H * sc;
+        outDest_ = Rect{(outW_ - dw) * 0.5f, (outH_ - dh) * 0.5f, dw, dh};
         return;
     }
     int w = SCREEN_W, h = SCREEN_H;
@@ -1011,12 +1011,22 @@ void App::renderToFrame() {
     gfx_.setMouse(mouseX_, mouseY_);
     gfx_.setTime(time_);
 
-    bool toTarget = (!offscreen_ && frameTarget_ != nullptr);
-    if (toTarget) {
-        SDL_SetRenderTarget(renderer_, frameTarget_);
+    rebuildOutputLayout();
+    if (!offscreen_) {
+        // Render straight into the window backbuffer. Everything below uses
+        // logical 1280x720 coordinates; the renderer scale maps them to real
+        // output pixels so text and vector primitives stay sharp at any size.
+        SDL_SetRenderTarget(renderer_, nullptr);
         SDL_SetRenderViewport(renderer_, nullptr);
         SDL_SetRenderScale(renderer_, 1.0f, 1.0f);
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+        SDL_RenderClear(renderer_);
     }
+    SDL_SetRenderScale(renderer_, outScale_, outScale_);
+    SDL_Rect viewport{static_cast<int>(std::lround(outDest_.x / outScale_)),
+                      static_cast<int>(std::lround(outDest_.y / outScale_)), SCREEN_W, SCREEN_H};
+    SDL_SetRenderViewport(renderer_, &viewport);
+    gfx_.setPixelScale(outScale_);
     gfx_.clear(pal::BgDeep);
     drawCurrent();
     switch (overlay_) {
@@ -1027,18 +1037,9 @@ void App::renderToFrame() {
         default: break;
     }
     SDL_SetRenderClipRect(renderer_, nullptr);
-
-    if (toTarget) {
-        SDL_SetRenderTarget(renderer_, nullptr);
-        rebuildOutputLayout();
-        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
-        SDL_RenderClear(renderer_);
-        SDL_FRect dst{outDest_.x, outDest_.y, outDest_.w, outDest_.h};
-        SDL_SetTextureColorMod(frameTarget_, 255, 255, 255);
-        SDL_SetTextureAlphaMod(frameTarget_, 255);
-        SDL_RenderTexture(renderer_, frameTarget_, nullptr, &dst);
-        SDL_RenderPresent(renderer_);
-    }
+    SDL_SetRenderViewport(renderer_, nullptr);
+    SDL_SetRenderScale(renderer_, 1.0f, 1.0f);
+    if (!offscreen_) SDL_RenderPresent(renderer_);
 }
 
 void App::render() { renderToFrame(); }

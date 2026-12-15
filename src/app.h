@@ -90,6 +90,7 @@ struct AppOptions {
     bool noSave = false;
     bool richProfile = false;
     bool shots = false;
+    float shotsScale = 1.0f;
     bool hasSeed = false;
     uint64_t seed = 0;
     bool mute = false;
@@ -111,7 +112,6 @@ public:
     bool shouldQuit() const { return quitRequested_ || quitAfterInit_; }
 
     Screen screen() const { return screen_; }
-    int scalePx() const { return 1; }
 
     // State (kept public so the built-in screenshot tour and tests can drive the app).
     AppOptions options_;
@@ -143,7 +143,6 @@ public:
     // Runtime / render state.
     SDL_Window* window_ = nullptr;
     SDL_Renderer* renderer_ = nullptr;
-    SDL_Texture* frameTarget_ = nullptr;
     SDL_Surface* offscreenSurface_ = nullptr;
     bool offscreen_ = false;
     bool quitRequested_ = false;
