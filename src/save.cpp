@@ -88,6 +88,8 @@ bool loadProfile(Profile& profile, const std::string& path) {
         else if (key == "totalExtracted") profile.totalExtracted = std::max(0, parseInt(val, 0));
         else if (key == "endings") profile.endingsMask = std::max(0, parseInt(val, 0));
         else if (key == "lastShuttle") profile.lastShuttle = clampInt(parseInt(val, 0), 0, 4);
+        else if (key == "abyssBest") profile.abyssBest = clampInt(parseInt(val, 0), 0, 999);
+        else if (key == "abyssRuns") profile.abyssRuns = std::max(0, parseInt(val, 0));
     }
     return true;
 }
@@ -129,6 +131,8 @@ bool saveProfile(const Profile& profile, const std::string& path) {
     out << "totalExtracted=" << profile.totalExtracted << "\n";
     out << "endings=" << profile.endingsMask << "\n";
     out << "lastShuttle=" << profile.lastShuttle << "\n";
+    out << "abyssBest=" << profile.abyssBest << "\n";
+    out << "abyssRuns=" << profile.abyssRuns << "\n";
     return static_cast<bool>(out);
 }
 
@@ -136,6 +140,10 @@ int loreUnlockedCount(const Profile& profile) {
     int c = 0;
     for (bool b : profile.lore) c += b ? 1 : 0;
     return c;
+}
+
+bool abyssUnlocked(const Profile& profile) {
+    return (profile.endingsMask & 0x7) == 0x7;
 }
 
 }  // namespace triton

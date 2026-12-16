@@ -84,6 +84,7 @@ struct LevelBuildParams {
     int sector = 1;
     int biomeId = 0;
     int forcedModifier = -1;
+    bool abyss = false;
 };
 
 LevelBuildResult buildLevel(const LevelBuildParams& params);

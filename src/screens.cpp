@@ -228,9 +228,13 @@ void App::drawShuttle() {
     drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.55f, 0.9f);
     gfx_.vignette(0.35f);
 
+    const bool abyss = abyssSelect_ && abyssUnlocked(profile_);
     gfx_.text(FontId::Bold, 52, 48, 28, pal::White, "ВЫБОР ЧЕЛНОКА", TextAlign::Left, true);
     gfx_.text(FontId::Pixel, 23, 50, 92, pal::Cyan,
-              "ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // ПОДГОТОВКА К ПОГРУЖЕНИЮ");
+              abyss ? "ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // ПОДГОТОВКА К СПУСКУ В БЕЗДНУ"
+                    : "ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // ПОДГОТОВКА К ПОГРУЖЕНИЮ");
+    if (abyss)
+        gfx_.text(FontId::Pixel, 24, 1232, 44, pal::Amber, "РЕЖИМ: БЕЗДНА", TextAlign::Right, true);
     gfx_.fillRect(Rect{48, 124, 1184, 1}, withAlpha(pal::Border, 200));
 
     const auto& shuttles = shuttleDefs();
@@ -280,15 +284,20 @@ void App::drawShuttle() {
     gfx_.panel(brief, rgba(5, 17, 25, 232), pal::Border, true);
     gfx_.text(FontId::Pixel, 21, brief.x + 18, brief.y + 10, pal::Cyan, "БРИФИНГ КАПИТАНА ТОРРЕС");
     gfx_.textWrapped(FontId::Regular, 17, brief.x + 18, brief.y + 36, brief.w - 36, pal::Text,
-                     "«У тебя один челнок, девять секторов и один шанс услышать, что поёт в глубине. Не заставляй "
-                     "меня ждать ещё одну потерянную экспедицию.»",
+                     abyss ? "«Сердце позади. Ниже — только Бездна: биомы пойдут по кругу, а слава достанется тому, "
+                             "кто уйдёт глубже всех. Всплыть можно в любой момент.»"
+                           : "«У тебя один челнок, девять секторов и один шанс услышать, что поёт в глубине. Не "
+                             "заставляй меня ждать ещё одну потерянную экспедицию.»",
                      3.0f);
 
-    gfx_.button(Rect{48, 644, 340, 50}, "НАЧАТЬ ПОГРУЖЕНИЕ [Enter]", ACT_SHUTTLE_START, ButtonStyle::Primary, true,
+    gfx_.button(Rect{48, 644, 340, 50}, abyss ? "НАЧАТЬ СПУСК [Enter]" : "НАЧАТЬ ПОГРУЖЕНИЕ [Enter]",
+                ACT_SHUTTLE_START, ButtonStyle::Primary, true,
                 22);
     gfx_.button(Rect{402, 644, 150, 50}, "НАЗАД [Esc]", ACT_SHUTTLE_BACK, ButtonStyle::Ghost, true, 20);
     gfx_.text(FontId::Pixel, 20, 1232, 660, pal::TextDim,
-              fmt("ВЫБРАН: %s // СЕКТОР 01 ЖДЁТ", shuttles[static_cast<size_t>(shuttleSelected_)].name.c_str()),
+              abyss ? fmt("ВЫБРАН: %s // БЕЗДНА ЖДЁТ", shuttles[static_cast<size_t>(shuttleSelected_)].name.c_str())
+                    : fmt("ВЫБРАН: %s // СЕКТОР 01 ЖДЁТ",
+                          shuttles[static_cast<size_t>(shuttleSelected_)].name.c_str()),
               TextAlign::Right);
 }
 
@@ -420,13 +429,32 @@ void App::drawHub() {
     gfx_.button(Rect{824, 496, 408, 54}, "НОВОЕ ПОГРУЖЕНИЕ [Enter]", ACT_HUB_DIVE, ButtonStyle::Primary, true, 22);
     gfx_.button(Rect{824, 558, 197, 44}, "АРХИВ [A]", ACT_HUB_ARCHIVE, ButtonStyle::Ghost, true, 19);
     gfx_.button(Rect{1035, 558, 197, 44}, "В МЕНЮ [Esc]", ACT_HUB_MENU, ButtonStyle::Ghost, true, 19);
-    gfx_.text(FontId::Pixel, 16, 1232, 612, pal::TextMuted, "F10 — ЗВУК · F11 — ПОЛНЫЙ ЭКРАН", TextAlign::Right);
+    gfx_.text(FontId::Pixel, 16, 1232, 612, pal::TextMuted, "B — БЕЗДНА · F10 — ЗВУК · F11 — ЭКРАН", TextAlign::Right);
 
-    Rect tip{824, 630, 408, 66};
-    gfx_.panel(tip, rgba(5, 18, 27, 224), pal::Border, false);
-    gfx_.text(FontId::Pixel, 18, tip.x + 14, tip.y + 7, pal::Cyan, "СОВЕТ");
-    gfx_.textWrapped(FontId::Regular, 15, tip.x + 14, tip.y + 28, tip.w - 28, pal::TextDim,
-                     "Сонар (G) подсвечивает врагов сквозь стены и отключает механических стражей на два хода.", 2.0f);
+    // Endgame entry: endless descent unlocked after all three endings.
+    {
+        const bool unlocked = abyssUnlocked(profile_);
+        Rect ab{824, 630, 408, 66};
+        const bool hover = gfx_.mouseIn(ab);
+        if (unlocked && hover) gfx_.glow(ab.cx(), ab.cy(), 240.0f, withAlpha(pal::Cyan, 26), 1.0f);
+        gfx_.panel(ab, unlocked ? rgba(5, 18, 27, 238) : rgba(5, 18, 27, 220),
+                   unlocked ? (hover ? pal::CyanBright : pal::BorderHi) : pal::Border, true);
+        if (unlocked) gfx_.fillRect(Rect{ab.x, ab.y, 3, ab.h}, hover ? pal::CyanBright : pal::Cyan);
+        gfx_.text(FontId::Pixel, 19, ab.x + 14, ab.y + 6, unlocked ? pal::CyanBright : pal::TextDim, "БЕЗДНА [B]");
+        if (unlocked) {
+            gfx_.text(FontId::Pixel, 16, ab.right() - 14, ab.y + 8, pal::Amber,
+                      profile_.abyssBest > 0 ? fmt("РЕКОРД: СЕКТОР %02d", profile_.abyssBest) : "ГОТОВО",
+                      TextAlign::Right);
+            gfx_.textWrapped(FontId::Regular, 14, ab.x + 14, ab.y + 28, ab.w - 28, pal::TextDim,
+                             "Бесконечный спуск: круги биомов повторяются, враги крепчают.", 1.5f);
+        } else {
+            gfx_.text(FontId::Pixel, 16, ab.right() - 14, ab.y + 8, pal::TextMuted,
+                      fmt("ЗАКРЫТО %d / 3", popcount3(profile_.endingsMask)), TextAlign::Right);
+            gfx_.textWrapped(FontId::Regular, 14, ab.x + 14, ab.y + 28, ab.w - 28, pal::TextDim,
+                             "Откроется после всех трёх концовок. Спуск не кончается.", 1.5f);
+        }
+        gfx_.hitRegion(ab, ACT_HUB_ABYSS, true);
+    }
 
     if (hubToastTime_ > 0.0f && !hubToast_.empty()) {
         float tw = gfx_.textWidth(FontId::Pixel, 21, hubToast_) + 36.0f;
@@ -598,6 +626,8 @@ void App::drawHelp() {
         "Сонар (G) подсвечивает врагов сквозь стены на несколько ходов и отключает механических стражей.",
         "На девятом секторе Пожиратель Глубин охраняет Сердце Тритона. Победите его и сделайте выбор.",
         "Улучшения в доке «Каллисто-II» покупаются за вынесенный тритий и остаются навсегда.",
+        "После всех трёх концовок открывается Бездна: биомы повторяются бесконечно, каждый круг опаснее, а рекорд "
+        "глубины хранится в профиле.",
     };
     float ry = 186.0f;
     for (const char* r : rules) {

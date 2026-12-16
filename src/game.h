@@ -13,6 +13,7 @@ namespace triton {
 // so entering a new sector never starts with a surprise hit.
 constexpr int VENT_PERIOD = 5;
 constexpr int VENT_FIRST_DELAY = 3;
+constexpr int ABYSS_MAX_SECTOR = 999;
 
 struct Enemy {
     int type = 0;
@@ -86,6 +87,7 @@ class Game {
 public:
     Profile* profile = nullptr;
     bool inRun = false;
+    bool abyss = false;
     int seedValue = 0;
     int shuttleIdx = 0;
     RNG rng;
@@ -117,7 +119,7 @@ public:
     float shakeTime = 0.0f;
     float damageFlash = 0.0f;
 
-    void newRun(Profile& prof, int shuttle, uint64_t seed);
+    void newRun(Profile& prof, int shuttle, uint64_t seed, bool abyssMode = false);
     void loadSector(int newSector);
 
     void addLog(const std::string& text, Color color = pal::Text);
@@ -129,6 +131,8 @@ public:
     int effectiveFov() const;
     int effectiveSonarRadius() const;
     int effectiveAggro() const;
+    float threatLevel() const;
+    int abyssCycle() const;
     int acidDamage() const;
     int ventDamage() const;
     bool bossAlive() const;

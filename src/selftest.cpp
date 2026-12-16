@@ -594,8 +594,70 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(fg.countLoreTotal() == loreUnlockedCount(*fg.profile), "Подсчёт открытых хроник доступен игре");
     }
 
+    // --- Abyss: endless post-game mode ------------------------------------
+    t.report << "\n[4] Бездна (бесконечный режим)\n";
+    {
+        Profile locked;
+        locked.endingsMask = 5;
+        t.check(!abyssUnlocked(locked), "Бездна закрыта, пока открыты не все концовки");
+        locked.endingsMask = 7;
+        t.check(abyssUnlocked(locked), "Все три концовки открывают Бездну");
+
+        Profile prof;
+        prof.endingsMask = 7;
+        prof.upgrades = {5, 5, 4, 4, 2};
+        Game g;
+        g.newRun(prof, 0, 0xAB1555ULL, true);
+        t.check(g.abyss && g.sector == 1, "Бездна: старт с первого сектора");
+        t.check(g.level.biomeId == 0 && !g.level.finalSector &&
+                    g.level.at(g.level.exitX, g.level.exitY).obj == ObjType::Exit,
+                "Бездна: первый сектор обычный, с разломом вместо Ядра");
+        t.check(prof.abyssRuns == 1, "Бездна: счётчик спусков в профиле");
+        t.check(prof.bestDepth == 0 && prof.abyssBest == 1,
+                "Бездна: рекорд хранится отдельно от глубины кампании");
+        t.check(g.threatLevel() == 9.0f, "Бездна: первый сектор сразу использует позднюю сложность");
+        const int hpBefore = g.player.maxHp;
+        const int dmgBefore = g.player.dmg;
+        g.loadSector(10);
+        t.check(g.sector == 10 && g.level.biomeId == 0, "Бездна: после девятого сектора биомы идут по кругу");
+        t.check(!g.level.finalSector && g.level.at(g.level.exitX, g.level.exitY).obj == ObjType::Exit,
+                "Бездна: десятый сектор не финальный");
+        t.check(g.player.maxHp == hpBefore + 12 && g.player.dmg == dmgBefore + 1,
+                "Бездна: за пройденный круг даётся адаптация");
+        t.check(prof.abyssBest == 10, "Бездна: рекорд глубины обновляется");
+        bool recordLogged = false;
+        for (const LogEntry& entry : g.logs) {
+            if (entry.text.find("Новый рекорд Бездны") != std::string::npos) recordLogged = true;
+        }
+        t.check(recordLogged, "Бездна: новый рекорд отмечается в журнале");
+        const int energyBefore = g.player.maxEnergy;
+        g.loadSector(19);
+        t.check(g.player.maxEnergy == energyBefore + 1, "Бездна: каждый третий круг добавляет запас энергии");
+        for (int s : {9, 18, 19, 28, 100, ABYSS_MAX_SECTOR}) {
+            g.loadSector(s);
+            bool ok = g.sector == s && g.level.biomeId == (s - 1) % 9 && !g.level.finalSector &&
+                      g.level.at(g.level.exitX, g.level.exitY).obj == ObjType::Exit;
+            std::vector<int> dist = computeDistances(g.level, g.level.startX, g.level.startY);
+            ok = ok && dist[static_cast<size_t>(g.level.idx(g.level.exitX, g.level.exitY))] < INF;
+            t.check(ok, "Бездна: сектор " + std::to_string(s) + " генерируется и достижим");
+        }
+        g.loadSector(9);
+        t.check(g.level.biomeId == 8 && !g.level.finalSector && g.bossAlive(),
+                "Бездна: девятый сектор сохраняет босса, но не открывает финал");
+        g.player.x = g.level.exitX;
+        g.player.y = g.level.exitY;
+        clearPendingRequests(g);
+        g.interact();
+        t.check(g.sector == 10 && !g.requestFinalChoice, "Бездна: разлом ведёт дальше, финального выбора нет");
+        RNG meta(0x5EED1234ULL);
+        LevelBuildParams params{meta.nextU64(), 9, 8, -1, true};
+        LevelBuildResult res = buildLevel(params);
+        t.check(!res.level.finalSector && res.level.at(res.level.exitX, res.level.exitY).obj == ObjType::Exit,
+                "Бездна: генератор не ставит Ядро на девятом биоме");
+    }
+
     // --- Save / load -------------------------------------------------------
-    t.report << "\n[4] Сохранение прогресса\n";
+    t.report << "\n[5] Сохранение прогресса\n";
     {
         Profile p;
         p.bank = 321;
@@ -610,6 +672,8 @@ int runSelfTestMode(const std::string& reportPath) {
         p.totalExtracted = 777;
         p.endingsMask = 5;
         p.lastShuttle = 3;
+        p.abyssBest = 23;
+        p.abyssRuns = 4;
         std::filesystem::path tmp = std::filesystem::temp_directory_path() / "triton_selftest_profile.txt";
         t.check(saveProfile(p, tmp.string()), "Профиль сохраняется в файл");
         Profile q;
@@ -618,12 +682,13 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(q.lore == p.lore && q.bestiary == p.bestiary, "Архив и бестиарий восстановлены");
         t.check(q.runs == 9 && q.wins == 2 && q.bestDepth == 8 && q.endingsMask == 5 && q.lastShuttle == 3,
                 "Статистика и концовки восстановлены");
+        t.check(q.abyssBest == 23 && q.abyssRuns == 4, "Рекорд и счётчик спусков Бездны восстановлены");
         std::error_code ec;
         std::filesystem::remove(tmp, ec);
     }
 
     // --- UI action dispatcher ---------------------------------------------
-    t.report << "\n[5] Диспетчер действий интерфейса\n";
+    t.report << "\n[6] Диспетчер действий интерфейса\n";
     {
         App app;
         app.options_.noSave = true;
@@ -683,10 +748,48 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(app.archiveSelected_ == 5, "Архив: выбор строки работает");
         app.dispatchAction(ACT_ARCHIVE_BACK);
         t.check(app.screen_ == Screen::Menu, "Архив: ACT_ARCHIVE_BACK возвращает в меню");
+
+        // Abyss entry: locked until all three endings are open.
+        App ab;
+        ab.options_.noSave = true;
+        ab.screen_ = Screen::Hub;
+        ab.profile_ = Profile{};
+        ab.dispatchAction(ACT_HUB_ABYSS);
+        t.check(ab.screen_ == Screen::Hub && !ab.abyssSelect_ && !ab.hubToast_.empty(),
+                "Бездна: без всех концовок вход закрыт с подсказкой");
+        ab.profile_.endingsMask = 7;
+        ab.dispatchAction(ACT_HUB_ABYSS);
+        t.check(ab.screen_ == Screen::Shuttle && ab.abyssSelect_,
+                "Бездна: после трёх концовок открывается выбор челнока");
+        ab.shuttleSelected_ = 0;
+        ab.dispatchAction(ACT_SHUTTLE_START);
+        t.check(ab.screen_ == Screen::Play && ab.game.abyss && ab.game.sector == 1,
+                "Бездна: выбранный челнок запускает бесконечное погружение");
+        ab.game.carriedTritium = 100;
+        ab.game.sector = 27;
+        ab.profile_.abyssBest = 27;
+        ab.screen_ = Screen::Play;
+        ab.overlay_ = Overlay::Pause;
+        ab.dispatchAction(ACT_PAUSE_ASCENT);
+        t.check(ab.screen_ == Screen::Summary && ab.summary_.abyss && ab.summary_.abyssBest == 27,
+                "Бездна: итоги показывают рекорд спуска");
+        ab.dispatchAction(ACT_SUMMARY_CONTINUE);
+        t.check(ab.screen_ == Screen::Hub && !ab.abyssSelect_, "Бездна: итоги возвращают в док");
+
+        // The third ending announces the newly unlocked mode.
+        App ac;
+        ac.options_.noSave = true;
+        ac.screen_ = Screen::Play;
+        ac.profile_.endingsMask = 3;
+        ac.game.sector = 9;
+        ac.game.carriedTritium = 100;
+        ac.finishRun(SummaryKind::EndingSignal, 2);
+        t.check(abyssUnlocked(ac.profile_) && ac.summary_.note.find("БЕЗДНА") != std::string::npos,
+                "Третья концовка сообщает об открытии Бездны");
     }
 
     // --- Camera dead zone and smoothing -----------------------------------
-    t.report << "\n[6] Камера\n";
+    t.report << "\n[7] Камера\n";
     {
         App app;
         app.options_.noSave = true;
@@ -720,7 +823,7 @@ int runSelfTestMode(const std::string& reportPath) {
     }
 
     // --- Balance / bot diagnostics ----------------------------------------
-    t.report << "\n[7] Автопилот (диагностика баланса)\n";
+    t.report << "\n[8] Автопилот (диагностика баланса)\n";
     {
         Profile maxed;
         maxed.upgrades = {5, 5, 4, 4, 2};
@@ -927,6 +1030,33 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.finishRun(SummaryKind::EndingControl, 1);
     app.time_ = 6.2f;
     shot(app, directory, "13_ending");
+
+    // Endgame: the Abyss is unlocked after all three endings.
+    app.profile_.endingsMask = 7;
+    app.profile_.wins = 3;
+    app.profile_.abyssBest = 23;
+    app.profile_.abyssRuns = 5;
+    app.abyssSelect_ = false;
+    app.setScreen(Screen::Hub);
+    app.time_ = 6.4f;
+    shot(app, directory, "14_abyss_hub");
+
+    app.abyssSelect_ = true;
+    app.setScreen(Screen::Shuttle);
+    app.time_ = 6.6f;
+    shot(app, directory, "15_abyss_shuttle");
+
+    app.options_.hasSeed = true;
+    app.options_.seed = 20261218ULL;
+    app.shuttleSelected_ = 0;
+    app.startNewRun();
+    app.game.loadSector(12);
+    clearPendingRequests(app.game);
+    app.setScreen(Screen::Play);
+    app.snapCamera();
+    app.time_ = 6.8f;
+    shot(app, directory, "16_abyss_run");
+    app.abyssSelect_ = false;
     app.setScreen(Screen::Menu);
 }
 

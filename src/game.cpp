@@ -46,13 +46,15 @@ const int DY8[8] = {0, 0, 1, -1, 1, -1, 1, -1};
 // Setup and level loading
 // ---------------------------------------------------------------------------
 
-void Game::newRun(Profile& prof, int shuttle, uint64_t seed) {
+void Game::newRun(Profile& prof, int shuttle, uint64_t seed, bool abyssMode) {
     profile = &prof;
     inRun = true;
+    abyss = abyssMode;
     shuttleIdx = clampInt(shuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
     if (profile) {
         profile->runs++;
         profile->lastShuttle = shuttleIdx;
+        if (abyss) profile->abyssRuns++;
     }
     const ShuttleDef& sh = shuttleDefs()[static_cast<size_t>(shuttleIdx)];
     const auto& upg = prof.upgrades;
@@ -105,15 +107,30 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed) {
 }
 
 void Game::loadSector(int newSector) {
-    sector = clampInt(newSector, 1, static_cast<int>(biomeDefs().size()));
+    const int biomeCount = static_cast<int>(biomeDefs().size());
+    sector = clampInt(newSector, 1, abyss ? ABYSS_MAX_SECTOR : biomeCount);
+    const int biomeIndex = (sector - 1) % biomeCount;
     LevelBuildParams params;
     params.seed = rng.nextU64();
     params.sector = sector;
-    params.biomeId = sector - 1;
+    params.biomeId = biomeIndex;
     params.forcedModifier = -1;
+    params.abyss = abyss;
     LevelBuildResult built = buildLevel(params);
     level = std::move(built.level);
-    if (profile && sector > profile->bestDepth) profile->bestDepth = sector;
+    bool newAbyssRecord = false;
+    if (profile) {
+        if (abyss) {
+            if (sector > profile->abyssBest) {
+                // The very first entry (sector 1) just seeds the record; later
+                // boundaries are worth a message in the log.
+                newAbyssRecord = profile->abyssBest > 0;
+                profile->abyssBest = sector;
+            }
+        } else if (sector > profile->bestDepth) {
+            profile->bestDepth = sector;
+        }
+    }
 
     enemies.clear();
     effects.clear();
@@ -136,15 +153,17 @@ void Game::loadSector(int newSector) {
     player.energyTick = 0;
     player.regenCounter = 0;
     player.hitFlash = 0.0f;
-    if (newSector > 1) {
+    if (sector > 1) {
         player.energy = std::min(player.maxEnergy, player.energy + 2);
     }
     for (const SpawnInfo& sp : built.spawns) {
         spawnEnemy(sp.enemyId, sp.x, sp.y, sp.disguised, sp.boss, sp.elite, false);
     }
-    const BiomeDef& bio = biomeDef(sector - 1);
-    addLog(fmt("СЕКТОР %02d · %s", sector, bio.chapter.c_str()), pal::CyanBright);
+    const BiomeDef& bio = biomeDef(biomeIndex);
+    if (abyss) addLog(fmt("СЕКТОР %02d · БЕЗДНА · КРУГ %d", sector, abyssCycle()), pal::CyanBright);
+    else addLog(fmt("СЕКТОР %02d · %s", sector, bio.chapter.c_str()), pal::CyanBright);
     addLog(level.name + ". " + bio.enterLog, pal::Text);
+    if (newAbyssRecord) addLog(fmt("Новый рекорд Бездны: сектор %02d.", sector), pal::Amber);
     if (level.modifierId != MOD_NONE) {
         const ModifierDef& md = modDef(level.modifierId);
         addLog(fmt("Аномалия сектора — %s: %s", md.name.c_str(), md.desc.c_str()), md.color);
@@ -154,6 +173,23 @@ void Game::loadSector(int newSector) {
     } else if (bio.bossId >= 0) {
         addLog(fmt("%s где-то в глубине сектора. Найдите выход, но будьте готовы.", enemyDef(bio.bossId).role.c_str()),
                pal::TextDim);
+    }
+    if (abyss && sector > 1 && (sector - 1) % biomeCount == 0) {
+        // Every completed circle through the nine biomes strengthens the diver:
+        // the enemies get tougher in the Abyss as well, so the descent can go on.
+        player.maxHp += 12;
+        player.hp = std::min(player.maxHp, player.hp + 12);
+        player.dmg += 1;
+        bool energyUp = false;
+        if (abyssCycle() % 3 == 0 && player.maxEnergy < 18) {
+            player.maxEnergy += 1;
+            player.energy = std::min(player.maxEnergy, player.energy + 1);
+            energyUp = true;
+        }
+        addLog(energyUp ? "Абиссальная адаптация: корпус +12, урон +1, запас энергии +1."
+                        : "Абиссальная адаптация: корпус +12, урон +1.",
+               pal::Green);
+        addFloat(player.x + 0.5f, player.y + 0.3f, "АДАПТАЦИЯ", pal::Green, 17.0f);
     }
     computeFOV();
 }
@@ -246,12 +282,23 @@ int Game::effectiveAggro() const {
     return player.aggroMod + (level.modifierId == MOD_SIGNAL ? 1 : 0);
 }
 
+float Game::threatLevel() const {
+    if (!abyss) return static_cast<float>(std::max(1, sector));
+    // The first Abyss circle is as dangerous as the campaign's Heart; after that
+    // each sector adds half a threat step, keeping the endless growth manageable.
+    return 9.0f + 0.5f * static_cast<float>(std::max(1, sector) - 1);
+}
+
+int Game::abyssCycle() const {
+    return (std::max(1, sector) - 1) / std::max(1, static_cast<int>(biomeDefs().size())) + 1;
+}
+
 int Game::acidDamage() const {
     return std::max(1, 3 + (level.modifierId == MOD_ACID ? 1 : 0) - player.acidResist);
 }
 
 int Game::ventDamage() const {
-    return 5 + (std::max(1, sector) - 1) / 2;
+    return 5 + static_cast<int>((threatLevel() - 1.0f) / 2.0f);
 }
 
 int Game::applyPlayerArmor(int raw) const {
@@ -368,13 +415,15 @@ void Game::spawnEnemy(int enemyId, int x, int y, bool disguised, bool boss, bool
     e.type = enemyId;
     e.x = x;
     e.y = y;
+    const float threat = threatLevel();
     float hpMul;
-    if (d.boss) hpMul = 1.0f + 0.035f * (sector - 1);
-    else if (d.elite || elite) hpMul = 1.0f + 0.055f * (sector - 1);
-    else hpMul = 1.0f + 0.11f * (sector - 1);
+    if (d.boss) hpMul = 1.0f + 0.035f * (threat - 1.0f);
+    else if (d.elite || elite) hpMul = 1.0f + 0.055f * (threat - 1.0f);
+    else hpMul = 1.0f + 0.11f * (threat - 1.0f);
     if (summoned) hpMul *= 0.72f;
     e.maxHp = e.hp = std::max(2, static_cast<int>(std::lround(d.hp * hpMul)));
-    e.dmg = d.dmg + (sector >= 6 ? 1 : 0) + ((d.boss && sector >= 9) ? 1 : 0);
+    e.dmg = d.dmg + (threat >= 6.0f ? 1 : 0) + ((d.boss && threat >= 9.0f) ? 1 : 0);
+    if (abyss) e.dmg += std::min(12, (sector - 1) / 18);
     if (summoned) e.dmg = std::max(1, e.dmg - 1);
     e.armor = d.armor;
     e.range = d.range;
@@ -388,7 +437,7 @@ void Game::spawnEnemy(int enemyId, int x, int y, bool disguised, bool boss, bool
     e.aggroed = false;
     e.specialCd = e.boss ? 0 : rng.range(0, 2);
     e.tritiumDrop = d.tritium > 0
-                        ? std::max(1, static_cast<int>(std::lround(d.tritium * (1.0f + 0.06f * (sector - 1)))))
+                        ? std::max(1, static_cast<int>(std::lround(d.tritium * (1.0f + 0.06f * (threat - 1.0f)))))
                         : 0;
     if (summoned) e.tritiumDrop = std::min(e.tritiumDrop, 1);
     e.phase = rng.unit() * 6.28318f;

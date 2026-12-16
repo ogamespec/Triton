@@ -377,12 +377,15 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
     int biomeId = clampInt(params.biomeId, 0, static_cast<int>(biomeDefs().size()) - 1);
     const BiomeDef& bio = biomeDef(biomeId);
     int sector = std::max(1, params.sector);
+    // In the Abyss the Heart sector is reused as an ordinary (non-final) level:
+    // the Maw can still guard the descent, but there is no Core and no ending.
+    const bool finalSector = bio.finalSector && !params.abyss;
 
     RNG meta(static_cast<uint64_t>(params.seed) ^ (0x9e3779b97f4a7c15ULL * static_cast<uint64_t>(sector + 3)));
     int modId = params.forcedModifier >= 0 ? clampInt(params.forcedModifier, 0, MOD_COUNT - 1) : pickModifierForSector(meta, sector);
     std::string title = meta.pick(bio.nameAdj) + " " + meta.pick(bio.nameNoun);
-    LayoutKind layout = bio.finalSector ? LayoutKind::Rooms : bio.primaryLayout;
-    if (!bio.finalSector && meta.chance(bio.altChance)) layout = bio.altLayout;
+    LayoutKind layout = finalSector ? LayoutKind::Rooms : bio.primaryLayout;
+    if (!finalSector && meta.chance(bio.altChance)) layout = bio.altLayout;
 
     Level lv;
     lv.sector = sector;
@@ -390,8 +393,8 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
     lv.modifierId = modId;
     lv.seed = static_cast<uint32_t>(params.seed);
     lv.name = title;
-    lv.finalSector = bio.finalSector;
-    if (bio.finalSector) {
+    lv.finalSector = finalSector;
+    if (finalSector) {
         lv.w = 50;
         lv.h = 34;
     } else if (layout == LayoutKind::Rooms) {
@@ -414,7 +417,7 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
         lv.rooms.clear();
         lv.startX = lv.startY = lv.exitX = lv.exitY = 0;
         if (layout == LayoutKind::Rooms) {
-            built = genRooms(lv, rng, bio.finalSector, lv.rooms, lv.startX, lv.startY);
+            built = genRooms(lv, rng, finalSector, lv.rooms, lv.startX, lv.startY);
         } else if (layout == LayoutKind::Caves) {
             built = genCaves(lv, rng);
         } else {
@@ -466,7 +469,7 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
             int cx = room.cx(), cy = room.cy();
             if (!lv.walkable(cx, cy)) continue;
             if (cx == lv.startX && cy == lv.startY) continue;
-            if (bio.finalSector && (room.w < 8 || room.h < 6)) continue;
+            if (finalSector && (room.w < 8 || room.h < 6)) continue;
             int d = dist[static_cast<size_t>(lv.idx(cx, cy))];
             if (d >= INF_DIST) continue;
             if (d > bestDist) {
@@ -601,7 +604,7 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
     // ---------------------------------------------------------------------
     std::vector<int> placed;
     Tile& exitTile = lv.at(lv.exitX, lv.exitY);
-    exitTile.obj = bio.finalSector ? ObjType::Core : ObjType::Exit;
+    exitTile.obj = finalSector ? ObjType::Core : ObjType::Exit;
     exitTile.amount = 0;
     placed.push_back(exitIdx);
 
@@ -617,8 +620,12 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
     int terminalCount = 1 + bio.extraTerminals + (modId == MOD_SIGNAL ? 1 : 0);
     for (int i = 0; i < terminalCount; ++i) placeObject(ObjType::Terminal, 0, 4, 2, 5, 900);
 
-    int nodeCount = bio.tritiumNodes + sector / 3 + (modId == MOD_STORM ? 2 : 0) + (modId == MOD_MIGRATION ? 2 : 0);
-    float yield = bio.tritiumYield * (0.8f + 0.08f * sector) * (modId == MOD_STORM ? 1.5f : 1.0f);
+    // The Abyss repeats the nine biomes forever, so density and loot have to be
+    // capped; their quality can keep growing with depth.
+    int depthTier = params.abyss ? std::min(sector / 3, 12) : sector / 3;
+    int nodeCount = bio.tritiumNodes + depthTier + (modId == MOD_STORM ? 2 : 0) + (modId == MOD_MIGRATION ? 2 : 0);
+    nodeCount = std::min(nodeCount, 48);
+    float yield = bio.tritiumYield * (0.8f + 0.08f * std::min(sector, 100)) * (modId == MOD_STORM ? 1.5f : 1.0f);
     for (int i = 0; i < nodeCount; ++i) {
         int amount = std::max(1, static_cast<int>(std::lround(rng.range(1, 3) * yield)));
         int cell = placeObject(ObjType::Tritium, amount, 2, 1, 2, 400);
@@ -632,7 +639,8 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
     for (int i = 0; i < repairCount; ++i) placeObject(ObjType::Repair, 1, 2, 1, 2, 500);
     for (int i = 0; i < cellCount; ++i) placeObject(ObjType::Cell, 1, 2, 1, 2, 500);
     for (int i = 0; i < antidoteCount; ++i) placeObject(ObjType::Antidote, 1, 2, 1, 2, 500);
-    if (rng.chance(bio.finalSector ? 0.3f : 0.4f)) placeObject(ObjType::Artifact, 1, 3, 2, 3, 700);
+    float artifactChance = finalSector ? 0.3f : (params.abyss ? 0.65f : 0.4f);
+    if (rng.chance(artifactChance)) placeObject(ObjType::Artifact, 1, 3, 2, 3, 700);
 
     // ---------------------------------------------------------------------
     // Enemy spawns.
@@ -721,8 +729,9 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
         if (eliteCell >= 0) addSpawn(bio.eliteId, eliteCell, false, false, true);
     }
 
-    int regularCount = std::max(5, bio.enemyBase - 1) + sector / 3 + rng.range(0, 1) + (modId == MOD_STORM ? 1 : 0) +
+    int regularCount = std::max(5, bio.enemyBase - 1) + depthTier + rng.range(0, 1) + (modId == MOD_STORM ? 1 : 0) +
                        (modId == MOD_MIGRATION ? 4 : 0);
+    regularCount = std::min(regularCount, 30);
     const auto& pool = bio.enemyPool;
     if (!pool.empty()) {
         for (int k = 0; k < regularCount; ++k) {

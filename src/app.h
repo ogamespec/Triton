@@ -52,6 +52,7 @@ enum Action : int {
     ACT_HUB_DIVE = 30,
     ACT_HUB_ARCHIVE,
     ACT_HUB_MENU,
+    ACT_HUB_ABYSS,
     ACT_HUB_UPGRADE = 40,  // + 0..4
 
     ACT_ARCHIVE_BACK = 50,
@@ -90,6 +91,8 @@ struct SummaryData {
     int turns = 0;
     int kills = 0;
     int loreFound = 0;
+    bool abyss = false;
+    int abyssBest = 0;
 };
 
 struct AppOptions {
@@ -134,6 +137,7 @@ public:
 
     int menuIndex_ = 0;
     int shuttleSelected_ = 0;
+    bool abyssSelect_ = false;
     int archiveTab_ = 0;
     int archiveSelected_ = 0;
     int loreModalIndex_ = -1;

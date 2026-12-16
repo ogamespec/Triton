@@ -419,6 +419,7 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
             if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE)
                 dispatchAction(ACT_HUB_DIVE);
             else if (sc == SDL_SCANCODE_A) dispatchAction(ACT_HUB_ARCHIVE);
+            else if (sc == SDL_SCANCODE_B) dispatchAction(ACT_HUB_ABYSS);
             else if (sc == SDL_SCANCODE_ESCAPE) dispatchAction(ACT_HUB_MENU);
             else if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_5)
                 dispatchAction(ACT_HUB_UPGRADE + (sc - SDL_SCANCODE_1));
@@ -704,7 +705,8 @@ bool App::endingAvailable(int endingIdx) const {
 
 void App::startNewRun() {
     uint64_t seed = options_.hasSeed ? options_.seed : nowSeed();
-    game.newRun(profile_, shuttleSelected_, seed);
+    const bool abyss = abyssSelect_ && abyssUnlocked(profile_);
+    game.newRun(profile_, shuttleSelected_, seed, abyss);
     overlay_ = Overlay::None;
     screen_ = Screen::Play;
     snapCameraNext_ = true;
@@ -734,31 +736,59 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
     sd.turns = game.turnsTaken;
     sd.kills = game.kills;
     sd.loreFound = loreUnlockedCount(profile_);
+    sd.abyss = game.abyss;
+    if (game.abyss) {
+        profile_.abyssBest = std::max(profile_.abyssBest, sd.sector);
+        sd.abyssBest = profile_.abyssBest;
+    }
     Sfx finishSfx = Sfx::Confirm;
 
     if (kind == SummaryKind::Death) {
         percent = game.deathSalvagePercent();
-        sd.title = "СИГНАЛ ПОТЕРЯН";
-        sd.subtitle = "ПОГРУЖЕНИЕ ПРЕРВАНО";
         sd.color = pal::Red;
-        sd.body = fmt("Корпус разрушен в секторе %02d. Течение уносит обломки в темноту, и сигнал маяка гаснет. "
-                      "«Каллисто-II» ещё не знает, что осталась без пилота. Аварийный контейнер успел передать "
-                      "наверх %d%% груза — остальное останется на дне вместе с вами.",
-                      sd.sector, percent);
-        sd.note = fmt("Аварийный контейнер: сохранено %d%% трития. Потеряно: %d.", percent, carried - (carried * percent / 100));
+        if (game.abyss) {
+            sd.title = "БЕЗДНА ПОГЛОТИЛА ПИЛОТА";
+            sd.subtitle = "ПОГРУЖЕНИЕ ПРЕРВАНО";
+            sd.body = fmt("Корпус разрушен на секторе %02d Бездны. Давление смыкает обломки, и сигнал маяка тонет "
+                          "в гуле Вечного Крика. Аварийный контейнер успел передать наверх %d%% груза — остальное "
+                          "останется на дне. Рекорд Бездны: сектор %02d.",
+                          sd.sector, percent, profile_.abyssBest);
+            sd.note = fmt("Аварийный контейнер: сохранено %d%%. Потеряно: %d. Рекорд Бездны: сектор %02d.", percent,
+                          carried - (carried * percent / 100), profile_.abyssBest);
+        } else {
+            sd.title = "СИГНАЛ ПОТЕРЯН";
+            sd.subtitle = "ПОГРУЖЕНИЕ ПРЕРВАНО";
+            sd.body = fmt("Корпус разрушен в секторе %02d. Течение уносит обломки в темноту, и сигнал маяка гаснет. "
+                          "«Каллисто-II» ещё не знает, что осталась без пилота. Аварийный контейнер успел передать "
+                          "наверх %d%% груза — остальное останется на дне вместе с вами.",
+                          sd.sector, percent);
+            sd.note = fmt("Аварийный контейнер: сохранено %d%% трития. Потеряно: %d.", percent,
+                          carried - (carried * percent / 100));
+        }
         profile_.deaths++;
         finishSfx = Sfx::Death;
     } else if (kind == SummaryKind::Ascent) {
         percent = 70;
-        sd.title = "ЭКСТРЕННОЕ ВСПЛЫТИЕ";
-        sd.subtitle = "ПОГРУЖЕНИЕ ЗАВЕРШЕНО";
         sd.color = pal::Amber;
-        sd.body = fmt("Вы отдаёте команду на аварийный подъём. Челнок срывается с якоря, оставляя сектор %02d "
-                      "позади; обшивка стонет, но вода отпускает. Наверх уходит %d%% груза — остальное потеряно "
-                      "при разгоне. В доке вас встретят молчанием: трития снова меньше, чем нужно.",
-                      sd.sector, percent);
-        sd.note = fmt("Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d.", percent,
-                      carried - (carried * percent / 100));
+        if (game.abyss) {
+            sd.title = "ВОЗВРАЩЕНИЕ ИЗ БЕЗДНЫ";
+            sd.subtitle = "ПОГРУЖЕНИЕ ЗАВЕРШЕНО";
+            sd.body = fmt("Вы отдаёте команду на аварийный подъём. Челнок вырывается из сектора %02d Бездны; "
+                          "обшивка стонет, но вода отпускает. Наверх уходит %d%% груза — остальное потеряно при "
+                          "разгоне. Рекорд Бездны: сектор %02d.",
+                          sd.sector, percent, profile_.abyssBest);
+            sd.note = fmt("Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d. Рекорд Бездны: сектор %02d.",
+                          percent, carried - (carried * percent / 100), profile_.abyssBest);
+        } else {
+            sd.title = "ЭКСТРЕННОЕ ВСПЛЫТИЕ";
+            sd.subtitle = "ПОГРУЖЕНИЕ ЗАВЕРШЕНО";
+            sd.body = fmt("Вы отдаёте команду на аварийный подъём. Челнок срывается с якоря, оставляя сектор %02d "
+                          "позади; обшивка стонет, но вода отпускает. Наверх уходит %d%% груза — остальное потеряно "
+                          "при разгоне. В доке вас встретят молчанием: трития снова меньше, чем нужно.",
+                          sd.sector, percent);
+            sd.note = fmt("Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d.", percent,
+                          carried - (carried * percent / 100));
+        }
         profile_.extractions++;
         finishSfx = Sfx::Descend;
     } else {
@@ -771,12 +801,16 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
         sd.subtitle = d.option;
         sd.body = d.epilogue;
         sd.color = d.color;
+        int endingsBefore = 0;
+        for (int i = 0; i < 3; ++i)
+            if (profile_.endingsMask & (1 << i)) ++endingsBefore;
         profile_.wins++;
         profile_.endingsMask |= (1 << ending);
         int endingsOpen = 0;
         for (int i = 0; i < 3; ++i)
             if (profile_.endingsMask & (1 << i)) ++endingsOpen;
         sd.note = fmt("Хроник открыто: %d / 16 · Концовок открыто: %d / 3", loreUnlockedCount(profile_), endingsOpen);
+        if (endingsBefore < 3 && endingsOpen == 3) sd.note += " Открыт режим «БЕЗДНА».";
         finishSfx = Sfx::Confirm;
     }
     int banked = carried * percent / 100;
@@ -845,6 +879,7 @@ void App::dispatchAction(int action) {
     switch (action) {
         case ACT_MENU_DIVE:
             audio_.play(Sfx::UiClick);
+            abyssSelect_ = false;
             setScreen(Screen::Hub);
             break;
         case ACT_MENU_ARCHIVE:
@@ -870,12 +905,14 @@ void App::dispatchAction(int action) {
         case ACT_SHUTTLE_BACK:
             if (screen_ == Screen::Shuttle) {
                 audio_.play(Sfx::UiClick);
+                abyssSelect_ = false;
                 setScreen(Screen::Hub);
             }
             break;
         case ACT_HUB_DIVE:
             if (screen_ == Screen::Hub) {
                 audio_.play(Sfx::UiClick);
+                abyssSelect_ = false;
                 shuttleSelected_ = clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
                 setScreen(Screen::Shuttle);
             }
@@ -890,6 +927,23 @@ void App::dispatchAction(int action) {
             if (screen_ == Screen::Hub) {
                 audio_.play(Sfx::UiClick);
                 setScreen(Screen::Menu);
+            }
+            break;
+        case ACT_HUB_ABYSS:
+            if (screen_ == Screen::Hub) {
+                if (!abyssUnlocked(profile_)) {
+                    int endingsOpen = 0;
+                    for (int i = 0; i < 3; ++i)
+                        if (profile_.endingsMask & (1 << i)) ++endingsOpen;
+                    audio_.play(Sfx::Error, 0.7f);
+                    setHubToast(fmt("Бездна откроется после всех трёх концовок (%d / 3).", endingsOpen));
+                } else {
+                    audio_.play(Sfx::UiClick);
+                    abyssSelect_ = true;
+                    shuttleSelected_ =
+                        clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
+                    setScreen(Screen::Shuttle);
+                }
             }
             break;
         case ACT_ARCHIVE_BACK:
@@ -950,6 +1004,7 @@ void App::dispatchAction(int action) {
         case ACT_SUMMARY_CONTINUE:
             if (screen_ == Screen::Summary) {
                 audio_.play(Sfx::UiClick);
+                abyssSelect_ = false;
                 setScreen(Screen::Hub);
             }
             break;

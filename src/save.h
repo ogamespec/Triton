@@ -18,11 +18,14 @@ struct Profile {
     int totalExtracted = 0;
     int endingsMask = 0;
     int lastShuttle = 0;
+    int abyssBest = 0;   // deepest sector reached in the endless Abyss mode
+    int abyssRuns = 0;
 };
 
 std::string defaultProfilePath();
 bool loadProfile(Profile& profile, const std::string& path);
 bool saveProfile(const Profile& profile, const std::string& path);
 int loreUnlockedCount(const Profile& profile);
+bool abyssUnlocked(const Profile& profile);
 
 }  // namespace triton

@@ -67,6 +67,16 @@ std::vector<Vec2i> linePointsApp2(int x0, int y0, int x1, int y1) {
     return pts;
 }
 
+std::string groupedMetres(int meters) {
+    std::string digits = std::to_string(std::max(0, meters));
+    std::string out;
+    for (size_t i = 0; i < digits.size(); ++i) {
+        if (i > 0 && (digits.size() - i) % 3 == 0) out += ' ';
+        out += digits[i];
+    }
+    return out + " М";
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -533,10 +543,13 @@ void App::drawPlay() {
     gfx_.panel(side, rgba(5, 18, 27, 238), pal::Border, true);
     const float sxp = 946.0f, sw = 304.0f;
 
-    gfx_.text(FontId::Pixel, 23, sxp, 84.0f, pal::Cyan, fmt("СЕКТОР %02d / 09", game.sector));
+    gfx_.text(FontId::Pixel, 23, sxp, 84.0f, pal::Cyan,
+              game.abyss ? fmt("СЕКТОР %02d · БЕЗДНА", game.sector) : fmt("СЕКТОР %02d / 09", game.sector));
     gfx_.textWrapped(FontId::Bold, 19, sxp, 110.0f, sw, pal::White, bio.chapter, 2.0f);
     gfx_.textWrapped(FontId::Pixel, 21, sxp, 134.0f, sw, pal::CyanBright, lv.name, 1.0f);
-    gfx_.text(FontId::Pixel, 16, sxp, 158.0f, pal::TextDim, bio.depthLabel);
+    const std::string depthLabel =
+        game.abyss ? "ГЛУБИНА " + groupedMetres(12000 + (game.sector - 1) * 1200) : bio.depthLabel;
+    gfx_.text(FontId::Pixel, 16, sxp, 158.0f, pal::TextDim, depthLabel);
     const ModifierDef& md = modDef(lv.modifierId);
     gfx_.text(FontId::Pixel, 16, sxp + sw, 158.0f, md.color, md.name, TextAlign::Right);
 
@@ -619,7 +632,8 @@ void App::drawPlay() {
         while (fs > 11 && gfx_.textWidth(f, fs, s) > maxW) --fs;
         return fs;
     };
-    std::string secLine = fmt("СЕКТОР %02d / 09 · %s", game.sector, bio.chapter.c_str());
+    std::string secLine = game.abyss ? fmt("СЕКТОР %02d · БЕЗДНА · %s", game.sector, bio.chapter.c_str())
+                                     : fmt("СЕКТОР %02d / 09 · %s", game.sector, bio.chapter.c_str());
     gfx_.text(FontId::Pixel, fitFont(FontId::Pixel, 22, 362.0f, secLine), 16, 7.0f, pal::Cyan, secLine,
               TextAlign::Left, true);
     gfx_.text(FontId::Bold, fitFont(FontId::Bold, 18, 362.0f, lv.name), 16, 34.0f, pal::Text, lv.name,
@@ -728,6 +742,12 @@ void App::drawSummary() {
         {"ПОВЕРЖЕНО ВРАГОВ", fmt("%d", summary_.kills)},
         {"ХРОНИК ОТКРЫТО", fmt("%d", summary_.loreFound)},
     };
+    if (summary_.abyss) {
+        boxes[0].label = "СЕКТОР БЕЗДНЫ";
+        boxes[0].value = fmt("%02d", summary_.sector);
+        boxes[5].label = "РЕКОРД БЕЗДНЫ";
+        boxes[5].value = fmt("%02d", summary_.abyssBest);
+    }
     for (int i = 0; i < 6; ++i) {
         int col = i % 3, row = i / 3;
         Rect bx{p.x + 34 + col * 296.0f, statsY + row * 50.0f, 278.0f, 42.0f};
@@ -774,7 +794,9 @@ void App::drawPauseOverlay() {
                   game.carriedTritium),
               TextAlign::Center);
     gfx_.text(FontId::Pixel, 16, p.cx(), p.y + 434, pal::TextMuted,
-              "Экстренное всплытие — безопасный выход, но Ядро Тритона останется недостижимым.", TextAlign::Center);
+              game.abyss ? "Экстренное всплытие сохранит 70% груза, но оборвёт спуск."
+                         : "Экстренное всплытие — безопасный выход, но Ядро Тритона останется недостижимым.",
+              TextAlign::Center);
 }
 
 void App::drawMapOverlay() {
@@ -785,7 +807,9 @@ void App::drawMapOverlay() {
     Level& lv = game.level;
     gfx_.text(FontId::Bold, 38, p.x + 32, p.y + 16, pal::White, "КАРТА СЕКТОРА", TextAlign::Left, true);
     gfx_.text(FontId::Pixel, 21, p.x + 34, p.y + 62, pal::Cyan,
-              fmt("СЕКТОР %02d · %s · %s", game.sector, lv.name.c_str(), biomeDef(lv.biomeId).depthLabel.c_str()));
+              game.abyss ? fmt("СЕКТОР %02d · %s · БЕЗДНА", game.sector, lv.name.c_str())
+                         : fmt("СЕКТОР %02d · %s · %s", game.sector, lv.name.c_str(),
+                               biomeDef(lv.biomeId).depthLabel.c_str()));
     gfx_.text(FontId::Pixel, 19, p.x + p.w - 32, p.y + 64, pal::TextDim,
               fmt("ЗЕРНО %08X · %s", lv.seed, modDef(lv.modifierId).name.c_str()), TextAlign::Right);
     gfx_.fillRect(Rect{p.x + 32, p.y + 94, p.w - 64, 1}, withAlpha(pal::Border, 200));
