@@ -137,7 +137,25 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
                 if (t.type == TileType::Acid) {
                     gfx_.glow(cx, cy, 24.0f, withAlpha(bp.acidB, 95), 0.62f);
                 } else if (t.type == TileType::Vent) {
-                    gfx_.glow(cx, cy, 26.0f, withAlpha(pal::Orange, 125), 0.72f);
+                    if (game.ventCountdown <= 1) {
+                        // Eruption is imminent: hot pulse, warning ring and rising embers.
+                        float pulse = 0.5f + 0.5f * std::sin(time_ * 9.0f + tx * 0.7f + ty * 0.5f);
+                        gfx_.glow(cx, cy, 30.0f + 4.0f * pulse, withAlpha(pal::Red, 150), 0.95f);
+                        gfx_.ring(cx, cy, 13.0f + 3.0f * pulse, withAlpha(pal::Amber, 200), 2.0f);
+                        gfx_.text(FontId::Pixel, 18, cx, cy - 26.0f, pal::Yellow, "!", TextAlign::Center, true);
+                        for (int k = 0; k < 4; ++k) {
+                            float u = std::fmod(time_ * 1.7f + k * 0.27f + tx * 0.13f + ty * 0.19f, 1.0f);
+                            float emberX = cx + std::sin(k * 2.1f + tx * 0.9f) * 8.0f;
+                            float emberY = cy + 6.0f - u * 24.0f;
+                            gfx_.circle(emberX, emberY, 1.6f,
+                                        withAlpha(pal::Amber, 220 - static_cast<int>(u * 200.0f)));
+                        }
+                    } else if (game.ventCountdown == 2) {
+                        // One turn of warning before the eruption.
+                        gfx_.glow(cx, cy, 28.0f, withAlpha(pal::Orange, 155), 0.85f);
+                    } else {
+                        gfx_.glow(cx, cy, 26.0f, withAlpha(pal::Orange, 125), 0.72f);
+                    }
                 } else if (t.type == TileType::Water) {
                     gfx_.glow(cx, cy, 20.0f, withAlpha(bp.waterB, 55), 0.45f);
                 }
@@ -380,7 +398,13 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
                     } else if (t.type == TileType::Vent) {
                         hoverActive_ = true;
                         hoverTitle_ = "Термальный жерл";
-                        hoverBody_ = "Непроходимая раскалённая порода. Сонар и оружие не проходят сквозь неё.";
+                        std::string when = game.ventCountdown <= 1
+                                               ? std::string("Выброс в этом ходу.")
+                                               : fmt("До выброса ходов: %d.", game.ventCountdown);
+                        hoverBody_ =
+                            fmt("Непроходимая раскалённая порода. Раз в %d ходов выбрасывает перегретый пар, "
+                                "обжигая всё в соседних клетках. Сонар и оружие сквозь неё не проходят. %s",
+                                VENT_PERIOD, when.c_str());
                         hoverX_ = mouseX_;
                         hoverY_ = mouseY_;
                     } else if (t.type == TileType::Water) {

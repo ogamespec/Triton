@@ -471,6 +471,72 @@ int runSelfTestMode(const std::string& reportPath) {
         }
     }
 
+    // Thermal vents in walls: warning countdown, player and enemy damage.
+    {
+        Profile prof;
+        Game g;
+        g.newRun(prof, 0, 2468u);
+        g.enemies.clear();
+        t.check(g.ventCountdown == VENT_FIRST_DELAY, "Термальные жерла: задержка первого выброса после входа в сектор");
+        int vx = -1, vy = -1;
+        int px = -1, py = -1;
+        int ex = -1, ey = -1;
+        for (int y = 1; y < g.level.h - 1 && vx < 0; ++y) {
+            for (int x = 1; x < g.level.w - 1 && vx < 0; ++x) {
+                if (g.level.at(x, y).type != TileType::Wall) continue;
+                std::vector<Vec2i> floors;
+                for (int dy = -1; dy <= 1; ++dy) {
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        if (dx == 0 && dy == 0) continue;
+                        int nx = x + dx, ny = y + dy;
+                        if (!g.level.inside(nx, ny)) continue;
+                        const Tile& t = g.level.at(nx, ny);
+                        if (t.type == TileType::Floor && t.obj == ObjType::None) floors.push_back({nx, ny});
+                    }
+                }
+                if (floors.size() >= 2) {
+                    vx = x;
+                    vy = y;
+                    px = floors[0].x;
+                    py = floors[0].y;
+                    ex = floors[1].x;
+                    ey = floors[1].y;
+                }
+            }
+        }
+        t.check(vx >= 0, "Термальные жерла: найдена стена с двумя соседними клетками пола для теста");
+        if (vx >= 0) {
+            g.level.at(vx, vy).type = TileType::Vent;
+            g.player.x = px;
+            g.player.y = py;
+            g.player.hp = g.player.maxHp;
+            g.player.poison = g.player.fear = g.player.blind = 0;
+            g.ventCountdown = VENT_PERIOD;
+            int hpBefore = g.player.hp;
+            g.endTurn();
+            t.check(g.player.hp == hpBefore, "Термальные жерла: в спокойные ходы не наносят урон");
+
+            Enemy dummy;
+            dummy.type = E_MEDUSA;
+            dummy.name = "Тестовая медуза";
+            dummy.hp = dummy.maxHp = 50;
+            dummy.dmg = 0;
+            dummy.ai = AI::Passive;
+            dummy.x = ex;
+            dummy.y = ey;
+            g.enemies.push_back(dummy);
+            g.player.x = px;
+            g.player.y = py;
+            g.player.hp = g.player.maxHp;
+            g.ventCountdown = 1;
+            hpBefore = g.player.hp;
+            g.endTurn();
+            t.check(g.player.hp < hpBefore, "Термальные жерла: выброс обжигает игрока в соседней клетке");
+            t.check(!g.enemies.empty() && g.enemies[0].hp < 50, "Термальные жерла: выброс обжигает врагов в соседней клетке");
+            t.check(g.ventCountdown == VENT_PERIOD, "Термальные жерла: после выброса отсчёт начинается заново");
+        }
+    }
+
     // Descend, terminal and final core interactions.
     {
         Profile prof;

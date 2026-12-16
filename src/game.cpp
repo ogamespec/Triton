@@ -124,6 +124,7 @@ void Game::loadSector(int newSector) {
     targeting = false;
     player.x = level.startX;
     player.y = level.startY;
+    ventCountdown = VENT_FIRST_DELAY;
     player.lastDx = 0;
     player.lastDy = -1;
     player.poison = 0;
@@ -247,6 +248,10 @@ int Game::effectiveAggro() const {
 
 int Game::acidDamage() const {
     return std::max(1, 3 + (level.modifierId == MOD_ACID ? 1 : 0) - player.acidResist);
+}
+
+int Game::ventDamage() const {
+    return 5 + (std::max(1, sector) - 1) / 2;
 }
 
 int Game::applyPlayerArmor(int raw) const {
@@ -1160,6 +1165,38 @@ void Game::enemyAct(int idx, const std::vector<int>& dist) {
     enemyMoveToward(idx, dist);
 }
 
+void Game::eruptVents() {
+    const int dmg = ventDamage();
+    for (int y = 0; y < level.h; ++y) {
+        for (int x = 0; x < level.w; ++x) {
+            const Tile& t = level.at(x, y);
+            if (t.type != TileType::Vent) continue;
+            const bool playerNear = cheb(player.x, player.y, x, y) <= 1;
+            // Only vents the player can currently perceive erupt visibly, so
+            // eruptions far away in the fog never leak kills or loot into the UI.
+            const bool local = t.visible() || playerNear;
+            if (local) {
+                addRing(x + 0.5f, y + 0.5f, pal::Orange, 1.8f, 0.5f);
+                addSparks(x + 0.5f, y + 0.5f, pal::Amber, 10, 1.5f);
+                for (size_t i = 0; i < enemies.size(); ++i) {
+                    Enemy& e = enemies[i];
+                    if (e.hp <= 0 || cheb(e.x, e.y, x, y) > 1) continue;
+                    if (e.disguised) revealEnemy(e, "Термальный жерл срывает маскировку:");
+                    e.hp -= dmg;
+                    e.aggroed = true;
+                    e.hitFlash = 0.2f;
+                    addFloat(e.x + 0.5f, e.y + 0.16f, fmt("-%d", dmg), pal::Orange, 17.0f);
+                    if (e.hp <= 0) killEnemy(static_cast<int>(i));
+                }
+            }
+            if (playerNear) {
+                hurtPlayer(applyPlayerArmor(dmg), "Выброс термального жерла");
+                if (player.hp <= 0) return;
+            }
+        }
+    }
+}
+
 void Game::endTurn() {
     if (player.hp <= 0) return;
     ++turn;
@@ -1191,6 +1228,14 @@ void Game::endTurn() {
     }
     if (player.sonarCd > 0) --player.sonarCd;
     if (player.shockCd > 0) --player.shockCd;
+
+    // Thermal vents: periodically scorch every creature in the eight cells around them.
+    if (ventCountdown > 0) --ventCountdown;
+    if (ventCountdown <= 0) {
+        ventCountdown = VENT_PERIOD;
+        eruptVents();
+        if (player.hp <= 0) return;
+    }
 
     revealNearbyMimics();
     std::vector<int> dist = computeDistances(level, player.x, player.y);

@@ -8,6 +8,12 @@
 
 namespace triton {
 
+// Thermal vents in walls erupt every VENT_PERIOD turns; visible vents scorch
+// every creature in the eight neighbouring tiles. The first eruption is delayed
+// so entering a new sector never starts with a surprise hit.
+constexpr int VENT_PERIOD = 5;
+constexpr int VENT_FIRST_DELAY = 3;
+
 struct Enemy {
     int type = 0;
     int x = 0, y = 0;
@@ -99,6 +105,8 @@ public:
     int damageTaken = 0;
     int turnsTaken = 0;
     int sectorsCleared = 0;
+    // Turns left until the thermal vents erupt (1 means "at the end of this turn").
+    int ventCountdown = VENT_FIRST_DELAY;
 
     // Requests for the UI layer. The app clears them after opening the corresponding modal.
     bool requestLore = false;
@@ -122,6 +130,7 @@ public:
     int effectiveSonarRadius() const;
     int effectiveAggro() const;
     int acidDamage() const;
+    int ventDamage() const;
     bool bossAlive() const;
     void computeFOV();
     bool hasLineOfSight(int x0, int y0, int x1, int y1) const;
@@ -152,6 +161,7 @@ private:
     void hurtPlayer(int damage, const std::string& cause);
     void revealEnemy(Enemy& e, const std::string& why);
     void revealNearbyMimics();
+    void eruptVents();
     void enemyAct(int idx, const std::vector<int>& dist);
     void enemyWander(int idx);
     void enemyMoveToward(int idx, const std::vector<int>& dist);
