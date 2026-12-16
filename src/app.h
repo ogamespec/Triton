@@ -250,6 +250,7 @@ private:
                        const std::vector<std::pair<std::string, Color>>& segments, int fontSize);
     void drawMiniMap(const Rect& area, bool detailed);
     void drawPlayMap(float camX, float camY, float shakeX, float shakeY);
+    void drawPlayAtmosphere(float ox, float oy, float camX, float camY, bool foreground);
     void drawTooltip();
     void drawKeyValue(const std::string& key, const std::string& value, float x, float y, Color valueColor);
     SDL_Texture* cursorTex_ = nullptr;

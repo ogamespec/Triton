@@ -16,18 +16,26 @@ enum class TileKind : int {
     Floor1 = 1,
     Floor2 = 2,
     Floor3 = 3,
-    Wall0 = 4,
-    Wall1 = 5,
-    Wall2 = 6,
-    Wall3 = 7,
-    Water = 8,
-    Acid = 9,
-    Vent = 10,
-    Void = 11,
-    Lava0 = 12,
-    Lava1 = 13,
-    Lava2 = 14,
-    Lava3 = 15
+    Floor4 = 4,
+    Floor5 = 5,
+    Floor6 = 6,
+    Floor7 = 7,
+    Wall0 = 8,
+    Wall1 = 9,
+    Wall2 = 10,
+    Wall3 = 11,
+    Wall4 = 12,
+    Wall5 = 13,
+    Wall6 = 14,
+    Wall7 = 15,
+    Water = 16,
+    Acid = 17,
+    Vent = 18,
+    Void = 19,
+    Lava0 = 20,
+    Lava1 = 21,
+    Lava2 = 22,
+    Lava3 = 23
 };
 
 struct UIButton {
@@ -85,6 +93,13 @@ public:
     int spriteW(SpriteId id) const;
     int spriteH(SpriteId id) const;
     void tile(int biome, TileKind kind, const Rect& dst, float brightness = 1.0f, int alpha = 255);
+    // Translucent floor overlay scattered by the map renderer.
+    void decal(int biome, int index, const Rect& dst, float brightness = 1.0f, int alpha = 255,
+               bool flipX = false);
+    // Small drifting debris piece. `angle` is in degrees, rotating around the
+    // centre of `dst`.
+    void debris(int biome, int index, const Rect& dst, int alpha = 255, bool flipX = false,
+                float angle = 0.0f);
 
     SDL_Texture* titleBg() const { return titleBg_; }
     SDL_Texture* stationBg() const { return stationBg_; }
@@ -125,13 +140,15 @@ private:
         bool hasBitmap = false;
     };
     struct BiomeTextures {
-        SDL_Texture* floor[4]{};
-        SDL_Texture* wall[4]{};
+        SDL_Texture* floor[TILE_VARIANTS]{};
+        SDL_Texture* wall[TILE_VARIANTS]{};
         SDL_Texture* water = nullptr;
         SDL_Texture* acid = nullptr;
         SDL_Texture* vent = nullptr;
         SDL_Texture* lava[4]{};
         SDL_Texture* voidTile = nullptr;
+        SDL_Texture* decals[TILE_DECALS]{};
+        SDL_Texture* debris[TILE_DEBRIS]{};
     };
 
     SDL_Texture* artToTexture(const PixelArt& art, bool linear = false);

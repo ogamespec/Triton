@@ -18,6 +18,18 @@ enum class ObjType : uint8_t {
     Core
 };
 
+// Weighted tile variant roll. Plain patterns dominate while distinctive
+// feature tiles (glowing seams, hatches, crystal clusters) stay rare enough to
+// feel like landmarks instead of wallpaper.
+inline uint8_t pickTileVariant(RNG& rng, bool wall) {
+    static constexpr uint8_t floorTable[32] = {0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3,
+                                              4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 6, 6, 7};
+    static constexpr uint8_t wallTable[32] = {0, 1, 2, 3, 0, 1, 2, 3,
+                                             4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5,
+                                             6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7};
+    return wall ? wallTable[rng.range(0, 31)] : floorTable[rng.range(0, 31)];
+}
+
 constexpr uint8_t TF_VISIBLE = 1 << 0;
 constexpr uint8_t TF_KNOWN = 1 << 1;
 constexpr uint8_t TF_SONAR = 1 << 2;

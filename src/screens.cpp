@@ -93,8 +93,10 @@ Color objectGlow(ObjType obj) {
 
 TileKind tileKindFor(const Tile& t) {
     switch (t.type) {
-        case TileType::Floor: return static_cast<TileKind>(static_cast<int>(TileKind::Floor0) + (t.variant % 4));
-        case TileType::Wall: return static_cast<TileKind>(static_cast<int>(TileKind::Wall0) + (t.variant % 4));
+        case TileType::Floor:
+            return static_cast<TileKind>(static_cast<int>(TileKind::Floor0) + (t.variant % TILE_VARIANTS));
+        case TileType::Wall:
+            return static_cast<TileKind>(static_cast<int>(TileKind::Wall0) + (t.variant % TILE_VARIANTS));
         case TileType::Water: return TileKind::Water;
         case TileType::Acid: return TileKind::Acid;
         case TileType::Vent: return TileKind::Vent;

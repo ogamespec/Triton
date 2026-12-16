@@ -789,7 +789,7 @@ bool Game::tryMove(int dx, int dy) {
         if (isDefense() && target.type == TileType::Wall && nx > 0 && ny > 0 && nx < level.w - 1 &&
             ny < level.h - 1) {
             target.type = TileType::Floor;
-            target.variant = static_cast<uint8_t>(rng.range(0, 3));
+            target.variant = pickTileVariant(rng, false);
             target.obj = ObjType::None;
             target.amount = 0;
             player.lastDx = dx;
@@ -1799,7 +1799,7 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
             if (bx < 0) return false;
             Tile& wall = level.at(bx, by);
             wall.type = TileType::Floor;
-            wall.variant = static_cast<uint8_t>(rng.range(0, 3));
+            wall.variant = pickTileVariant(rng, false);
             if (level.at(bx, by).visible() || level.at(ex, ey).visible()) {
                 addLog(e.name + " пробивает скалу — открыт новый проход.", pal::Amber);
             }

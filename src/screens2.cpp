@@ -37,8 +37,10 @@ Color objectGlow2(ObjType obj) {
 
 TileKind tileKindFor2(const Tile& t) {
     switch (t.type) {
-        case TileType::Floor: return static_cast<TileKind>(static_cast<int>(TileKind::Floor0) + (t.variant % 4));
-        case TileType::Wall: return static_cast<TileKind>(static_cast<int>(TileKind::Wall0) + (t.variant % 4));
+        case TileType::Floor:
+            return static_cast<TileKind>(static_cast<int>(TileKind::Floor0) + (t.variant % TILE_VARIANTS));
+        case TileType::Wall:
+            return static_cast<TileKind>(static_cast<int>(TileKind::Wall0) + (t.variant % TILE_VARIANTS));
         case TileType::Water: return TileKind::Water;
         case TileType::Acid: return TileKind::Acid;
         case TileType::Vent: return TileKind::Vent;
@@ -79,6 +81,18 @@ std::string groupedMetres(int meters) {
     return out + " М";
 }
 
+float hash01App(uint32_t x, uint32_t y, uint32_t seed) {
+    uint32_t h = seed ^ (x * 374761393u) ^ (y * 668265263u);
+    h = (h ^ (h >> 13)) * 1274126177u;
+    h ^= h >> 16;
+    return static_cast<float>(h & 0xffffu) / 65535.0f;
+}
+
+float wrapF(float v, float m) {
+    v = std::fmod(v, m);
+    return v < 0.0f ? v + m : v;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -110,11 +124,16 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
         float base = clampF(1.0f - 0.15f * static_cast<float>(age), 0.12f, 1.0f);
         return clampF(base + (lavaNoise(tx, ty) - 0.5f) * 0.16f, 0.10f, 1.0f);
     };
+    const int gridCols = VIEW_COLS + 1;
+    const int gridRows = VIEW_ROWS + 1;
+    float cellBright[gridCols * gridRows] = {};
+    uint8_t cellShown[gridCols * gridRows] = {};
 
     // Floor, walls, water, acid and vents.
     for (int sy = 0; sy <= VIEW_ROWS; ++sy) {
         for (int sx = 0; sx <= VIEW_COLS; ++sx) {
             int tx = camTileX + sx, ty = camTileY + sy;
+            const int si = sy * gridCols + sx;
             Rect dst{ox + (tx - camX) * TILE, oy + (ty - camY) * TILE, static_cast<float>(TILE),
                      static_cast<float>(TILE)};
             if (!lv.inside(tx, ty)) {
@@ -141,7 +160,17 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
             if (t.type == TileType::Lava) {
                 heat = lavaHeat(t, tx, ty);
                 tileBright = clampF(bright * (0.34f + 0.66f * heat), 0.0f, 1.0f);
+            } else if (vis) {
+                // Broad slow light pools plus a little per-tile grain so long
+                // corridors and open caves never read as one flat tone.
+                float mood = std::sin((tx + ty * 0.71f) * 0.29f + biome * 1.37f) *
+                             std::sin((ty - tx * 0.53f) * 0.23f + 1.9f);
+                float grain =
+                    hash01App(static_cast<uint32_t>(tx), static_cast<uint32_t>(ty), lv.seed) - 0.5f;
+                tileBright = clampF(bright * (0.9f + 0.12f * mood + 0.07f * grain), 0.0f, 1.0f);
             }
+            cellBright[si] = tileBright;
+            cellShown[si] = vis ? 2 : 1;
             gfx_.tile(biome, tileKindFor2(t), dst, tileBright);
             if (t.type == TileType::Lava) {
                 if (heat < 0.72f)
@@ -156,6 +185,130 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
             }
         }
     }
+    // Floor decals: pebbles, cracks, growth and scrap scattered at sub-tile
+    // offsets. They stay on walkable ground near edges so they never cover walls.
+    auto floorAt = [&](int x, int y) {
+        return lv.inside(x, y) && lv.at(x, y).type == TileType::Floor;
+    };
+    for (int sy = 0; sy <= VIEW_ROWS; ++sy) {
+        for (int sx = 0; sx <= VIEW_COLS; ++sx) {
+            const int si = sy * gridCols + sx;
+            if (cellShown[si] == 0) continue;
+            int tx = camTileX + sx, ty = camTileY + sy;
+            const Tile& t = lv.at(tx, ty);
+            if (t.type != TileType::Floor || !t.visible()) continue;
+            uint32_t h = static_cast<uint32_t>(tx) * 73856093u ^ static_cast<uint32_t>(ty) * 19349663u ^
+                         lv.seed * 83492791u ^ static_cast<uint32_t>(biome + 1) * 2654435761u;
+            h = (h ^ (h >> 15)) * 2246822519u;
+            h ^= h >> 13;
+            h *= 3266489917u;
+            h ^= h >> 16;
+            bool nearWall = !floorAt(tx - 1, ty) || !floorAt(tx + 1, ty) || !floorAt(tx, ty - 1) ||
+                            !floorAt(tx, ty + 1);
+            float chance = nearWall ? 0.5f : 0.24f;
+            if (static_cast<float>(h & 0xffffu) / 65535.0f > chance) continue;
+            int decalIdx = static_cast<int>((h >> 16) % static_cast<uint32_t>(TILE_DECALS));
+            float jx = (static_cast<float>((h >> 8) & 0xffu) / 255.0f - 0.5f) * 18.0f;
+            float jy = (static_cast<float>((h >> 22) & 0x3fu) / 63.0f - 0.5f) * 18.0f;
+            if (!floorAt(tx - 1, ty) && jx < 0.0f) jx *= -0.2f;
+            if (!floorAt(tx + 1, ty) && jx > 0.0f) jx *= -0.2f;
+            if (!floorAt(tx, ty - 1) && jy < 0.0f) jy *= -0.2f;
+            if (!floorAt(tx, ty + 1) && jy > 0.0f) jy *= -0.2f;
+            bool flip = ((h >> 28) & 1u) != 0;
+            Rect dst{ox + (tx - camX) * TILE + jx, oy + (ty - camY) * TILE + jy,
+                     static_cast<float>(TILE), static_cast<float>(TILE)};
+            gfx_.decal(biome, decalIdx, dst, clampF(cellBright[si] + 0.08f, 0.0f, 1.0f), 255, flip);
+        }
+    }
+
+    // Contact shadows under walls and a rim light where walls face open ground:
+    // adjacency detail that makes terrain read as solid raised mass.
+    const Color shadowInk{1, 4, 8, 255};
+    auto tileShown = [&](int x, int y) {
+        if (!lv.inside(x, y)) return false;
+        const Tile& n = lv.at(x, y);
+        return n.visible() || n.known() || n.sonar();
+    };
+    auto opaqueShown = [&](int x, int y) {
+        return tileShown(x, y) && lv.at(x, y).opaque();
+    };
+    auto openShown = [&](int x, int y) {
+        return tileShown(x, y) && !lv.at(x, y).opaque();
+    };
+    for (int sy = 0; sy <= VIEW_ROWS; ++sy) {
+        for (int sx = 0; sx <= VIEW_COLS; ++sx) {
+            const int si = sy * gridCols + sx;
+            if (cellShown[si] == 0) continue;
+            int tx = camTileX + sx, ty = camTileY + sy;
+            const Tile& t = lv.at(tx, ty);
+            float b = clampF(cellBright[si], 0.0f, 1.0f);
+            Rect dst{ox + (tx - camX) * TILE, oy + (ty - camY) * TILE, static_cast<float>(TILE),
+                     static_cast<float>(TILE)};
+            if (!t.opaque()) {
+                int a = static_cast<int>(105.0f * (0.35f + 0.65f * b));
+                if (a > 4) {
+                    if (opaqueShown(tx, ty - 1)) {
+                        gfx_.fillRect(Rect{dst.x, dst.y, dst.w, 3.0f}, withAlpha(shadowInk, a));
+                        gfx_.fillRect(Rect{dst.x, dst.y + 3.0f, dst.w, 3.0f}, withAlpha(shadowInk, a * 2 / 3));
+                        gfx_.fillRect(Rect{dst.x, dst.y + 6.0f, dst.w, 3.0f}, withAlpha(shadowInk, a / 3));
+                    }
+                    if (opaqueShown(tx - 1, ty)) {
+                        gfx_.fillRect(Rect{dst.x, dst.y, 4.0f, dst.h}, withAlpha(shadowInk, a * 3 / 4));
+                        gfx_.fillRect(Rect{dst.x + 4.0f, dst.y, 2.0f, dst.h}, withAlpha(shadowInk, a / 3));
+                    }
+                }
+            } else {
+                int hiA = static_cast<int>(115.0f * b);
+                int loA = static_cast<int>(125.0f * b);
+                Color hiCol = bp.wallHi;
+                if (openShown(tx, ty - 1)) {
+                    gfx_.fillRect(Rect{dst.x, dst.y, dst.w, 1.0f},
+                                  withAlpha(mixColor(hiCol, pal::White, 0.25f), hiA));
+                    gfx_.fillRect(Rect{dst.x, dst.y + 1.0f, dst.w, 2.0f}, withAlpha(hiCol, hiA / 3));
+                }
+                if (openShown(tx - 1, ty)) {
+                    gfx_.fillRect(Rect{dst.x, dst.y, 1.0f, dst.h},
+                                  withAlpha(mixColor(hiCol, pal::White, 0.15f), hiA * 4 / 5));
+                    gfx_.fillRect(Rect{dst.x + 1.0f, dst.y, 2.0f, dst.h}, withAlpha(hiCol, hiA / 4));
+                }
+                if (openShown(tx, ty + 1)) {
+                    gfx_.fillRect(Rect{dst.x, dst.y + dst.h - 2.0f, dst.w, 2.0f}, withAlpha(shadowInk, loA));
+                }
+                if (openShown(tx + 1, ty)) {
+                    gfx_.fillRect(Rect{dst.x + dst.w - 2.0f, dst.y, 2.0f, dst.h}, withAlpha(shadowInk, loA));
+                }
+            }
+        }
+    }
+
+    // Sparse pools of ambient light break up large uniform fields.
+    for (int sy = 0; sy <= VIEW_ROWS; ++sy) {
+        for (int sx = 0; sx <= VIEW_COLS; ++sx) {
+            const int si = sy * gridCols + sx;
+            if (cellShown[si] != 2) continue;
+            int tx = camTileX + sx, ty = camTileY + sy;
+            const Tile& t = lv.at(tx, ty);
+            if (t.opaque() || t.type == TileType::Lava || t.type == TileType::Vent || !t.visible()) continue;
+            uint32_t h = static_cast<uint32_t>(tx) * 0x8da6b343u ^ static_cast<uint32_t>(ty) * 0xd8163841u ^
+                         lv.seed * 0xcb1ab31fu;
+            h = (h ^ (h >> 16)) * 0x7feb352du;
+            h = (h ^ (h >> 15)) * 0x846ca68bu;
+            h ^= h >> 16;
+            if ((h & 0x3ffu) > 140u) continue;
+            float cx = ox + (tx - camX) * TILE + TILE * 0.5f + static_cast<float>((h >> 10) & 15u) - 7.5f;
+            float cy = oy + (ty - camY) * TILE + TILE * 0.5f + static_cast<float>((h >> 14) & 15u) - 7.5f;
+            float radius = 34.0f + 34.0f * static_cast<float>((h >> 18) & 31u) / 31.0f;
+            if (t.type == TileType::Water || t.type == TileType::Acid) radius *= 0.7f;
+            float pulse = 0.8f + 0.2f * std::sin(time_ * 0.6f + tx * 0.37f + ty * 0.53f);
+            int a = static_cast<int>((9.0f + 13.0f * static_cast<float>((h >> 23) & 7u) / 7.0f) * pulse);
+            Color lc = mixColor(bp.accent, bp.accent2, static_cast<float>((h >> 26) & 7u) / 7.0f);
+            gfx_.glow(cx, cy, radius, withAlpha(lc, a), 1.0f);
+        }
+    }
+
+    // Drifting motes, embers, spores and loose debris.
+    drawPlayAtmosphere(ox, oy, camX, camY, false);
+
     // Terrain glow and pickups / fixtures.
     for (int sy = 0; sy <= VIEW_ROWS; ++sy) {
         for (int sx = 0; sx <= VIEW_COLS; ++sx) {
@@ -361,6 +514,9 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
             gfx_.spriteAnchored(shuttle.shipSprite, cx, tileBottom - 1.0f + bob, 0.8f, tint, alpha);
         }
     }
+
+    // Foreground motes and debris pass in front of the shuttle and creatures.
+    drawPlayAtmosphere(ox, oy, camX, camY, true);
 
     // Floating numbers, sparks and rings.
     for (const Effect& fx : game.effects) {
@@ -585,6 +741,187 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
     }
 }
 
+void App::drawPlayAtmosphere(float ox, float oy, float camX, float camY, bool foreground) {
+    Level& lv = game.level;
+    if (lv.w <= 0) return;
+    const BiomeDef& bio = biomeDef(lv.biomeId);
+    const Palette& bp = bio.palette;
+    const float t = time_;
+    const uint32_t seed = lv.seed * 0x9e3779b9u + static_cast<uint32_t>(lv.biomeId + 1) * 0x85ebca6bu +
+                          0x1b873593u;
+    const bool hot = bio.wallStyle == WallStyle::Volcanic || game.mode == GameMode::LavaReefs;
+    const bool tech = bio.wallStyle == WallStyle::Ruins || bio.wallStyle == WallStyle::Ship ||
+                      bio.wallStyle == WallStyle::Core;
+    const float margin = 48.0f;
+    const float wrapW = PLAY_MAP_W + margin * 2.0f;
+    const float wrapH = PLAY_MAP_H + margin * 2.0f;
+    const float camPx = camX * static_cast<float>(TILE);
+    const float camPy = camY * static_cast<float>(TILE);
+    auto h01 = [&](uint32_t id, uint32_t salt) { return hash01App(id, salt, seed); };
+    auto posX = [&](uint32_t id, uint32_t salt, float drift, float swayAmp, float swayFreq,
+                    float swayPhase) {
+        float base = h01(id, salt) * wrapW;
+        return ox - margin +
+               wrapF(base + drift * t + std::sin(t * swayFreq + swayPhase) * swayAmp - camPx, wrapW);
+    };
+    auto posY = [&](uint32_t id, uint32_t salt, float drift, float swayAmp, float swayFreq,
+                    float swayPhase) {
+        float base = h01(id, salt) * wrapH;
+        return oy - margin +
+               wrapF(base + drift * t + std::cos(t * swayFreq + swayPhase) * swayAmp - camPy, wrapH);
+    };
+
+    if (foreground) {
+        // Near-camera layer: larger, faster particles and tumbling debris that
+        // pass in front of creatures and add parallax depth to the viewport.
+        for (uint32_t i = 0; i < 2; ++i) {
+            uint32_t id = 7000u + i;
+            float x = posX(id, 101, (h01(id, 102) - 0.5f) * 18.0f, 16.0f, 0.35f, i * 1.4f);
+            float y = posY(id, 103, (h01(id, 104) - 0.5f) * 10.0f, 14.0f, 0.3f, i * 2.1f);
+            Color c = hot ? rgba(255, 140, 60, 255) : mixColor(bp.accent, bp.accent2, h01(id, 105));
+            gfx_.glow(x, y, 110.0f + 90.0f * h01(id, 106), withAlpha(c, 14), 0.9f);
+        }
+        for (uint32_t i = 0; i < 14; ++i) {
+            uint32_t id = 7200u + i;
+            float x = posX(id, 111, (h01(id, 112) - 0.5f) * 16.0f, 10.0f, 0.4f + h01(id, 113), i * 1.9f);
+            float y = posY(id, 114, (h01(id, 115) - 0.5f) * 12.0f, 8.0f, 0.3f + h01(id, 116), i * 1.1f);
+            float size = h01(id, 117) > 0.6f ? 3.0f : 2.0f;
+            int a = 30 + static_cast<int>(55.0f * h01(id, 118));
+            Color mc = hot ? rgba(255, 190, 120) : mixColor(mixColor(bp.accent, pal::White, 0.65f), pal::White, 0.4f);
+            gfx_.fillRect(Rect{std::floor(x), std::floor(y), size, size}, withAlpha(mc, a));
+        }
+        for (uint32_t i = 0; i < 4; ++i) {
+            uint32_t id = 7400u + i;
+            int idx = static_cast<int>((id * 7u + static_cast<uint32_t>(lv.biomeId)) %
+                                       static_cast<uint32_t>(TILE_DEBRIS));
+            float scale = 1.5f + 1.0f * h01(id, 121);
+            float x = posX(id, 122, (h01(id, 123) - 0.5f) * 20.0f, 14.0f, 0.35f + h01(id, 124) * 0.4f,
+                           i * 2.2f);
+            float y = posY(id, 125, (h01(id, 126) - 0.5f) * 14.0f, 12.0f, 0.28f + h01(id, 127) * 0.4f,
+                           i * 1.6f);
+            float size = 16.0f * scale;
+            float angle = h01(id, 128) * 360.0f + t * (h01(id, 129) - 0.5f) * 28.0f;
+            gfx_.debris(lv.biomeId, idx, Rect{x - size * 0.5f, y - size * 0.5f, size, size},
+                        60 + static_cast<int>(45.0f * h01(id, 130)), h01(id, 131) > 0.5f, angle);
+        }
+        return;
+    }
+
+    // Broad, slow haze blobs tinted by the biome accent.
+    for (uint32_t i = 0; i < 4; ++i) {
+        float x = posX(i, 21, 4.0f + 5.0f * h01(i, 23), 12.0f, 0.09f, i * 1.7f);
+        float y = posY(i, 22, (h01(i, 26) - 0.5f) * 4.0f, 18.0f, 0.07f, i * 2.3f);
+        float radius = 160.0f + 150.0f * h01(i, 24);
+        Color c = hot ? rgba(255, 124, 50, 255) : mixColor(bp.accent, bp.accent2, h01(i, 25));
+        gfx_.glow(x, y, radius, withAlpha(c, 16), 1.0f);
+    }
+
+    // Fine marine snow drifting with the current.
+    Color moteBase = mixColor(bp.accent, pal::White, 0.65f);
+    for (uint32_t i = 0; i < 150; ++i) {
+        uint32_t id = 1000u + i;
+        float x = posX(id, 31, (h01(id, 32) - 0.5f) * 7.0f, 6.0f, 0.22f, i * 1.31f);
+        float y = posY(id, 33, 3.0f + h01(id, 34) * 8.0f, 3.0f, 0.17f, i * 0.73f);
+        float tw = 0.55f + 0.45f * std::sin(t * (0.6f + h01(id, 35)) + i * 2.1f);
+        int a = static_cast<int>((30.0f + 92.0f * h01(id, 36)) * tw);
+        if (a < 5) continue;
+        float size = h01(id, 37) < 0.7f ? 1.0f : (h01(id, 37) < 0.93f ? 2.0f : 3.0f);
+        Color c = withAlpha(mixColor(moteBase, bp.accent2, h01(id, 38) * 0.45f), a);
+        gfx_.fillRect(Rect{std::floor(x), std::floor(y), size, size}, c);
+    }
+
+    if (hot) {
+        // Rising embers and drifting ash in volcanic biomes and Lava Reefs.
+        for (uint32_t i = 0; i < 54; ++i) {
+            uint32_t id = 2000u + i;
+            float x = posX(id, 42, (h01(id, 44) - 0.5f) * 5.0f, 9.0f, 0.5f + h01(id, 43), i * 1.3f);
+            float y = posY(id, 45, -(12.0f + 26.0f * h01(id, 41)), 4.0f, 0.31f, i * 0.7f);
+            float flick = 0.5f + 0.5f * std::sin(t * (5.0f + 7.0f * h01(id, 46)) + i * 1.7f);
+            int a = static_cast<int>((45.0f + 175.0f * flick) * (0.35f + 0.65f * h01(id, 47)));
+            if (a < 12) continue;
+            Color c = mixColor(rgba(255, 92, 24), rgba(255, 226, 140), h01(id, 48));
+            float len = 1.5f + 2.5f * h01(id, 49);
+            gfx_.fillRect(Rect{std::floor(x), std::floor(y), 1.0f, len}, withAlpha(c, a / 2));
+            gfx_.fillRect(Rect{std::floor(x), std::floor(y), 1.0f, 1.0f}, withAlpha(c, a));
+            if (a > 150 && h01(id, 50) > 0.7f) gfx_.glow(x, y, 6.0f, withAlpha(c, 55), 0.8f);
+        }
+        for (uint32_t i = 0; i < 58; ++i) {
+            uint32_t id = 2300u + i;
+            float x = posX(id, 52, (h01(id, 53) - 0.5f) * 6.0f, 5.0f, 0.3f + h01(id, 54), i * 1.1f);
+            float y = posY(id, 55, 5.0f + h01(id, 51) * 10.0f, 2.0f, 0.21f, i * 0.6f);
+            int a = 18 + static_cast<int>(44.0f * h01(id, 56));
+            Color c = mixColor(rgba(124, 74, 56), bp.floorHi, h01(id, 57) * 0.5f);
+            float w = h01(id, 58) > 0.55f ? 2.0f : 1.0f;
+            gfx_.fillRect(Rect{std::floor(x), std::floor(y), w, 1.0f}, withAlpha(c, a));
+        }
+    } else if (tech) {
+        // Derelict machinery: sparse indicator sparks and slower rising bubbles.
+        for (uint32_t i = 0; i < 14; ++i) {
+            uint32_t id = 2650u + i;
+            float x = posX(id, 62, (h01(id, 63) - 0.5f) * 5.0f, 8.0f, 0.3f + h01(id, 64), i * 1.7f);
+            float y = posY(id, 65, -(4.0f + 8.0f * h01(id, 66)), 5.0f, 0.25f + h01(id, 67), i * 1.3f);
+            float pulse = 0.5f + 0.5f * std::sin(t * (1.4f + h01(id, 68) * 2.2f) + i * 2.3f);
+            int a = static_cast<int>(95.0f * pulse * (0.3f + 0.7f * h01(id, 69)));
+            if (a < 8) continue;
+            Color c = mixColor(bp.accent, bp.accent2, h01(id, 70));
+            gfx_.glow(x, y, 5.0f + 4.0f * h01(id, 72), withAlpha(c, a / 2), 0.9f);
+            gfx_.fillRect(Rect{std::floor(x), std::floor(y), 1.0f, 2.0f},
+                          withAlpha(mixColor(c, pal::White, 0.45f), std::min(220, a + 55)));
+        }
+        for (uint32_t i = 0; i < 10; ++i) {
+            uint32_t id = 2800u + i;
+            float x = posX(id, 72, (h01(id, 73) - 0.5f) * 4.0f, 7.0f, 0.4f + h01(id, 74), i * 2.3f);
+            float y = posY(id, 75, -(6.0f + 14.0f * h01(id, 76)), 3.0f, 0.3f, i * 0.9f);
+            float r = 1.0f + 1.6f * h01(id, 77);
+            int a = 28 + static_cast<int>(40.0f * h01(id, 78));
+            gfx_.ring(x, y, r, withAlpha(bp.accent2, a), 1.0f);
+            gfx_.circle(x - r * 0.3f, y - r * 0.3f, std::max(0.6f, r * 0.25f),
+                        withAlpha(pal::White, std::min(150, a + 30)));
+        }
+    } else {
+        // Bioluminescent plankton with a slow firefly pulse.
+        for (uint32_t i = 0; i < 30; ++i) {
+            uint32_t id = 2600u + i;
+            float x = posX(id, 62, (h01(id, 63) - 0.5f) * 6.0f, 10.0f, 0.35f + h01(id, 64), i * 1.9f);
+            float y = posY(id, 65, (h01(id, 66) - 0.5f) * 5.0f, 8.0f, 0.3f + h01(id, 67), i * 1.2f);
+            float pulse = 0.5f + 0.5f * std::sin(t * (0.8f + h01(id, 68) * 1.5f) + i * 1.9f);
+            int a = static_cast<int>(110.0f * pulse * (0.35f + 0.65f * h01(id, 69)));
+            if (a < 8) continue;
+            Color c = mixColor(bp.accent2, bp.accent, h01(id, 70));
+            float r = 1.2f + 2.2f * h01(id, 71);
+            gfx_.glow(x, y, 5.0f + r * 3.0f, withAlpha(c, a / 2), 0.9f);
+            gfx_.circle(x, y, 1.0f + r * 0.35f,
+                        withAlpha(mixColor(c, pal::White, 0.55f), std::min(210, a + 55)));
+        }
+        // Sparse rising bubbles.
+        for (uint32_t i = 0; i < 20; ++i) {
+            uint32_t id = 2800u + i;
+            float x = posX(id, 72, (h01(id, 73) - 0.5f) * 4.0f, 7.0f, 0.4f + h01(id, 74), i * 2.3f);
+            float y = posY(id, 75, -(8.0f + 18.0f * h01(id, 76)), 3.0f, 0.3f, i * 0.9f);
+            float r = 1.2f + 2.0f * h01(id, 77);
+            int a = 35 + static_cast<int>(50.0f * h01(id, 78));
+            gfx_.ring(x, y, r, withAlpha(bp.accent2, a), 1.0f);
+            gfx_.circle(x - r * 0.3f, y - r * 0.3f, std::max(0.6f, r * 0.25f),
+                        withAlpha(pal::White, std::min(160, a + 30)));
+        }
+    }
+
+    // Larger loose debris tumbling slowly through the foreground haze.
+    for (uint32_t i = 0; i < 12; ++i) {
+        uint32_t id = 3000u + i;
+        int idx = static_cast<int>((id * 5u + static_cast<uint32_t>(lv.biomeId)) %
+                                   static_cast<uint32_t>(TILE_DEBRIS));
+        float scale = 1.0f + 0.95f * h01(id, 80);
+        float x = posX(id, 82, (h01(id, 83) - 0.5f) * 6.0f, 12.0f, 0.3f + h01(id, 84) * 0.4f, i * 1.7f);
+        float y = posY(id, 85, 2.0f + 7.0f * h01(id, 86), 9.0f, 0.25f + h01(id, 87) * 0.5f, i * 1.1f);
+        float size = 16.0f * scale;
+        bool flip = h01(id, 88) > 0.5f;
+        float angle = h01(id, 90) * 360.0f + t * (h01(id, 91) - 0.5f) * 22.0f;
+        int a = 105 + static_cast<int>(85.0f * h01(id, 89));
+        gfx_.debris(lv.biomeId, idx, Rect{x - size * 0.5f, y - size * 0.5f, size, size}, a, flip, angle);
+    }
+}
+
 void App::drawTooltip() {
     if (!hoverActive_) return;
     const float w = 344.0f;
@@ -632,6 +969,16 @@ void App::drawPlay() {
     gfx_.rectOutline(frame, pal::Border, 1.0f);
     gfx_.pushClip(Rect{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H});
     drawPlayMap(camX, camY, shakeX, shakeY);
+    {
+        // Soft inner shadow so the viewport reads as a porthole into the abyss.
+        const Rect mapR{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
+        gfx_.gradientRect(Rect{mapR.x, mapR.y, mapR.w, 52.0f}, rgba(1, 4, 9, 115), rgba(1, 4, 9, 0), false);
+        gfx_.gradientRect(Rect{mapR.x, mapR.bottom() - 52.0f, mapR.w, 52.0f}, rgba(1, 4, 9, 0),
+                          rgba(1, 4, 9, 115), false);
+        gfx_.gradientRect(Rect{mapR.x, mapR.y, 44.0f, mapR.h}, rgba(1, 4, 9, 95), rgba(1, 4, 9, 0), true);
+        gfx_.gradientRect(Rect{mapR.right() - 44.0f, mapR.y, 44.0f, mapR.h}, rgba(1, 4, 9, 0),
+                          rgba(1, 4, 9, 95), true);
+    }
     gfx_.popClip();
     gfx_.cornerBrackets(frame, withAlpha(pal::CyanBright, 190), 12.0f, 2.0f);
 

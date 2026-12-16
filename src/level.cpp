@@ -338,7 +338,7 @@ void lavaInitColumns(Level& lv, RNG& rng, int x0, int x1) {
         for (int y = 0; y < lv.h; ++y) {
             Tile t;
             t.type = (x == 0 || y == 0 || y == lv.h - 1) ? TileType::Wall : TileType::Floor;
-            t.variant = static_cast<uint8_t>(rng.range(0, 3));
+            t.variant = pickTileVariant(rng, t.type == TileType::Wall);
             lv.at(x, y) = t;
         }
     }
@@ -356,7 +356,7 @@ void lavaRockBlob(Level& lv, RNG& rng, int cx, int cy, int rx, int ry) {
             t.type = TileType::Wall;
             t.obj = ObjType::None;
             t.amount = 0;
-            t.variant = static_cast<uint8_t>(rng.range(0, 3));
+            t.variant = pickTileVariant(rng, true);
         }
     }
 }
@@ -662,7 +662,8 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
     for (int i = 0; i < lv.w * lv.h; ++i) {
         Tile& t = lv.tiles[static_cast<size_t>(i)];
         if (t.type == TileType::Floor || t.type == TileType::Wall || t.type == TileType::Vent) {
-            t.variant = static_cast<uint8_t>(rng.range(0, 3));
+            t.variant = t.type == TileType::Vent ? static_cast<uint8_t>(rng.range(0, 7))
+                                                 : pickTileVariant(rng, t.type == TileType::Wall);
         } else {
             t.variant = 0;
         }
@@ -1043,7 +1044,7 @@ LevelBuildResult buildCoreDefenseLevel(uint64_t seed) {
 
     for (Tile& t : lv.tiles) {
         if (t.type == TileType::Floor || t.type == TileType::Wall) {
-            t.variant = static_cast<uint8_t>(rng.range(0, 3));
+            t.variant = pickTileVariant(rng, t.type == TileType::Wall);
         }
     }
     lv.at(lv.startX, lv.startY).obj = ObjType::None;

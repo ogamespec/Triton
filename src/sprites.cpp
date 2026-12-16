@@ -2282,7 +2282,7 @@ void drawFloorPatternLegacy(PixelArt& a, WallStyle style, const Palette& p, uint
 }
 
 // Rich, high-contrast floor tiles. Each wall style has its own recognisable pattern.
-void drawFloorPattern(PixelArt& a, WallStyle style, const Palette& p, uint32_t seed) {
+void drawFloorBase(PixelArt& a, WallStyle style, const Palette& p, uint32_t seed) {
     auto dotAt = [&](int x, int y, Color c) { dot(a, x, y, c, true); };
     switch (style) {
         case WallStyle::Rock: {
@@ -2498,7 +2498,7 @@ void drawFloorPattern(PixelArt& a, WallStyle style, const Palette& p, uint32_t s
     }
 }
 
-void drawWallPattern(PixelArt& a, WallStyle style, const Palette& p, uint32_t seed) {
+void drawWallBase(PixelArt& a, WallStyle style, const Palette& p, uint32_t seed) {
     rect(a, 0, 0, 31, 31, p.wallA);
     // Deep shadow edges.
     rect(a, 0, 0, 31, 1, withAlpha(K, 120), true);
@@ -2827,6 +2827,824 @@ PixelArt makeVoidTile(const Palette& p, uint32_t seed) {
     return a;
 }
 
+// ---------------------------------------------------------------------------
+// Extra tile variants, decals and drifting debris
+// ---------------------------------------------------------------------------
+
+// Jagged crack drawn in short jittered segments: dark cut, soft shadow and a
+// chipped highlight along the upper-left edge.
+void crackDetail(PixelArt& a, uint32_t seed, float x0, float y0, float x1, float y1, Color ink, Color hi,
+                 int salt = 0) {
+    const int segs = 4;
+    float dx = x1 - x0, dy = y1 - y0;
+    float len = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
+    float nx = -dy / len, ny = dx / len;
+    float px = x0, py = y0;
+    for (int i = 1; i <= segs; ++i) {
+        float u = static_cast<float>(i) / static_cast<float>(segs);
+        float jitter = (rnd01(i, 91 + salt, seed) - 0.5f) * 3.6f * (i == segs ? 0.25f : 1.0f);
+        float qx = x0 + dx * u + nx * jitter;
+        float qy = y0 + dy * u + ny * jitter;
+        int ix0 = static_cast<int>(std::lround(px)), iy0 = static_cast<int>(std::lround(py));
+        int ix1 = static_cast<int>(std::lround(qx)), iy1 = static_cast<int>(std::lround(qy));
+        line(a, ix0, iy0, ix1, iy1, withAlpha(ink, 235), 1, true);
+        line(a, ix0 + 1, iy0 + 1, ix1 + 1, iy1 + 1, withAlpha(ink, 120), 1, true);
+        line(a, ix0 - 1, iy0 - 1, ix1 - 1, iy1 - 1, withAlpha(hi, 85), 1, true);
+        if (i == 2) {
+            float bx = qx + nx * 4.5f, by = qy + ny * 4.5f;
+            line(a, ix1, iy1, static_cast<int>(std::lround(bx)), static_cast<int>(std::lround(by)),
+                 withAlpha(ink, 200), 1, true);
+        }
+        px = qx;
+        py = qy;
+    }
+}
+
+void pebbleDetail(PixelArt& a, uint32_t seed, float cx, float cy, float rx, float ry, Color base, Color hi,
+                  Color ink) {
+    ellipse(a, cx + 0.6f, cy + ry * 0.55f, rx + 0.6f, ry * 0.7f, withAlpha(ink, 150), true);
+    ellipse(a, cx, cy, rx + 0.6f, ry + 0.6f, withAlpha(K, 210), true);
+    ellipse(a, cx, cy, rx, ry, base);
+    ellipse(a, cx - rx * 0.28f, cy - ry * 0.32f, std::max(0.6f, rx * 0.46f), std::max(0.5f, ry * 0.4f),
+            withAlpha(hi, 220), true);
+    dot(a, static_cast<int>(std::lround(cx + rx * 0.45f)), static_cast<int>(std::lround(cy + ry * 0.35f)),
+        withAlpha(ink, 160), true);
+    (void)seed;
+}
+
+void techPanelBase(PixelArt& a, const Palette& p, int inset, Color face) {
+    rect(a, 0, 0, 31, 31, p.wallA);
+    rect(a, inset, inset, 31 - inset, 31 - inset, face);
+    rect(a, inset, inset, 31 - inset, inset + 1, p.wallHi);
+    rect(a, inset, inset, inset + 1, 31 - inset, withAlpha(p.wallHi, 170));
+    rect(a, inset, 30 - inset, 31 - inset, 31 - inset, withAlpha(K, 190));
+    rect(a, 30 - inset, inset, 31 - inset, 31 - inset, withAlpha(K, 150));
+    dot(a, inset + 3, inset + 3, withAlpha(p.wallHi, 205));
+    dot(a, 28 - inset, inset + 3, withAlpha(p.wallHi, 185));
+    dot(a, inset + 3, 28 - inset, withAlpha(p.wallHi, 175));
+    dot(a, 28 - inset, 28 - inset, withAlpha(p.wallHi, 155));
+}
+
+void boulderDetail(PixelArt& a, const Palette& p, uint32_t seed, float cx, float cy, float rx, float ry) {
+    ellipse(a, cx + 0.8f, cy + 1.2f, rx + 0.9f, ry + 0.9f, withAlpha(K, 210), true);
+    ellipse(a, cx, cy, rx, ry, p.wallB);
+    ellipse(a, cx - rx * 0.28f, cy - ry * 0.32f, rx * 0.62f, ry * 0.52f, p.wallHi);
+    ellipse(a, cx - rx * 0.36f, cy - ry * 0.4f, rx * 0.28f, ry * 0.22f, withAlpha(p.wallHi, 255));
+    crackDetail(a, seed, cx - rx * 0.2f, cy - ry * 0.1f, cx + rx * 0.35f, cy + ry * 0.45f,
+                mixColor(p.wallA, K, 0.45f), p.wallHi);
+    for (int i = 0; i < 5; ++i) {
+        int px = static_cast<int>(std::lround(cx + (rnd01(i, 301, seed) - 0.5f) * rx * 1.45f));
+        int py = static_cast<int>(std::lround(cy + (rnd01(i, 302, seed) - 0.2f) * ry * 1.25f));
+        dot(a, px, py, withAlpha(p.wallA, 180), true);
+    }
+}
+
+void crystalSpireDetail(PixelArt& a, const Palette& p, uint32_t seed, float cx, float top, float baseY,
+                        float halfW) {
+    tri(a, cx, top, cx - halfW - 1.5f, baseY, cx + halfW + 1.5f, baseY, withAlpha(K, 230), true);
+    tri(a, cx, top + 1.2f, cx - halfW, baseY - 1.0f, cx + 0.4f, baseY - 1.0f, p.wallB);
+    tri(a, cx, top + 1.2f, cx + 0.4f, baseY - 1.0f, cx + halfW, baseY - 1.0f, p.wallA);
+    tri(a, cx - 0.6f, top + 2.0f, cx - halfW * 0.62f, baseY - 5.0f, cx - 0.6f, baseY - 3.5f,
+        withAlpha(p.wallHi, 235), true);
+    line(a, static_cast<int>(std::lround(cx)), static_cast<int>(std::lround(top + 2.0f)),
+         static_cast<int>(std::lround(cx)), static_cast<int>(std::lround(baseY)), withAlpha(K, 150), 1, true);
+    (void)seed;
+    dot(a, static_cast<int>(std::lround(cx)), static_cast<int>(std::lround(top + 4.0f)),
+        withAlpha(p.accent2, 220), true);
+}
+
+void coralHeadDetail(PixelArt& a, const Palette& p, uint32_t seed, float cx, float cy) {
+    ellipse(a, cx + 0.5f, cy + 1.0f, 13.2f, 11.5f, withAlpha(K, 205), true);
+    ellipse(a, cx, cy, 12.4f, 10.8f, p.wallB);
+    ellipse(a, cx - 3.0f, cy - 3.5f, 7.0f, 5.0f, p.wallHi);
+    for (int i = 0; i < 10; ++i) {
+        float ang = rnd01(i, 311, seed) * 6.2831853f;
+        float rad = std::sqrt(rnd01(i, 312, seed)) * 7.5f;
+        int x = static_cast<int>(std::lround(cx + std::cos(ang) * rad));
+        int y = static_cast<int>(std::lround(cy + std::sin(ang) * rad * 0.7f));
+        dot(a, x, y, withAlpha((i % 2) ? p.accent : p.accent2, 220), true);
+        if (i % 3 == 0)
+            circle(a, static_cast<float>(x), static_cast<float>(y), 1.2f, withAlpha(p.accent, 140), true);
+    }
+    addGlow(a, cx, cy, 11.0f, withAlpha(p.accent, 38), 1.0f);
+}
+
+void drawFloorAlt(PixelArt& a, WallStyle style, const Palette& p, uint32_t seed, int variant) {
+    const bool tech = style == WallStyle::Ruins || style == WallStyle::Ship || style == WallStyle::Core;
+    const Color ink = mixColor(p.floorA, K, 0.55f);
+    auto D = [&](int x, int y, Color c) { dot(a, x, y, c, true); };
+    switch (variant) {
+        case 0: {
+            // Long weathered slab with a crack and chipped corners.
+            rect(a, 0, 0, 31, 31, p.floorA);
+            rect(a, 1, 1, 30, 30, mixColor(p.floorB, p.floorA, 0.25f));
+            rect(a, 1, 1, 30, 2, withAlpha(p.floorHi, 150));
+            rect(a, 1, 29, 30, 30, withAlpha(K, 120));
+            rect(a, 29, 1, 30, 30, withAlpha(K, 90));
+            if (tech) {
+                line(a, 16, 1, 16, 30, withAlpha(K, 120), 1, true);
+                for (int k = 0; k < 4; ++k) {
+                    int bx = (k % 2) ? 25 : 5;
+                    int by = (k / 2) ? 24 : 6;
+                    dot(a, bx, by, withAlpha(p.floorHi, 200), true);
+                    dot(a, bx + 1, by + 1, withAlpha(K, 150), true);
+                }
+            }
+            crackDetail(a, seed, 4.0f + static_cast<float>(hash2(1, 201, seed) % 6),
+                        2.0f + static_cast<float>(hash2(2, 202, seed) % 4),
+                        22.0f + static_cast<float>(hash2(3, 203, seed) % 6),
+                        28.0f - static_cast<float>(hash2(4, 204, seed) % 4), ink, p.floorHi);
+            for (int i = 0; i < 6; ++i)
+                D(2 + static_cast<int>(hash2(i, 205, seed) % 28),
+                  2 + static_cast<int>(hash2(i, 206, seed) % 28),
+                  withAlpha((i & 1) ? p.floorHi : K, 110));
+            break;
+        }
+        case 1: {
+            // Scattered fragments: pebbles on natural floors, scrap and lights on decks.
+            rect(a, 0, 0, 31, 31, mixColor(p.floorA, K, 0.12f));
+            for (int i = 0; i < 18; ++i)
+                D(static_cast<int>(hash2(i, 211, seed) % 32),
+                  static_cast<int>(hash2(i, 212, seed) % 32),
+                  withAlpha((i % 3) ? p.floorA : p.floorB, 150));
+            if (tech) {
+                for (int i = 0; i < 4; ++i) {
+                    int x = 5 + static_cast<int>(hash2(i, 213, seed) % 18);
+                    int y = 5 + static_cast<int>(hash2(i, 214, seed) % 18);
+                    tri(a, static_cast<float>(x), static_cast<float>(y),
+                        static_cast<float>(x + 5), static_cast<float>(y + 2),
+                        static_cast<float>(x + 2), static_cast<float>(y + 5),
+                        withAlpha(mixColor(p.floorB, p.floorHi, 0.2f), 235), true);
+                    dot(a, x + 1, y + 1, withAlpha(K, 180), true);
+                }
+                dot(a, 22, 21, withAlpha(p.accent2, 220), true);
+                addGlow(a, 22.0f, 21.0f, 5.0f, withAlpha(p.accent2, 70), 1.0f);
+            } else if (style == WallStyle::Coral) {
+                for (int k = 0; k < 3; ++k) {
+                    float cx = 8.0f + k * 7.0f;
+                    float cy = 12.0f + static_cast<float>(hash2(k, 215, seed) % 9);
+                    Color shell = mixColor(p.floorHi, p.accent, 0.25f);
+                    arc(a, cx, cy, 3.6f, 205.0f, 335.0f, withAlpha(shell, 235), 2, true);
+                    line(a, static_cast<int>(cx) - 3, static_cast<int>(cy),
+                         static_cast<int>(cx), static_cast<int>(cy) + 4, withAlpha(p.floorA, 220), 1, true);
+                    dot(a, static_cast<int>(cx) + 2, static_cast<int>(cy) - 1,
+                        withAlpha(p.accent2, 220), true);
+                }
+                addGlow(a, 16.0f, 15.0f, 12.0f, withAlpha(p.accent, 28), 1.0f);
+            } else if (style == WallStyle::Volcanic) {
+                for (int i = 0; i < 7; ++i) {
+                    float cx = 5.0f + static_cast<float>(hash2(i, 216, seed) % 22);
+                    float cy = 5.0f + static_cast<float>(hash2(i, 217, seed) % 22);
+                    float r = 1.2f + static_cast<float>(hash2(i, 218, seed) % 2);
+                    circle(a, cx + 0.6f, cy + 0.6f, r + 0.3f, withAlpha(K, 160), true);
+                    circle(a, cx, cy, r, mixColor(p.floorB, p.floorA, 0.3f), true);
+                    circle(a, cx - 0.4f, cy - 0.4f, r * 0.4f, withAlpha(p.floorHi, 160), true);
+                    if (i % 3 == 0) D(static_cast<int>(cx) + 1, static_cast<int>(cy), p.accent);
+                }
+                addGlow(a, 16.0f, 16.0f, 10.0f, withAlpha(p.accent, 26), 1.0f);
+            } else if (style == WallStyle::Crystal) {
+                for (int i = 0; i < 6; ++i) {
+                    float cx = 6.0f + static_cast<float>(hash2(i, 219, seed) % 20);
+                    float cy = 6.0f + static_cast<float>(hash2(i, 220, seed) % 20);
+                    float rx = 1.2f + static_cast<float>(hash2(i, 221, seed) % 2);
+                    diamond(a, cx, cy, rx, rx * 1.6f, withAlpha(p.floorA, 220), true);
+                    diamond(a, cx, cy - 0.3f, rx * 0.5f, rx * 0.9f,
+                            withAlpha((i & 1) ? p.floorHi : p.accent, 170), true);
+                }
+            } else {
+                for (int i = 0; i < 7; ++i) {
+                    float cx = 5.0f + static_cast<float>(hash2(i, 222, seed) % 22);
+                    float cy = 5.0f + static_cast<float>(hash2(i, 223, seed) % 22);
+                    float rx = 1.4f + static_cast<float>(hash2(i, 224, seed) % 3);
+                    float ry = 0.9f + static_cast<float>(hash2(i, 225, seed) % 2);
+                    ellipse(a, cx + 0.6f, cy + 0.7f, rx + 0.4f, ry + 0.3f, withAlpha(K, 140), true);
+                    ellipse(a, cx, cy, rx, ry, withAlpha(mixColor(p.floorB, p.floorHi, 0.35f), 240), true);
+                    ellipse(a, cx - rx * 0.3f, cy - ry * 0.35f, rx * 0.45f, ry * 0.4f,
+                            withAlpha(p.floorHi, 190), true);
+                }
+                for (int i = 0; i < 5; ++i)
+                    D(6 + static_cast<int>(hash2(i, 226, seed) % 20),
+                      6 + static_cast<int>(hash2(i, 227, seed) % 20), withAlpha(p.accent2, 180));
+                addGlow(a, 16.0f, 16.0f, 11.0f, withAlpha(p.accent, 30), 1.0f);
+            }
+            break;
+        }
+        case 2: {
+            // Luminous growth or powered detail cluster.
+            rect(a, 0, 0, 31, 31, p.floorA);
+            if (tech) {
+                rect(a, 3, 3, 28, 28, mixColor(p.floorA, p.floorB, 0.65f));
+                rect(a, 3, 3, 28, 4, withAlpha(p.floorHi, 160));
+                rect(a, 3, 27, 28, 28, withAlpha(K, 140));
+                if (style == WallStyle::Ship) {
+                    rect(a, 6, 14, 25, 17, withAlpha(K, 160), true);
+                    rect(a, 7, 15, 24, 16, withAlpha(p.accent, 180), true);
+                    addGlow(a, 15.5f, 16.0f, 9.0f, withAlpha(p.accent, 75), 1.0f);
+                } else if (style == WallStyle::Core) {
+                    line(a, 15, 5, 15, 26, withAlpha(p.accent, 160), 1, true);
+                    line(a, 5, 16, 26, 16, withAlpha(p.accent, 120), 1, true);
+                    diamond(a, 15.5f, 16.0f, 4.0f, 4.0f, withAlpha(p.accent, 170), true);
+                    diamond(a, 15.5f, 16.0f, 1.8f, 1.8f, withAlpha(p.accent2, 235), true);
+                    addGlow(a, 15.5f, 16.0f, 11.0f, withAlpha(p.accent, 65), 1.0f);
+                } else {
+                    line(a, 10, 11, 21, 11, withAlpha(p.accent, 170), 2, true);
+                    line(a, 15, 10, 15, 21, withAlpha(p.accent, 150), 1, true);
+                    line(a, 11, 18, 20, 18, withAlpha(p.accent2, 170), 1, true);
+                    diamond(a, 15.5f, 14.5f, 2.4f, 2.4f, withAlpha(p.accent2, 190), true);
+                    addGlow(a, 15.5f, 15.0f, 10.0f, withAlpha(p.accent, 55), 1.0f);
+                }
+            } else {
+                ellipse(a, 16.0f, 16.0f, 12.0f, 10.0f, withAlpha(mixColor(p.floorA, p.accent, 0.18f), 200),
+                        true);
+                for (int i = 0; i < 14; ++i) {
+                    float ang = rnd01(i, 231, seed) * 6.2831853f;
+                    float rad = std::sqrt(rnd01(i, 232, seed)) * 10.0f;
+                    int x = static_cast<int>(16.0f + std::cos(ang) * rad);
+                    int y = static_cast<int>(16.0f + std::sin(ang) * rad * 0.8f);
+                    D(x, y, withAlpha((i % 3 == 0) ? p.accent2 : p.accent, 190));
+                    if (i % 4 == 0) D(x + 1, y, withAlpha(p.floorHi, 150));
+                }
+                addGlow(a, 16.0f, 16.0f, 14.0f, withAlpha(p.accent, 48), 1.0f);
+                if (style == WallStyle::Coral) {
+                    for (int k = 0; k < 4; ++k) {
+                        int x = 10 + k * 3;
+                        int tx = x + ((k & 1) ? 1 : -1);
+                        line(a, x, 22, tx, 15, withAlpha(mixColor(p.accent, p.floorHi, 0.3f), 190), 1, true);
+                        D(tx, 14, withAlpha(p.accent2, 220));
+                    }
+                }
+            }
+            break;
+        }
+        default: {
+            // Round basin / hatch / geode that reads differently from the slab grid.
+            rect(a, 0, 0, 31, 31, p.floorA);
+            for (int i = 0; i < 10; ++i)
+                D(static_cast<int>(hash2(i, 241, seed) % 32),
+                  static_cast<int>(hash2(i, 242, seed) % 32), withAlpha(p.floorB, 160));
+            Color rim = tech ? mixColor(p.wallB, p.floorHi, 0.25f) : mixColor(p.floorB, p.floorHi, 0.2f);
+            Color basin = mixColor(p.floorA, K, tech ? 0.25f : 0.1f);
+            circle(a, 16.0f, 16.0f, 13.2f, withAlpha(K, 190), true);
+            circle(a, 16.0f, 16.0f, 12.4f, rim, true);
+            circle(a, 16.0f, 15.5f, 10.2f, basin, true);
+            if (style == WallStyle::Volcanic) {
+                // Cooled crust basin with only thin ember seams, so decoration
+                // never reads as a live hazard vent.
+                circle(a, 16.0f, 16.0f, 8.6f, rgba(75, 24, 16, 255), true);
+                circle(a, 16.0f, 16.0f, 6.2f, rgba(38, 14, 14, 255), true);
+                line(a, 11, 14, 16, 18, withAlpha(p.accent, 180), 1, true);
+                line(a, 16, 18, 21, 13, withAlpha(p.accent, 150), 1, true);
+                line(a, 16, 18, 17, 22, withAlpha(p.accent2, 160), 1, true);
+                addGlow(a, 16.0f, 16.0f, 11.0f, withAlpha(p.accent, 34), 1.0f);
+            } else if (style == WallStyle::Coral) {
+                circle(a, 16.0f, 16.0f, 8.8f, withAlpha(mixColor(p.waterB, p.accent, 0.20f), 235), true);
+                circle(a, 14.0f, 13.5f, 2.2f, withAlpha(p.accent2, 170), true);
+                circle(a, 19.5f, 17.5f, 1.4f, withAlpha(p.accent2, 150), true);
+                addGlow(a, 16.0f, 15.0f, 13.0f, withAlpha(p.accent2, 48), 1.0f);
+            } else if (style == WallStyle::Crystal) {
+                for (int k = 0; k < 5; ++k) {
+                    float ang = k * 1.2566f + 0.3f;
+                    line(a, 16, 16, static_cast<int>(16.0f + std::cos(ang) * 8.4f),
+                         static_cast<int>(16.0f + std::sin(ang) * 8.4f),
+                         withAlpha((k & 1) ? p.accent : p.floorHi, 170), 1, true);
+                }
+                circle(a, 16.0f, 16.0f, 3.0f, withAlpha(p.accent, 200), true);
+                circle(a, 15.4f, 15.4f, 1.3f, withAlpha(p.accent2, 235), true);
+                addGlow(a, 16.0f, 16.0f, 12.0f, withAlpha(p.accent, 55), 1.0f);
+            } else if (tech) {
+                circle(a, 16.0f, 16.0f, 5.6f, mixColor(p.floorA, p.floorB, 0.5f), true);
+                circle(a, 16.0f, 16.0f, 3.2f, withAlpha(K, 230), true);
+                circle(a, 16.0f, 16.0f, 1.4f, withAlpha(p.accent, 220), true);
+                if (style == WallStyle::Core)
+                    addGlow(a, 16.0f, 16.0f, 10.0f, withAlpha(p.accent, 60), 1.0f);
+                for (int k = 0; k < 4; ++k) {
+                    float ang = 0.785398f + k * 1.570796f;
+                    D(static_cast<int>(std::lround(16.0f + std::cos(ang) * 11.0f)),
+                      static_cast<int>(std::lround(16.0f + std::sin(ang) * 11.0f)),
+                      withAlpha(p.floorHi, 200));
+                }
+            } else {
+                circle(a, 16.0f, 16.0f, 8.8f, withAlpha(mixColor(p.floorA, p.floorB, 0.5f), 240), true);
+                line(a, 11, 14, 16, 16, withAlpha(p.floorHi, 150), 1, true);
+                line(a, 16, 16, 20, 12, withAlpha(p.floorHi, 110), 1, true);
+                addGlow(a, 16.0f, 16.0f, 11.0f, withAlpha(p.accent, 35), 1.0f);
+            }
+            break;
+        }
+    }
+}
+
+void drawWallAlt(PixelArt& a, WallStyle style, const Palette& p, uint32_t seed, int variant) {
+    const bool tech = style == WallStyle::Ruins || style == WallStyle::Ship || style == WallStyle::Core;
+    auto D = [&](int x, int y, Color c) { dot(a, x, y, c, true); };
+    switch (variant) {
+        case 0: {
+            // One massive block: boulder, monolith, crystal, coral head or bulkhead.
+            if (tech) {
+                techPanelBase(a, p, 2, p.wallB);
+                if (style == WallStyle::Ruins) {
+                    line(a, 4, 16, 27, 16, withAlpha(K, 160), 1, true);
+                    line(a, 16, 3, 16, 28, withAlpha(K, 130), 1, true);
+                    if ((seed >> 2) % 2u == 0) {
+                        line(a, 10, 10, 21, 10, withAlpha(p.accent, 150), 1, true);
+                        line(a, 15, 7, 15, 20, withAlpha(p.accent, 130), 1, true);
+                    }
+                } else if (style == WallStyle::Ship) {
+                    for (int k = 0; k < 3; ++k) {
+                        rect(a, 8, 10 + k * 4, 23, 11 + k * 4, withAlpha(K, 200), true);
+                        rect(a, 8, 11 + k * 4, 23, 11 + k * 4, withAlpha(p.wallHi, 70), true);
+                    }
+                } else {
+                    rect(a, 9, 9, 22, 22, withAlpha(K, 180), true);
+                    diamond(a, 15.5f, 15.5f, 4.6f, 4.6f, withAlpha(p.accent, 190), true);
+                    diamond(a, 15.5f, 15.5f, 2.0f, 2.0f, withAlpha(p.accent2, 235), true);
+                    addGlow(a, 15.5f, 15.5f, 10.0f, withAlpha(p.accent, 65), 1.0f);
+                }
+            } else if (style == WallStyle::Volcanic) {
+                tri(a, 16, 1, 4, 30, 28, 30, withAlpha(K, 220), true);
+                tri(a, 16, 3, 6, 29, 16, 29, p.wallB);
+                tri(a, 16, 3, 16, 29, 26, 29, p.wallA);
+                line(a, 16, 4, 16, 28, withAlpha(p.wallHi, 170), 1, true);
+                line(a, 11, 17, 16, 21, withAlpha(p.accent, 220), 1, true);
+                line(a, 16, 21, 21, 13, withAlpha(p.accent2, 210), 1, true);
+                addGlow(a, 16.0f, 18.0f, 11.0f, withAlpha(p.accent, 55), 1.0f);
+            } else if (style == WallStyle::Crystal) {
+                crystalSpireDetail(a, p, seed, 16.0f, 1.0f, 30.0f, 11.0f);
+                crystalSpireDetail(a, p, seed + 3u, 7.0f, 14.0f, 30.0f, 5.0f);
+                crystalSpireDetail(a, p, seed + 5u, 25.0f, 11.0f, 30.0f, 5.0f);
+                addGlow(a, 16.0f, 18.0f, 12.0f, withAlpha(p.accent, 48), 1.0f);
+            } else if (style == WallStyle::Coral) {
+                coralHeadDetail(a, p, seed, 16.0f, 17.0f);
+            } else {
+                boulderDetail(a, p, seed, 16.0f, 17.0f, 13.0f, 12.0f);
+            }
+            break;
+        }
+        case 1: {
+            // Split face: twin blocks, columns or heads.
+            if (tech) {
+                techPanelBase(a, p, 1, p.wallB);
+                rect(a, 15, 1, 16, 30, withAlpha(K, 190), true);
+                rect(a, 17, 2, 17, 29, withAlpha(p.wallHi, 90), true);
+                for (int k = 0; k < 3; ++k) {
+                    D(5, 6 + k * 9, withAlpha(p.wallHi, 190));
+                    D(27, 6 + k * 9, withAlpha(p.wallHi, 170));
+                }
+                if (style == WallStyle::Ruins) {
+                    line(a, 8, 12, 12, 16, withAlpha(p.accent, 160), 1, true);
+                    D(9, 17, withAlpha(p.accent2, 200));
+                } else if (style == WallStyle::Ship) {
+                    rect(a, 20, 10, 26, 12, withAlpha(p.accent, 170), true);
+                    addGlow(a, 23.0f, 11.0f, 6.0f, withAlpha(p.accent, 70), 1.0f);
+                } else {
+                    D(9, 22, withAlpha(p.accent, 220));
+                    D(22, 9, withAlpha(p.accent2, 210));
+                }
+            } else if (style == WallStyle::Volcanic) {
+                for (int k = 0; k < 2; ++k) {
+                    int x0 = k == 0 ? 2 : 17;
+                    rect(a, x0, 6, x0 + 11, 29, p.wallB);
+                    rect(a, x0, 6, x0 + 1, 29, p.wallHi);
+                    rect(a, x0 + 11, 6, x0 + 11, 29, withAlpha(K, 180), true);
+                    line(a, x0 + 6, 8, x0 + 5 + k, 27, withAlpha(p.wallA, 200), 1, true);
+                    tri(a, static_cast<float>(x0), 7.0f, static_cast<float>(x0 + 5), 0.5f,
+                        static_cast<float>(x0 + 11), 7.0f, withAlpha(K, 220), true);
+                    tri(a, static_cast<float>(x0) + 1.0f, 7.0f, static_cast<float>(x0 + 5), 2.0f,
+                        static_cast<float>(x0 + 10), 7.0f, p.wallB);
+                }
+                line(a, 14, 20, 18, 16, withAlpha(p.accent, 190), 1, true);
+                addGlow(a, 16.0f, 18.0f, 8.0f, withAlpha(p.accent, 45), 1.0f);
+            } else if (style == WallStyle::Crystal) {
+                crystalSpireDetail(a, p, seed, 10.0f, 8.0f, 30.0f, 7.0f);
+                crystalSpireDetail(a, p, seed + 1u, 22.0f, 4.0f, 30.0f, 6.0f);
+            } else if (style == WallStyle::Coral) {
+                for (int k = 0; k < 2; ++k) {
+                    float cx = k == 0 ? 10.0f : 22.0f;
+                    ellipse(a, cx, 18.0f, 8.2f, 10.0f, withAlpha(K, 190), true);
+                    ellipse(a, cx, 18.0f, 7.4f, 9.2f, p.wallB);
+                    ellipse(a, cx - 2.0f, 14.0f, 3.8f, 3.0f, p.wallHi);
+                    for (int i = 0; i < 4; ++i) {
+                        float ang = rnd01(i + k * 5, 321, seed) * 6.2831853f;
+                        D(static_cast<int>(std::lround(cx + std::cos(ang) * 4.0f)),
+                          static_cast<int>(std::lround(18.0f + std::sin(ang) * 5.0f)),
+                          withAlpha((i & 1) ? p.accent : p.accent2, 220));
+                    }
+                }
+            } else {
+                boulderDetail(a, p, seed, 10.0f, 18.0f, 8.0f, 10.5f);
+                boulderDetail(a, p, seed + 7u, 22.5f, 20.0f, 7.5f, 9.0f);
+            }
+            break;
+        }
+        case 2: {
+            // Glowing fissure or powered strip.
+            rect(a, 0, 0, 31, 31, p.wallA);
+            if (tech) {
+                techPanelBase(a, p, 2, p.wallB);
+                if (style == WallStyle::Ruins) {
+                    line(a, 6, 22, 13, 15, withAlpha(p.accent, 200), 1, true);
+                    line(a, 13, 15, 24, 11, withAlpha(p.accent, 140), 1, true);
+                    addGlow(a, 14.0f, 15.0f, 9.0f, withAlpha(p.accent, 55), 1.0f);
+                } else if (style == WallStyle::Ship) {
+                    for (int k = 0; k < 3; ++k)
+                        rect(a, 6 + k * 7, 7, 10 + k * 7, 24, withAlpha(K, 150), true);
+                    rect(a, 6, 14, 27, 16, withAlpha(K, 220), true);
+                    rect(a, 7, 15, 26, 15, withAlpha(p.accent, 200), true);
+                    addGlow(a, 16.5f, 15.0f, 10.0f, withAlpha(p.accent, 62), 1.0f);
+                } else {
+                    rect(a, 14, 4, 17, 27, withAlpha(p.accent, 150), true);
+                    rect(a, 15, 5, 16, 26, withAlpha(p.accent2, 200), true);
+                    addGlow(a, 15.5f, 16.0f, 11.0f, withAlpha(p.accent, 65), 1.0f);
+                }
+            } else if (style == WallStyle::Volcanic) {
+                boulderDetail(a, p, seed, 16.0f, 17.0f, 12.5f, 12.0f);
+                line(a, 7, 20, 14, 17, withAlpha(p.accent, 230), 2, true);
+                line(a, 14, 17, 19, 22, withAlpha(p.accent, 190), 1, true);
+                line(a, 19, 22, 25, 13, withAlpha(p.accent2, 200), 1, true);
+                addGlow(a, 16.0f, 18.0f, 12.0f, withAlpha(p.accent, 70), 1.0f);
+            } else if (style == WallStyle::Crystal) {
+                crystalSpireDetail(a, p, seed, 16.0f, 2.0f, 30.0f, 10.0f);
+                line(a, 11, 16, 16, 20, withAlpha(p.accent, 220), 1, true);
+                line(a, 16, 20, 21, 12, withAlpha(p.accent2, 210), 1, true);
+                addGlow(a, 16.0f, 17.0f, 12.0f, withAlpha(p.accent, 75), 1.0f);
+            } else if (style == WallStyle::Coral) {
+                coralHeadDetail(a, p, seed, 16.0f, 17.0f);
+                line(a, 12, 24, 16, 13, withAlpha(p.accent2, 210), 1, true);
+                line(a, 16, 13, 22, 9, withAlpha(p.accent, 200), 1, true);
+                D(22, 8, withAlpha(p.accent2, 240));
+                addGlow(a, 16.0f, 15.0f, 12.0f, withAlpha(p.accent, 55), 1.0f);
+            } else {
+                boulderDetail(a, p, seed, 16.0f, 17.0f, 13.0f, 12.0f);
+                line(a, 8, 22, 15, 16, withAlpha(p.accent, 210), 1, true);
+                line(a, 15, 16, 23, 12, withAlpha(p.accent, 160), 1, true);
+                line(a, 15, 16, 14, 8, withAlpha(p.accent2, 180), 1, true);
+                addGlow(a, 15.0f, 15.0f, 11.0f, withAlpha(p.accent, 55), 1.0f);
+            }
+            break;
+        }
+        default: {
+            // Focal emblem, maw or energy node.
+            if (tech) {
+                techPanelBase(a, p, 3, mixColor(p.wallB, p.wallA, 0.2f));
+                if (style == WallStyle::Ship) {
+                    circle(a, 16.0f, 16.0f, 7.5f, withAlpha(K, 200), true);
+                    circle(a, 16.0f, 16.0f, 6.2f, p.wallB, true);
+                    if ((seed >> 1) % 2u == 0) {
+                        circle(a, 16.0f, 16.0f, 3.0f, withAlpha(p.accent, 220), true);
+                        addGlow(a, 16.0f, 16.0f, 10.0f, withAlpha(p.accent, 90), 1.0f);
+                    } else {
+                        line(a, 12, 16, 20, 16, withAlpha(p.wallHi, 180), 1, true);
+                        line(a, 16, 12, 16, 20, withAlpha(p.wallHi, 180), 1, true);
+                    }
+                } else {
+                    diamond(a, 15.5f, 15.5f, 7.0f, 7.0f, withAlpha(p.wallA, 230), true);
+                    diamond(a, 15.5f, 15.5f, 5.0f, 5.0f, withAlpha(p.accent, 140), true);
+                    diamond(a, 15.5f, 15.5f, 2.4f, 2.4f, withAlpha(p.accent2, 220), true);
+                    addGlow(a, 15.5f, 15.5f, 11.0f, withAlpha(p.accent, 65), 1.0f);
+                }
+            } else if (style == WallStyle::Crystal) {
+                crystalSpireDetail(a, p, seed, 16.0f, 1.0f, 30.0f, 12.0f);
+                circle(a, 16.0f, 18.0f, 3.0f, withAlpha(p.accent, 190), true);
+                circle(a, 15.2f, 17.2f, 1.3f, withAlpha(p.accent2, 240), true);
+                addGlow(a, 16.0f, 18.0f, 11.0f, withAlpha(p.accent, 70), 1.0f);
+            } else if (style == WallStyle::Volcanic) {
+                ellipse(a, 16.0f, 18.0f, 13.0f, 11.5f, withAlpha(K, 210), true);
+                ellipse(a, 16.0f, 18.0f, 12.0f, 10.5f, p.wallB);
+                ellipse(a, 16.0f, 17.0f, 8.0f, 6.5f, rgba(96, 26, 10, 255), true);
+                ellipse(a, 16.0f, 17.0f, 5.2f, 4.0f, rgba(224, 80, 18, 255), true);
+                ellipse(a, 15.2f, 16.2f, 2.6f, 1.8f, withAlpha(p.accent2, 255), true);
+                addGlow(a, 16.0f, 17.0f, 12.0f, withAlpha(p.accent, 85), 1.0f);
+            } else if (style == WallStyle::Coral) {
+                coralHeadDetail(a, p, seed, 16.0f, 17.0f);
+                circle(a, 16.0f, 17.0f, 4.5f, withAlpha(p.wallA, 210), true);
+                circle(a, 16.0f, 17.0f, 3.2f, withAlpha(p.accent, 200), true);
+                circle(a, 15.3f, 16.3f, 1.4f, withAlpha(p.accent2, 235), true);
+                addGlow(a, 16.0f, 17.0f, 10.0f, withAlpha(p.accent, 55), 1.0f);
+            } else {
+                boulderDetail(a, p, seed, 16.0f, 17.0f, 13.0f, 12.0f);
+                circle(a, 16.0f, 17.0f, 5.2f, withAlpha(p.wallA, 220), true);
+                circle(a, 16.0f, 17.0f, 3.6f, withAlpha(p.accent, 170), true);
+                circle(a, 15.2f, 16.2f, 1.5f, withAlpha(p.accent2, 220), true);
+                addGlow(a, 16.0f, 17.0f, 10.0f, withAlpha(p.accent, 50), 1.0f);
+            }
+            break;
+        }
+    }
+    // Shared deep shadow edges keep every wall variant reading as raised mass.
+    rect(a, 0, 0, 31, 1, withAlpha(K, 130), true);
+    rect(a, 0, 0, 1, 31, withAlpha(K, 100), true);
+    rect(a, 0, 30, 31, 31, withAlpha(K, 110), true);
+}
+
+void drawFloorPattern(PixelArt& a, WallStyle style, const Palette& p, uint32_t seed, int variant) {
+    if (variant >= 4) {
+        drawFloorAlt(a, style, p, seed, variant - 4);
+    } else {
+        drawFloorBase(a, style, p, seed);
+    }
+}
+
+void drawWallPattern(PixelArt& a, WallStyle style, const Palette& p, uint32_t seed, int variant) {
+    if (variant >= 4) {
+        drawWallAlt(a, style, p, seed, variant - 4);
+    } else {
+        drawWallBase(a, style, p, seed);
+    }
+}
+
+// Transparent floor overlays: scattered at sub-tile offsets by the renderer so
+// the regular tile grid stops being the dominant visual rhythm.
+PixelArt makeDecalArt(WallStyle style, const Palette& p, uint32_t seed, int index) {
+    PixelArt a(32, 32);
+    const bool tech = style == WallStyle::Ruins || style == WallStyle::Ship || style == WallStyle::Core;
+    const Color ink = mixColor(p.floorA, K, 0.6f);
+    auto D = [&](int x, int y, Color c) { dot(a, x, y, c, true); };
+    auto pebble = [&](float cx, float cy, float rx, float ry, Color base) {
+        ellipse(a, cx + 0.5f, cy + 0.7f, rx + 0.6f, ry + 0.5f, withAlpha(K, 140), true);
+        ellipse(a, cx, cy, rx, ry, withAlpha(base, 245), true);
+        ellipse(a, cx - rx * 0.28f, cy - ry * 0.32f, rx * 0.45f, ry * 0.4f, withAlpha(p.floorHi, 190), true);
+    };
+    switch (index % TILE_DECALS) {
+        case 0: {
+            if (tech) {
+                for (int i = 0; i < 5; ++i) {
+                    int x = 7 + static_cast<int>(hash2(i, 1, seed) % 18);
+                    int y = 7 + static_cast<int>(hash2(i, 2, seed) % 18);
+                    int w = 2 + static_cast<int>(hash2(i, 3, seed) % 3);
+                    int h = 1 + static_cast<int>(hash2(i, 4, seed) % 2);
+                    rect(a, x, y, x + w, y + h, withAlpha(p.floorA, 230), true);
+                    rect(a, x, y, x + w - 1, y, withAlpha(p.floorHi, 140), true);
+                    D(x + w / 2, y + h + 1, withAlpha(K, 180));
+                }
+            } else {
+                for (int i = 0; i < 6; ++i) {
+                    float cx = 8.0f + static_cast<float>(hash2(i, 1, seed) % 16);
+                    float cy = 8.0f + static_cast<float>(hash2(i, 2, seed) % 16);
+                    float rx = 1.5f + static_cast<float>(hash2(i, 3, seed) % 3);
+                    float ry = 1.0f + static_cast<float>(hash2(i, 4, seed) % 2);
+                    pebble(cx, cy, rx, ry, (i & 1) ? mixColor(p.floorB, p.floorHi, 0.3f) : p.floorB);
+                }
+            }
+            break;
+        }
+        case 1: {
+            if (tech) {
+                for (int i = 0; i < 3; ++i) {
+                    int x0 = 8 + static_cast<int>(hash2(i, 11, seed) % 10);
+                    int y0 = 9 + static_cast<int>(hash2(i, 12, seed) % 10);
+                    line(a, x0, y0, x0 + 4 + i, y0 + 2 + i, withAlpha(p.floorHi, 110), 1, true);
+                    line(a, x0, y0 + 1, x0 + 3 + i, y0 + 3 + i, withAlpha(ink, 170), 1, true);
+                }
+            } else {
+                int x0 = 7 + static_cast<int>(hash2(1, 13, seed) % 5);
+                int y0 = 7 + static_cast<int>(hash2(2, 14, seed) % 4);
+                int x1 = 19 + static_cast<int>(hash2(3, 15, seed) % 6);
+                int y1 = 19 + static_cast<int>(hash2(4, 16, seed) % 6);
+                crackDetail(a, seed, static_cast<float>(x0), static_cast<float>(y0), static_cast<float>(x1),
+                            static_cast<float>(y1), ink, p.floorHi, 13);
+            }
+            break;
+        }
+        case 2: {
+            // Glowing growth / powered indicator cluster.
+            int cx = 11 + static_cast<int>(hash2(1, 21, seed) % 10);
+            int cy = 11 + static_cast<int>(hash2(2, 22, seed) % 10);
+            if (tech) {
+                int len = 3 + static_cast<int>(hash2(3, 23, seed) % 4);
+                rect(a, cx - len, cy, cx + len, cy + 1, withAlpha(p.floorA, 190), true);
+                for (int k = 0; k <= len * 2; k += 3) D(cx - len + k, cy, withAlpha(p.accent, 220));
+                addGlow(a, static_cast<float>(cx), static_cast<float>(cy), 7.0f, withAlpha(p.accent, 55), 1.0f);
+            } else {
+                for (int i = 0; i < 12; ++i) {
+                    float ang = rnd01(i, 24, seed) * 6.2831853f;
+                    float rad = std::sqrt(rnd01(i, 25, seed)) * 7.5f;
+                    int x = static_cast<int>(std::lround(cx + std::cos(ang) * rad));
+                    int y = static_cast<int>(std::lround(cy + std::sin(ang) * rad * 0.8f));
+                    D(x, y, withAlpha((i % 3) ? p.accent : p.accent2,
+                                      170 + static_cast<int>(hash2(i, 26, seed) % 70)));
+                    if (i % 4 == 0) D(x + 1, y, withAlpha(p.floorHi, 120));
+                }
+                addGlow(a, static_cast<float>(cx), static_cast<float>(cy), 9.0f, withAlpha(p.accent, 45), 1.0f);
+            }
+            break;
+        }
+        case 3: {
+            switch (style) {
+                case WallStyle::Rock:
+                case WallStyle::Coral: {
+                    Color stem = mixColor(p.accent, p.floorHi, 0.35f);
+                    for (int k = 0; k < 4; ++k) {
+                        int bx = 12 + k * 2 + static_cast<int>(hash2(k, 31, seed) % 2);
+                        int tip = bx + ((k & 1) ? 3 : -2);
+                        int ty = 10 + static_cast<int>(hash2(k, 32, seed) % 5);
+                        line(a, bx, 23, tip, ty + 1, withAlpha(stem, 210), 1, true);
+                        D(tip, ty, withAlpha(p.accent2, 200));
+                    }
+                    break;
+                }
+                case WallStyle::Volcanic: {
+                    line(a, 9, 20, 15, 14, withAlpha(p.accent, 230), 1, true);
+                    line(a, 15, 14, 23, 16, withAlpha(p.accent2, 200), 1, true);
+                    line(a, 12, 18, 13, 11, withAlpha(p.accent, 170), 1, true);
+                    addGlow(a, 15.0f, 15.0f, 7.0f, withAlpha(p.accent, 60), 1.0f);
+                    break;
+                }
+                case WallStyle::Ruins: {
+                    line(a, 11, 12, 20, 12, withAlpha(p.accent, 200), 1, true);
+                    line(a, 15, 8, 15, 21, withAlpha(p.accent, 180), 1, true);
+                    line(a, 12, 17, 19, 17, withAlpha(p.accent2, 180), 1, true);
+                    diamond(a, 15.5f, 14.5f, 2.0f, 2.6f, withAlpha(p.accent2, 160), true);
+                    addGlow(a, 15.5f, 14.5f, 8.0f, withAlpha(p.accent, 50), 1.0f);
+                    break;
+                }
+                case WallStyle::Crystal: {
+                    for (int k = 0; k < 3; ++k) {
+                        float cx = 11.0f + k * 4.0f;
+                        float top = 9.0f + static_cast<float>(hash2(k, 33, seed) % 5);
+                        tri(a, cx, top, cx - 2.2f, 20.0f, cx + 2.2f, 21.0f, withAlpha(p.floorA, 230), true);
+                        tri(a, cx, top + 1.5f, cx - 1.2f, 19.0f, cx + 0.6f, 19.5f, withAlpha(p.wallHi, 220),
+                            true);
+                        D(static_cast<int>(cx), static_cast<int>(top + 1.0f), p.accent2);
+                    }
+                    addGlow(a, 15.0f, 16.0f, 9.0f, withAlpha(p.accent, 45), 1.0f);
+                    break;
+                }
+                default: {
+                    int y = 15 + static_cast<int>(hash2(1, 34, seed) % 4);
+                    for (int x = 7; x <= 24; ++x) {
+                        int yy = y + static_cast<int>(std::lround(std::sin((x - 7) * 0.38f) * 2.5f));
+                        D(x, yy + 1, withAlpha(K, 150));
+                        D(x, yy, withAlpha(mixColor(p.wallB, p.floorHi, 0.25f), 235));
+                    }
+                    for (int k = 0; k < 3; ++k) {
+                        int x = 10 + k * 5;
+                        int yy = y + static_cast<int>(std::lround(std::sin((x - 7) * 0.38f) * 2.5f));
+                        D(x, yy, withAlpha(p.accent, 210));
+                    }
+                    break;
+                }
+            }
+            break;
+        }
+        case 4: {
+            if (tech) {
+                int x = 9 + static_cast<int>(hash2(5, 41, seed) % 8);
+                int y = 9 + static_cast<int>(hash2(6, 42, seed) % 8);
+                tri(a, static_cast<float>(x), static_cast<float>(y), static_cast<float>(x + 11),
+                    static_cast<float>(y + 3), static_cast<float>(x + 4), static_cast<float>(y + 10),
+                    withAlpha(p.floorA, 235), true);
+                tri(a, static_cast<float>(x) + 1.0f, static_cast<float>(y) + 1.0f,
+                    static_cast<float>(x + 9), static_cast<float>(y + 3.5f),
+                    static_cast<float>(x + 4.5f), static_cast<float>(y + 8.0f),
+                    withAlpha(p.wallHi, 190), true);
+                D(x + 3, y + 5, withAlpha(p.accent2, 210));
+                D(x + 5, y + 3, withAlpha(K, 200));
+            } else if (style == WallStyle::Crystal) {
+                for (int k = 0; k < 2; ++k) {
+                    float cx = 12.0f + k * 5.0f;
+                    float top = 9.0f + k * 2.0f;
+                    tri(a, cx, top, cx - 2.4f, 21.0f, cx + 2.4f, 21.5f, withAlpha(p.floorA, 235), true);
+                    tri(a, cx, top + 1.6f, cx - 1.2f, 20.0f, cx + 0.4f, 20.3f, withAlpha(p.wallHi, 225),
+                        true);
+                    D(static_cast<int>(cx), static_cast<int>(top + 1.0f), p.accent2);
+                }
+                addGlow(a, 15.0f, 16.0f, 8.0f, withAlpha(p.accent, 42), 1.0f);
+            } else if (style == WallStyle::Volcanic) {
+                tri(a, 8.0f, 21.0f, 14.0f, 9.0f, 23.0f, 21.0f, withAlpha(K, 230), true);
+                tri(a, 10.0f, 20.0f, 14.5f, 11.0f, 21.0f, 20.0f, withAlpha(p.wallB, 240), true);
+                line(a, 12, 18, 17, 14, withAlpha(p.accent, 190), 1, true);
+                D(15, 15, withAlpha(p.accent2, 210));
+            } else {
+                float cx = 15.0f, cy = 17.0f;
+                arc(a, cx, cy, 6.0f, 200.0f, 340.0f, withAlpha(p.floorHi, 225), 2, true);
+                arc(a, cx, cy, 4.0f, 210.0f, 330.0f, withAlpha(p.floorB, 240), 1, true);
+                line(a, 10, 16, 14, 23, withAlpha(p.floorA, 220), 1, true);
+                line(a, 15, 16, 15, 23, withAlpha(p.floorA, 170), 1, true);
+                D(19, 15, withAlpha(p.accent2, 190));
+                addGlow(a, cx, cy - 1.0f, 7.0f, withAlpha(p.accent2, 30), 1.0f);
+            }
+            break;
+        }
+        default: {
+            int cx = 10 + static_cast<int>(hash2(7, 51, seed) % 12);
+            int cy = 10 + static_cast<int>(hash2(8, 52, seed) % 12);
+            Color stain = tech ? mixColor(p.floorA, K, 0.3f) : mixColor(p.floorB, p.floorA, 0.4f);
+            for (int i = 0; i < 3; ++i)
+                ellipse(a, static_cast<float>(cx), static_cast<float>(cy), 8.0f - i * 2.0f,
+                        5.5f - i * 1.2f, withAlpha(stain, 60 + i * 25), true);
+            for (int i = 0; i < 8; ++i) {
+                int x = cx - 6 + static_cast<int>(hash2(i, 53, seed) % 13);
+                int y = cy - 4 + static_cast<int>(hash2(i, 54, seed) % 9);
+                D(x, y, withAlpha((i & 1) ? p.floorHi : p.accent, 130));
+            }
+            break;
+        }
+    }
+    return a;
+}
+
+// Small translucent pieces that slowly tumble through the water column.
+PixelArt makeDebrisArt(WallStyle style, const Palette& p, uint32_t seed, int index) {
+    PixelArt a(16, 16);
+    const bool tech = style == WallStyle::Ruins || style == WallStyle::Ship || style == WallStyle::Core;
+    switch (index % TILE_DEBRIS) {
+        case 0: {
+            if (tech) {
+                tri(a, 3, 5, 12, 3, 13, 10, withAlpha(p.floorB, 245), true);
+                tri(a, 3, 5, 13, 10, 5, 12, withAlpha(p.wallHi, 220), true);
+                line(a, 4, 6, 12, 4, withAlpha(K, 200), 1, true);
+                dot(a, 8, 8, withAlpha(p.accent, 220), true);
+            } else if (style == WallStyle::Crystal) {
+                tri(a, 8, 2, 3, 12, 9, 13, withAlpha(K, 230), true);
+                tri(a, 8, 4, 4.5f, 11.5f, 8.5f, 12.5f, withAlpha(p.wallHi, 240), true);
+                tri(a, 8, 4, 8.5f, 12.5f, 12.5f, 11.5f, withAlpha(p.floorB, 235), true);
+                dot(a, 8, 7, withAlpha(p.accent2, 230), true);
+                addGlow(a, 8.0f, 8.0f, 5.0f, withAlpha(p.accent, 35), 1.0f);
+            } else if (style == WallStyle::Coral) {
+                line(a, 8, 12, 7, 6, withAlpha(K, 220), 3, true);
+                line(a, 8, 12, 7, 6, withAlpha(p.wallB, 235), 2, true);
+                line(a, 8, 12, 11, 8, withAlpha(K, 220), 2, true);
+                line(a, 8, 12, 11, 8, withAlpha(p.wallB, 235), 1, true);
+                dot(a, 7, 5, withAlpha(p.accent, 230), true);
+                dot(a, 11, 7, withAlpha(p.accent2, 220), true);
+            } else {
+                pebbleDetail(a, seed, 8.0f, 8.0f, 4.4f, 3.3f, p.floorB, p.floorHi, p.floorA);
+            }
+            break;
+        }
+        case 1: {
+            if (tech) {
+                rect(a, 4, 5, 10, 7, withAlpha(p.wallB, 245), true);
+                rect(a, 4, 5, 10, 5, withAlpha(p.wallHi, 200), true);
+                rect(a, 7, 7, 8, 11, withAlpha(p.wallA, 235), true);
+                dot(a, 9, 6, withAlpha(K, 200), true);
+                dot(a, 5, 6, withAlpha(p.accent2, 210), true);
+            } else if (style == WallStyle::Crystal) {
+                diamond(a, 8.0f, 8.0f, 3.4f, 5.2f, withAlpha(p.floorB, 240), true);
+                diamond(a, 8.0f, 7.4f, 1.8f, 2.8f, withAlpha(p.wallHi, 230), true);
+                dot(a, 7, 6, withAlpha(p.accent2, 220), true);
+                addGlow(a, 8.0f, 8.0f, 5.0f, withAlpha(p.accent, 30), 1.0f);
+            } else if (style == WallStyle::Volcanic) {
+                tri(a, 3, 9, 8, 3, 12, 8, withAlpha(K, 235), true);
+                tri(a, 4, 9, 8, 4.5f, 11, 8.3f, withAlpha(mixColor(p.wallB, p.wallHi, 0.3f), 240), true);
+                dot(a, 8, 8, withAlpha(p.accent, 210), true);
+            } else {
+                arc(a, 8.0f, 10.0f, 5.0f, 200.0f, 340.0f, withAlpha(p.floorHi, 230), 2, true);
+                line(a, 4, 9, 8, 13, withAlpha(p.floorA, 220), 1, true);
+                dot(a, 11, 8, withAlpha(p.accent2, 210), true);
+                addGlow(a, 8.0f, 7.0f, 5.0f, withAlpha(p.accent, 30), 1.0f);
+            }
+            break;
+        }
+        case 2: {
+            if (tech) {
+                int y = 4 + static_cast<int>(hash2(1, 61, seed) % 6);
+                for (int x = 3; x <= 12; ++x) {
+                    int yy = y + static_cast<int>(std::lround(std::sin((x - 3) * 0.5f) * 2.0f));
+                    dot(a, x, yy + 1, withAlpha(K, 170), true);
+                    dot(a, x, yy, withAlpha(mixColor(p.wallB, p.floorHi, 0.2f), 235), true);
+                }
+                dot(a, 12, y + 1, withAlpha(p.accent, 220), true);
+            } else if (style == WallStyle::Volcanic) {
+                line(a, 4, 12, 8, 7, withAlpha(p.accent, 210), 1, true);
+                line(a, 8, 7, 11, 4, withAlpha(p.accent2, 190), 1, true);
+                dot(a, 6, 9, withAlpha(p.accent, 180), true);
+                addGlow(a, 8.0f, 8.0f, 6.0f, withAlpha(p.accent, 50), 1.0f);
+            } else if (style == WallStyle::Crystal) {
+                for (int k = 0; k < 2; ++k) {
+                    float cx = 6.0f + k * 4.0f;
+                    tri(a, cx, 4.0f + k, cx - 2.0f, 12.0f, cx + 2.0f, 12.5f, withAlpha(p.floorB, 235),
+                        true);
+                    tri(a, cx, 5.5f + k, cx - 0.8f, 11.5f, cx + 0.4f, 12.0f, withAlpha(p.wallHi, 220),
+                        true);
+                }
+                dot(a, 6, 4, withAlpha(p.accent2, 210), true);
+            } else {
+                Color stem = mixColor(p.accent, p.floorHi, 0.3f);
+                for (int k = 0; k < 3; ++k) {
+                    int x0 = 6 + k * 2;
+                    for (int y = 3; y <= 12; ++y) {
+                        int xx = x0 + static_cast<int>(std::lround(std::sin((y + k * 3) * 0.6f) * 1.4f));
+                        dot(a, xx, y,
+                            withAlpha((y & 1) ? stem : mixColor(stem, p.wallB, 0.35f), 210), true);
+                    }
+                    dot(a, x0, 3, withAlpha(p.accent2, 210), true);
+                }
+            }
+            break;
+        }
+        default: {
+            addGlow(a, 8.0f, 8.0f, 6.0f, withAlpha(p.accent, 65), 1.0f);
+            circle(a, 8.0f, 8.0f, 2.2f, withAlpha(p.accent, 200), true);
+            circle(a, 7.2f, 7.2f, 1.0f, withAlpha(p.accent2, 235), true);
+            dot(a, 10, 10, withAlpha(p.accent2, 190), true);
+            dot(a, 5, 9, withAlpha(p.accent, 160), true);
+            break;
+        }
+    }
+    return a;
+}
+
 }  // namespace
 
 PixelArt spriteArt(SpriteId id) {
@@ -2889,17 +3707,21 @@ PixelArt spriteArt(SpriteId id) {
 
 TileArtSet makeTileArt(WallStyle style, const Palette& pal, uint32_t seed) {
     TileArtSet set;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < TILE_VARIANTS; ++i) {
         set.floor[i] = PixelArt(32, 32);
-        drawFloorPattern(set.floor[i], style, pal, seed + static_cast<uint32_t>(i) * 977u);
+        drawFloorPattern(set.floor[i], style, pal, seed + static_cast<uint32_t>(i) * 977u, i);
         set.wall[i] = PixelArt(32, 32);
-        drawWallPattern(set.wall[i], style, pal, seed + static_cast<uint32_t>(i) * 613u + 7u);
+        drawWallPattern(set.wall[i], style, pal, seed + static_cast<uint32_t>(i) * 613u + 7u, i);
     }
     set.water = makeWaterTile(pal, seed + 31u);
     set.acid = makeAcidTile(pal, seed + 67u);
     set.vent = makeVentTile(pal, seed + 101u);
     for (int i = 0; i < 4; ++i) set.lava[i] = makeLavaTile(pal, seed + 127u + static_cast<uint32_t>(i) * 173u, i);
     set.voidTile = makeVoidTile(pal, seed + 151u);
+    for (int i = 0; i < TILE_DECALS; ++i)
+        set.decals[i] = makeDecalArt(style, pal, seed + 211u + static_cast<uint32_t>(i) * 43u, i);
+    for (int i = 0; i < TILE_DEBRIS; ++i)
+        set.debris[i] = makeDebrisArt(style, pal, seed + 307u + static_cast<uint32_t>(i) * 29u, i);
     return set;
 }
 

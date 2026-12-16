@@ -129,7 +129,7 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
         const BiomeDef& def = biomes[b];
         TileArtSet set = makeTileArt(def.wallStyle, def.palette, 1337u + static_cast<uint32_t>(b) * 97u);
         BiomeTextures& bt = biomeTex_[b];
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < TILE_VARIANTS; ++i) {
             bt.floor[i] = artToTexture(set.floor[i], false);
             bt.wall[i] = artToTexture(set.wall[i], false);
             if (bt.floor[i]) SDL_SetTextureScaleMode(bt.floor[i], SDL_SCALEMODE_NEAREST);
@@ -145,6 +145,14 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
         }
         for (SDL_Texture* t : {bt.water, bt.acid, bt.vent, bt.voidTile}) {
             if (t) SDL_SetTextureScaleMode(t, SDL_SCALEMODE_NEAREST);
+        }
+        for (int i = 0; i < TILE_DECALS; ++i) {
+            bt.decals[i] = artToTexture(set.decals[i], false);
+            if (bt.decals[i]) SDL_SetTextureScaleMode(bt.decals[i], SDL_SCALEMODE_NEAREST);
+        }
+        for (int i = 0; i < TILE_DEBRIS; ++i) {
+            bt.debris[i] = artToTexture(set.debris[i], false);
+            if (bt.debris[i]) SDL_SetTextureScaleMode(bt.debris[i], SDL_SCALEMODE_NEAREST);
         }
     }
     return true;
@@ -444,16 +452,43 @@ void Gfx::tile(int biome, TileKind kind, const Rect& dst, float brightness, int 
     const BiomeTextures& bt = biomeTex_[b];
     SDL_Texture* tex = nullptr;
     int k = static_cast<int>(kind);
-    if (k >= 0 && k <= 3) tex = bt.floor[k];
-    else if (k >= 4 && k <= 7) tex = bt.wall[k - 4];
-    else if (k == 8) tex = bt.water;
-    else if (k == 9) tex = bt.acid;
-    else if (k == 10) tex = bt.vent;
-    else if (k >= 12 && k <= 15) tex = bt.lava[k - 12];
+    const int floor0 = static_cast<int>(TileKind::Floor0);
+    const int wall0 = static_cast<int>(TileKind::Wall0);
+    if (k >= floor0 && k < floor0 + TILE_VARIANTS) tex = bt.floor[k - floor0];
+    else if (k >= wall0 && k < wall0 + TILE_VARIANTS) tex = bt.wall[k - wall0];
+    else if (k == static_cast<int>(TileKind::Water)) tex = bt.water;
+    else if (k == static_cast<int>(TileKind::Acid)) tex = bt.acid;
+    else if (k == static_cast<int>(TileKind::Vent)) tex = bt.vent;
+    else if (k >= static_cast<int>(TileKind::Lava0) && k <= static_cast<int>(TileKind::Lava3))
+        tex = bt.lava[k - static_cast<int>(TileKind::Lava0)];
     else tex = bt.voidTile;
     if (!tex) return;
     int v = static_cast<int>(std::clamp(brightness, 0.0f, 1.0f) * 255.0f);
     drawTexture(tex, dst, rgba(v, v, v, 255), alpha, false);
+}
+
+void Gfx::decal(int biome, int index, const Rect& dst, float brightness, int alpha, bool flipX) {
+    if (biomeTex_.empty()) return;
+    int b = clampInt(biome, 0, static_cast<int>(biomeTex_.size()) - 1);
+    int i = ((index % TILE_DECALS) + TILE_DECALS) % TILE_DECALS;
+    SDL_Texture* tex = biomeTex_[b].decals[i];
+    if (!tex) return;
+    int v = static_cast<int>(std::clamp(brightness, 0.0f, 1.0f) * 255.0f);
+    drawTexture(tex, dst, rgba(v, v, v, 255), alpha, flipX);
+}
+
+void Gfx::debris(int biome, int index, const Rect& dst, int alpha, bool flipX, float angle) {
+    if (biomeTex_.empty()) return;
+    int b = clampInt(biome, 0, static_cast<int>(biomeTex_.size()) - 1);
+    int i = ((index % TILE_DEBRIS) + TILE_DEBRIS) % TILE_DEBRIS;
+    SDL_Texture* tex = biomeTex_[b].debris[i];
+    if (!tex) return;
+    SDL_SetTextureColorMod(tex, 255, 255, 255);
+    SDL_SetTextureAlphaMod(tex, static_cast<uint8_t>(std::clamp(alpha, 0, 255)));
+    SDL_FRect fd = toFRect(dst);
+    SDL_FPoint center{dst.w * 0.5f, dst.h * 0.5f};
+    SDL_RenderTextureRotated(ren_, tex, nullptr, &fd, static_cast<double>(angle), &center,
+                             flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 }
 
 // ---------------------------------------------------------------------------

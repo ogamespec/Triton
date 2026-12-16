@@ -82,14 +82,20 @@ struct PixelArt {
     uint32_t at(int x, int y) const;
 };
 
+constexpr int TILE_VARIANTS = 8;
+constexpr int TILE_DECALS = 6;
+constexpr int TILE_DEBRIS = 4;
+
 struct TileArtSet {
-    PixelArt floor[4];
-    PixelArt wall[4];
+    PixelArt floor[TILE_VARIANTS];
+    PixelArt wall[TILE_VARIANTS];
     PixelArt water;
     PixelArt acid;
     PixelArt vent;
     PixelArt lava[4];
     PixelArt voidTile;
+    PixelArt decals[TILE_DECALS];
+    PixelArt debris[TILE_DEBRIS];
 };
 
 PixelArt spriteArt(SpriteId id);
