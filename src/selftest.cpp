@@ -47,6 +47,50 @@ void clearPendingRequests(Game& g) {
     g.targeting = false;
 }
 
+void setAllUpgrades(Profile& p, std::array<int, U_COUNT> levels) {
+    for (auto& row : p.upgrades) row = levels;
+}
+
+Enemy makeTestEnemy(int x, int y, int hp, int dmg = 1, AI ai = AI::Passive) {
+    Enemy e;
+    e.type = E_MEDUSA;
+    e.x = x;
+    e.y = y;
+    e.hp = e.maxHp = hp;
+    e.dmg = dmg;
+    e.ai = ai;
+    e.special = Special::None;
+    e.aggro = 0;
+    e.name = "Тестовый организм";
+    e.tritiumDrop = 0;
+    return e;
+}
+
+void prepareOpenArena(Game& g, int radius = 7) {
+    g.player.x = g.level.w / 2;
+    g.player.y = g.level.h / 2;
+    for (int dy = -radius; dy <= radius; ++dy) {
+        for (int dx = -radius; dx <= radius; ++dx) {
+            int x = g.player.x + dx, y = g.player.y + dy;
+            if (!g.level.inside(x, y)) continue;
+            Tile& t = g.level.at(x, y);
+            t.type = TileType::Floor;
+            t.obj = ObjType::None;
+            t.amount = 0;
+            t.flags = 0;
+        }
+    }
+    g.enemies.clear();
+    g.effects.clear();
+    g.targeting = false;
+    g.aimKind = AimKind::None;
+    g.computeFOV();
+}
+
+void applySingleUpgrade(Profile& p, int shuttle, int upgrade, int level) {
+    p.upgrades[static_cast<size_t>(shuttle)][static_cast<size_t>(upgrade)] = level;
+}
+
 bool botStepToward(Game& g, int tx, int ty, bool attackBlockers) {
     if (g.player.hp <= 0) return false;
     std::vector<int> dist = computeDistances(g.level, tx, ty);
@@ -250,7 +294,7 @@ int runSelfTestMode(const std::string& reportPath) {
     t.check(biomeDefs().size() == 9, "Девять секторов-биомов");
     t.check(loreDefs().size() == 16, "Шестнадцать хроник И'Тарров");
     t.check(shuttleDefs().size() == 5, "Пять шаттлов");
-    t.check(upgradeDefs().size() == U_COUNT, "Пять модулей улучшения");
+    t.check(upgradeDefs().size() == U_COUNT, "Семь модулей улучшения");
     t.check(modDefs().size() == MOD_COUNT, "Семь модификаторов сектора");
     t.check(endingDefs().size() == 3, "Три финальных выбора");
     t.check(contractDefs().size() == 3, "Три контракта транспортной компании");
@@ -418,7 +462,7 @@ int runSelfTestMode(const std::string& reportPath) {
     {
         for (int sh = 0; sh < static_cast<int>(shuttleDefs().size()); ++sh) {
             Profile prof;
-            prof.upgrades = {1, 1, 1, 0, 0};
+            setAllUpgrades(prof, {1, 1, 1, 0, 0, 0, 0});
             Game g;
             g.newRun(prof, sh, 1000u + static_cast<uint64_t>(sh));
             t.check(g.sector == 1 && g.level.w > 0, "Шаттл " + std::to_string(sh) + ": старт в секторе 1");
@@ -615,7 +659,7 @@ int runSelfTestMode(const std::string& reportPath) {
 
         Profile prof;
         prof.endingsMask = 7;
-        prof.upgrades = {5, 5, 4, 4, 2};
+        setAllUpgrades(prof, {5, 5, 4, 4, 2, 3, 3});
         Game g;
         g.newRun(prof, 0, 0xAB1555ULL, GameMode::Abyss);
         t.check(g.mode == GameMode::Abyss && g.sector == 1, "Бездна: старт с первого сектора");
@@ -745,7 +789,7 @@ int runSelfTestMode(const std::string& reportPath) {
 
         Profile prof;
         prof.endingsMask = 7;
-        prof.upgrades = {5, 5, 4, 4, 2};
+        setAllUpgrades(prof, {5, 5, 4, 4, 2, 3, 3});
         Game g;
         g.newRun(prof, 0, 0x1A7AULL, GameMode::LavaReefs);
         t.check(g.mode == GameMode::LavaReefs && g.isLava(), "Лавовые рифы: игровой режим запускается");
@@ -847,7 +891,7 @@ int runSelfTestMode(const std::string& reportPath) {
 
         Profile prof;
         prof.endingsMask = 7;
-        prof.upgrades = {5, 5, 4, 4, 2};
+        setAllUpgrades(prof, {5, 5, 4, 4, 2, 3, 3});
         Game g;
         g.newRun(prof, 0, 0xC0DEF00DULL, GameMode::CoreDefense);
         t.check(g.mode == GameMode::CoreDefense && g.isDefense(), "Защита Ядра: режим запускается");
@@ -1003,7 +1047,11 @@ int runSelfTestMode(const std::string& reportPath) {
     {
         Profile p;
         p.bank = 321;
-        p.upgrades = {3, 2, 1, 4, 0};
+        p.upgrades[SH_BATH] = {3, 2, 1, 4, 0, 2, 1};
+        p.upgrades[SH_DRAGONFLY] = {1, 0, 3, 2, 1, 3, 0};
+        p.upgrades[SH_NAUTILUS] = {5, 5, 4, 4, 2, 3, 3};
+        p.upgrades[SH_SYMBIONT] = {0, 0, 0, 0, 0, 0, 0};
+        p.upgrades[SH_GEYSER] = {3, 3, 3, 3, 2, 3, 3};
         p.lore[0] = p.lore[2] = p.lore[5] = true;
         p.bestiary[E_MEDUSA] = p.bestiary[E_MAW] = true;
         p.runs = 9;
@@ -1044,6 +1092,23 @@ int runSelfTestMode(const std::string& reportPath) {
                     old.abyssBest == 0 && old.lavaBest == 0 && old.coreBest == 0,
                 "Старый профиль без полей контрактов читается с нулевыми рекордами");
         std::filesystem::remove(oldPath, ec);
+
+        std::filesystem::path legacyUpgradesPath = std::filesystem::temp_directory_path() / "triton_selftest_legacy_upgrades.txt";
+        {
+            std::ofstream legacyOut(legacyUpgradesPath, std::ios::trunc);
+            legacyOut << "# TRITON profile v1\nbank=25\nupgrades=1,2,3,4,0\n";
+        }
+        Profile legacy;
+        t.check(loadProfile(legacy, legacyUpgradesPath.string()), "Профиль v1 с общими улучшениями читается");
+        bool legacyCopied = true;
+        for (int sh = 0; sh < SHUTTLE_COUNT; ++sh) {
+            const auto& row = legacy.upgrades[static_cast<size_t>(sh)];
+            if (row[U_HULL] != 1 || row[U_HARPOON] != 2 || row[U_REACTOR] != 3 || row[U_SALVAGE] != 4 ||
+                row[U_SCANNER] != 0 || row[U_ABILITY] != 0 || row[U_ULTIMATE] != 0)
+                legacyCopied = false;
+        }
+        t.check(legacyCopied, "Старые общие улучшения переносятся на каждый челнок без потери уровней");
+        std::filesystem::remove(legacyUpgradesPath, ec);
     }
 
     // --- UI action dispatcher ---------------------------------------------
@@ -1287,11 +1352,389 @@ int runSelfTestMode(const std::string& reportPath) {
                 "Камера: сглаживание двигает вид плавно, без мгновенного скачка");
     }
 
+    // --- Shuttles: unlocks, per-shuttle upgrades, abilities ----------------
+    t.report << "\n[11] Челноки: разблокировка, прокачка и умения\n";
+    {
+        Profile p;
+        t.check(shuttleUnlocked(p, SH_BATH), "Батискаф доступен с начала программы");
+        t.check(!shuttleUnlocked(p, SH_DRAGONFLY) && !shuttleUnlocked(p, SH_NAUTILUS) &&
+                    !shuttleUnlocked(p, SH_SYMBIONT) && !shuttleUnlocked(p, SH_GEYSER),
+                "Остальные челноки закрыты на старте");
+        p.bestDepth = 3;
+        t.check(shuttleUnlocked(p, SH_DRAGONFLY) && !shuttleUnlocked(p, SH_NAUTILUS),
+                "Стрекоза открывается на третьем секторе и не раньше");
+        for (int i = 0; i < 4; ++i) p.lore[static_cast<size_t>(i)] = true;
+        t.check(shuttleUnlocked(p, SH_NAUTILUS) && !shuttleUnlocked(p, SH_SYMBIONT),
+                "Наутилус открывается четырьмя хрониками");
+        p.wins = 1;
+        t.check(shuttleUnlocked(p, SH_SYMBIONT) && !shuttleUnlocked(p, SH_GEYSER),
+                "Симбионт открывается первым завершённым погружением");
+        p.endingsMask = 3;
+        t.check(shuttleUnlocked(p, SH_GEYSER), "Гейзер открывается двумя концовками");
+        t.check(shuttleUnlockProgressText(p, SH_GEYSER) == "КОНЦОВКИ 2 / 2",
+                "Прогресс открытия Гейзера показан в интерфейсе");
+        Profile locked;
+        locked.lastShuttle = SH_GEYSER;
+        t.check(clampShuttleSelection(locked, SH_GEYSER) == SH_BATH,
+                "Закрытый челнок не становится выбранным при входе в экран выбора");
+        p.lastShuttle = SH_GEYSER;
+        t.check(clampShuttleSelection(p, SH_NAUTILUS) == SH_NAUTILUS,
+                "Открытый челнок можно выбрать напрямую");
+
+        std::set<SpriteId> sprites;
+        for (const ShuttleDef& d : shuttleDefs()) {
+            t.check(!d.abilityName.empty() && !d.abilityDesc.empty() && !d.ultimateName.empty() &&
+                        !d.ultimateDesc.empty() && !d.unlockDesc.empty(),
+                    "Челнок «" + d.name + "»: заполнены умения и условие открытия");
+            t.check(d.abilityCost > 0 && d.abilityCd > 0 && d.ultimateCost > 0,
+                    "Челнок «" + d.name + "»: заданы цена и перезарядка умений");
+            sprites.insert(d.shipSprite);
+        }
+        t.check(sprites.size() == shuttleDefs().size(), "У всех челноков разные спрайты");
+
+        Profile prof;
+        applySingleUpgrade(prof, SH_BATH, U_HULL, 5);
+        applySingleUpgrade(prof, SH_BATH, U_SCANNER, 2);
+        applySingleUpgrade(prof, SH_BATH, U_SALVAGE, 4);
+        applySingleUpgrade(prof, SH_BATH, U_ABILITY, 2);
+        applySingleUpgrade(prof, SH_BATH, U_ULTIMATE, 1);
+        applySingleUpgrade(prof, SH_DRAGONFLY, U_HARPOON, 3);
+        Game gBath;
+        Game gFly;
+        gBath.newRun(prof, SH_BATH, 5001);
+        gFly.newRun(prof, SH_DRAGONFLY, 5002);
+        t.check(gBath.player.maxHp == 150 && gFly.player.maxHp == 60,
+                "Прокачка корпуса Батискафа не усиливает Стрекозу");
+        t.check(gBath.player.fovBase == 8 && gFly.player.fovBase == 6,
+                "Сканер Батискафа не действует на Стрекозу");
+        t.check(gBath.player.dmg == 7 && gFly.player.dmg == 10,
+                "Гарпун Стрекозы не усиливает Батискаф");
+        t.check(gBath.deathSalvagePercent() == 80 && gFly.deathSalvagePercent() == 20,
+                "Аварийный контейнер учитывает уровень выбранного челнока");
+        t.check(gBath.shuttleAbilityRank() == 2 && gFly.shuttleAbilityRank() == 0 &&
+                    gBath.shuttleUltRank() == 1 && gFly.shuttleUltRank() == 0,
+                "Ранги умений читаются из прокачки конкретного челнока");
+        t.check(gBath.player.ultCharge == 20 && gFly.player.ultCharge == 15,
+                "Ультимативный контур даёт разный стартовый заряд");
+
+        Profile all;
+        all.bestDepth = 9;
+        all.wins = 2;
+        all.endingsMask = 7;
+        for (int i = 0; i < 4; ++i) all.lore[static_cast<size_t>(i)] = true;
+        for (int sh = 0; sh < SHUTTLE_COUNT; ++sh) {
+            Game spriteGame;
+            spriteGame.newRun(all, sh, 6000u + static_cast<uint64_t>(sh));
+            t.check(spriteGame.playerSprite() == shuttleDefs()[static_cast<size_t>(sh)].shipSprite,
+                    "Челнок " + std::to_string(sh) + ": спрайт соответствует выбранному корпусу");
+        }
+
+        // Interface: per-shuttle purchase, locks and unlock notifications.
+        App app;
+        app.options_.noSave = true;
+        app.profile_ = Profile{};
+        app.profile_.bank = 500;
+        app.setScreen(Screen::Hub);
+        app.hubShuttle_ = SH_DRAGONFLY;
+        const int bankBefore = app.profile_.bank;
+        app.dispatchAction(ACT_HUB_UPGRADE + U_HULL);
+        t.check(app.profile_.bank == bankBefore && app.profile_.upgrades[SH_DRAGONFLY][U_HULL] == 0 &&
+                    !app.hubToast_.empty(),
+                "Док: закрытый челнок нельзя улучшить");
+        app.profile_.bestDepth = 3;
+        app.dispatchAction(ACT_HUB_UPGRADE + U_HULL);
+        t.check(app.profile_.bank == bankBefore - upgradeCost(U_HULL, 0) &&
+                    app.profile_.upgrades[SH_DRAGONFLY][U_HULL] == 1 &&
+                    app.profile_.upgrades[SH_BATH][U_HULL] == 0,
+                "Док: покупка улучшает только выбранный челнок");
+        app.setScreen(Screen::Hub);
+        app.hubShuttle_ = SH_DRAGONFLY;
+        app.dispatchAction(ACT_HUB_DIVE);
+        t.check(app.screen_ == Screen::Shuttle && app.shuttleSelected_ == SH_DRAGONFLY,
+                "Док: выбранный для прокачки челнок предлагается в следующем погружении");
+        app.profile_.lastShuttle = SH_BATH;
+        app.setScreen(Screen::Shuttle);
+        t.check(app.shuttleSelected_ == SH_BATH, "Экран выбора открывает доступный челнок");
+        app.dispatchAction(ACT_SHUTTLE_PICK + SH_GEYSER);
+        t.check(app.shuttleSelected_ == SH_BATH && !app.hubToast_.empty(),
+                "Экран выбора не даёт выбрать закрытый челнок");
+        app.dispatchAction(ACT_SHUTTLE_PICK + SH_DRAGONFLY);
+        t.check(app.shuttleSelected_ == SH_DRAGONFLY, "Экран выбора даёт выбрать открытый челнок");
+        app.profile_.bestDepth = 0;
+        app.screen_ = Screen::Shuttle;
+        app.contractIndex_ = -1;
+        app.shuttleSelected_ = SH_GEYSER;
+        app.profile_.bank = 300;
+        const int blockedBank = app.profile_.bank;
+        bool blockedStart = app.startNewRun();
+        t.check(!blockedStart && app.screen_ == Screen::Shuttle && app.profile_.bank == blockedBank,
+                "Старт погружения заблокирован для закрытого челнока");
+
+        App unlockApp;
+        unlockApp.options_.noSave = true;
+        unlockApp.profile_ = Profile{};
+        unlockApp.game.newRun(unlockApp.profile_, SH_BATH, 424242ULL);
+        unlockApp.screen_ = Screen::Play;
+        unlockApp.game.carriedTritium = 40;
+        t.check(!shuttleUnlocked(unlockApp.profile_, SH_SYMBIONT), "До завершения погружения Симбионт закрыт");
+        unlockApp.finishRun(SummaryKind::Ascent);
+        t.check(shuttleUnlocked(unlockApp.profile_, SH_SYMBIONT) &&
+                    unlockApp.summary_.note.find("СИМБИОНТ") != std::string::npos,
+                "Завершение первого погружения открывает Симбионта и сообщает об этом");
+
+        // Bathyscaphe: hydraulic shield and titanium ram.
+        Profile bp;
+        applySingleUpgrade(bp, SH_BATH, U_ABILITY, 2);
+        applySingleUpgrade(bp, SH_BATH, U_ULTIMATE, 1);
+        Game bg;
+        bg.newRun(bp, SH_BATH, 7001);
+        prepareOpenArena(bg);
+        bg.player.energy = bg.player.maxEnergy;
+        const int bathTurn = bg.turn;
+        bool bathQ = bg.signatureAbility();
+        t.check(bathQ && bg.player.shield == 26 && bg.player.shieldTurns > 0,
+                "Батискаф: [Q] поднимает щит на 26 единиц");
+        t.check(bg.player.abilityCd > 0 && bg.turn == bathTurn + 1, "Батискаф: [Q] тратит ход и уходит на перезарядку");
+        const int shieldBefore = bg.player.shield;
+        const int energyAfterQ = bg.player.energy;
+        bool bathQAgain = bg.signatureAbility();
+        t.check(!bathQAgain && bg.player.energy == energyAfterQ, "Батискаф: [Q] недоступно на перезарядке");
+        bg.enemies.push_back(makeTestEnemy(bg.player.x + 1, bg.player.y, 100, 9, AI::Chaser));
+        bg.enemies.back().aggroed = true;
+        bg.enemies.back().aggro = 8;
+        const int hpBeforeShieldHit = bg.player.hp;
+        bg.waitTurn();
+        t.check(bg.player.hp == hpBeforeShieldHit && bg.player.shield < shieldBefore,
+                "Батискаф: щит поглощает атаку вместо корпуса");
+
+        Game bu;
+        bu.newRun(bp, SH_BATH, 7002);
+        prepareOpenArena(bu);
+        bu.player.energy = bu.player.maxEnergy;
+        bu.player.ultCharge = bu.ultimateChargeNeed();
+        bu.enemies.push_back(makeTestEnemy(bu.player.x + 1, bu.player.y, 200));
+        bu.enemies.push_back(makeTestEnemy(bu.player.x - 2, bu.player.y, 200));
+        const int bathUltRank = bu.shuttleUltRank();
+        const int energyBeforeBathUlt = bu.player.energy;
+        bool bathUlt = bu.ultimateAbility();
+        bool bathUltHurtAll = bu.enemies.size() == 2;
+        bool bathUltStunned = bu.enemies.size() == 2;
+        for (const Enemy& e : bu.enemies) {
+            if (e.hp >= 200) bathUltHurtAll = false;
+            if (e.stun <= 0) bathUltStunned = false;
+        }
+        t.check(bathUlt && bathUltHurtAll, "Батискаф: [X] таранит всех врагов в радиусе 2");
+        t.check(bathUltStunned, "Батискаф: [X] оглушает выживших");
+        t.check(bu.player.shield == 10 + 5 * bathUltRank && bu.player.ultCharge == 4 + bathUltRank,
+                "Батискаф: [X] даёт щит, тратит заряд и начинает накапливать новый");
+        t.check(bu.player.energy == energyBeforeBathUlt - bu.ultimateEnergyCost(),
+                "Батискаф: [X] тратит энергию");
+
+        Game chargeTest;
+        chargeTest.newRun(bp, SH_BATH, 7003);
+        prepareOpenArena(chargeTest);
+        chargeTest.player.ultCharge = 50;
+        const int chargeEnergy = chargeTest.player.energy;
+        bool notCharged = chargeTest.ultimateAbility();
+        t.check(!notCharged && chargeTest.player.ultCharge == 50 && chargeTest.player.energy == chargeEnergy,
+                "Ультиматив недоступен без полного заряда и не тратит энергию");
+        chargeTest.enemies.clear();
+        const int chargeBeforeTurn = chargeTest.player.ultCharge;
+        chargeTest.waitTurn();
+        t.check(chargeTest.player.ultCharge == chargeBeforeTurn + 4 + chargeTest.shuttleUltRank(),
+                "Заряд ультимативного контура растёт каждый ход");
+
+        // Dragonfly: phase dash and salvo.
+        Profile dp;
+        applySingleUpgrade(dp, SH_DRAGONFLY, U_ABILITY, 2);
+        applySingleUpgrade(dp, SH_DRAGONFLY, U_ULTIMATE, 1);
+        Game dg;
+        dg.newRun(dp, SH_DRAGONFLY, 7101);
+        prepareOpenArena(dg);
+        dg.player.energy = dg.player.maxEnergy;
+        const int dpx = dg.player.x, dpy = dg.player.y;
+        bool dashStarted = dg.signatureAbility();
+        t.check(dashStarted && dg.targeting && dg.aimKind == AimKind::Dash,
+                "Стрекоза: [Q] включает выбор клетки для рывка");
+        t.check(dg.aimRange() == 5 && dg.canDashTo(dpx + 5, dpy) && !dg.canDashTo(dpx + 6, dpy),
+                "Стрекоза: дальность рывка растёт от уровня контура");
+        dg.level.at(dpx + 3, dpy).type = TileType::Wall;
+        t.check(dg.canDashTo(dpx + 5, dpy), "Стрекоза: рывок перелетает стену");
+        const int dashEnergy = dg.player.energy;
+        bool dashFired = dg.fireAimedAt(dpx + 5, dpy);
+        t.check(dashFired && dg.player.x == dpx + 5 && dg.player.y == dpy && !dg.targeting,
+                "Стрекоза: рывок переносит челнок в выбранную клетку");
+        t.check(dg.player.energy == dashEnergy - dg.abilityEnergyCost() && dg.player.abilityCd > 0,
+                "Стрекоза: рывок тратит энергию и уходит на перезарядку");
+
+        Game du;
+        du.newRun(dp, SH_DRAGONFLY, 7102);
+        prepareOpenArena(du);
+        du.player.energy = du.player.maxEnergy;
+        du.player.ultCharge = du.ultimateChargeNeed();
+        du.enemies.push_back(makeTestEnemy(du.player.x + 2, du.player.y, 300));
+        du.computeFOV();
+        const int droneUltRank = du.shuttleUltRank();
+        const int droneEnergy = du.player.energy;
+        const int droneTargetHp = du.enemies[0].hp;
+        bool droneUlt = du.ultimateAbility();
+        t.check(droneUlt && du.enemies[0].hp < droneTargetHp, "Стрекоза: [X] поражает видимую цель");
+        t.check(du.player.energy == droneEnergy - du.ultimateEnergyCost() &&
+                    du.player.ultCharge == 4 + droneUltRank,
+                "Стрекоза: [X] тратит энергию и сбрасывает заряд");
+        Game dn;
+        dn.newRun(dp, SH_DRAGONFLY, 7103);
+        prepareOpenArena(dn);
+        dn.player.ultCharge = dn.ultimateChargeNeed();
+        const int dnEnergy = dn.player.energy;
+        const int dnTurn = dn.turn;
+        bool noTargets = dn.ultimateAbility();
+        t.check(!noTargets && dn.player.ultCharge == dn.ultimateChargeNeed() &&
+                    dn.player.energy == dnEnergy && dn.turn == dnTurn,
+                "Стрекоза: [X] без видимых целей не тратит заряд и ход");
+
+        // Nautilus: shadow veil and void harpoon.
+        Profile np;
+        applySingleUpgrade(np, SH_NAUTILUS, U_ABILITY, 1);
+        applySingleUpgrade(np, SH_NAUTILUS, U_ULTIMATE, 2);
+        Game ng;
+        ng.newRun(np, SH_NAUTILUS, 7201);
+        prepareOpenArena(ng);
+        ng.player.energy = ng.player.maxEnergy;
+        ng.enemies.push_back(makeTestEnemy(ng.player.x + 4, ng.player.y, 100, 1, AI::Chaser));
+        ng.enemies.back().aggroed = true;
+        ng.enemies.back().aggro = 6;
+        ng.computeFOV();
+        bool veil = ng.signatureAbility();
+        t.check(veil && ng.player.stealthTurns == 3 && ng.player.abilityCd > 0,
+                "Наутилус: покров после хода врагов держится ещё 3 хода");
+        t.check(!ng.enemies[0].aggroed, "Наутилус: враг теряет след при активации покрова");
+        Game nu;
+        nu.newRun(np, SH_NAUTILUS, 7202);
+        prepareOpenArena(nu);
+        nu.player.energy = nu.player.maxEnergy;
+        nu.player.ultCharge = nu.ultimateChargeNeed();
+        nu.enemies.push_back(makeTestEnemy(nu.player.x + 3, nu.player.y, 300));
+        nu.computeFOV();
+        const int nautilusUltRank = nu.shuttleUltRank();
+        bool voidStarted = nu.ultimateAbility();
+        t.check(voidStarted && nu.targeting && nu.aimKind == AimKind::VoidHarpoon,
+                "Наутилус: [X] включает прицеливание лучом");
+        const int voidEnergy = nu.player.energy;
+        const int voidHp = nu.enemies[0].hp;
+        bool voidFired = nu.fireAimedAt(nu.player.x + 5, nu.player.y);
+        t.check(voidFired && !nu.targeting && nu.enemies[0].hp < voidHp && nu.enemies[0].stun > 0,
+                "Наутилус: гарпун пустоты пробивает цель и оглушает её");
+        t.check(nu.player.energy == voidEnergy - nu.ultimateEnergyCost() &&
+                    nu.player.ultCharge == 4 + nautilusUltRank,
+                "Наутилус: [X] тратит энергию и сбрасывает заряд");
+        Game nz;
+        nz.newRun(np, SH_NAUTILUS, 7203);
+        prepareOpenArena(nz);
+        nz.player.ultCharge = nz.ultimateChargeNeed();
+        bool missStarted = nz.ultimateAbility();
+        const int missCharge = nz.player.ultCharge;
+        const int missTurn = nz.turn;
+        bool missed = nz.fireAimedAt(nz.player.x + 2, nz.player.y);
+        t.check(missStarted && !missed && nz.player.ultCharge == missCharge && nz.turn == missTurn,
+                "Наутилус: промах [X] не тратит заряд и ход");
+        nz.cancelAim();
+
+        // Symbiont: spore cocoon and abyssal bloom.
+        Profile sp;
+        applySingleUpgrade(sp, SH_SYMBIONT, U_ABILITY, 1);
+        applySingleUpgrade(sp, SH_SYMBIONT, U_ULTIMATE, 1);
+        Game sg;
+        sg.newRun(sp, SH_SYMBIONT, 7301);
+        prepareOpenArena(sg);
+        sg.player.maxHp = 200;
+        sg.player.hp = 50;
+        sg.player.poison = 3;
+        sg.player.fear = 2;
+        sg.enemies.push_back(makeTestEnemy(sg.player.x + 1, sg.player.y, 300));
+        bool cocoon = sg.signatureAbility();
+        t.check(cocoon && sg.player.hp == 67 && sg.player.poison == 0 && sg.player.fear == 0,
+                "Симбионт: [Q] лечит на 17 и снимает яд со страхом");
+        t.check(sg.enemies[0].poisonDmg == 2 && sg.enemies[0].hp == 298,
+                "Симбионт: [Q] отравляет врагов рядом");
+        Game su;
+        su.newRun(sp, SH_SYMBIONT, 7302);
+        prepareOpenArena(su);
+        su.player.maxHp = 200;
+        su.player.hp = 50;
+        su.player.poison = 3;
+        su.player.fear = 2;
+        su.player.blind = 2;
+        su.player.energy = su.player.maxEnergy;
+        su.player.ultCharge = su.ultimateChargeNeed();
+        su.enemies.push_back(makeTestEnemy(su.player.x + 2, su.player.y, 300));
+        su.enemies.push_back(makeTestEnemy(su.player.x - 2, su.player.y, 300));
+        su.computeFOV();
+        const int symbUltRank = su.shuttleUltRank();
+        const int symbEnergy = su.player.energy;
+        bool bloom = su.ultimateAbility();
+        t.check(bloom && su.player.hp == 50 + (30 + 8 * symbUltRank) + (4 + 2 * symbUltRank) &&
+                    su.player.poison == 0 && su.player.fear == 0 && su.player.blind == 0,
+                "Симбионт: [X] лечит, снимает эффекты и запускает регенерацию");
+        t.check(su.player.symbiosisTurns == 3 && su.player.symbiosisHeal == 4 + 2 * symbUltRank,
+                "Симбионт: регенерация [X] действует четыре хода");
+        bool bloomPoisoned = su.enemies.size() == 2;
+        for (const Enemy& e : su.enemies) {
+            if (e.poisonDmg != 2 + symbUltRank || e.hp >= 300) bloomPoisoned = false;
+        }
+        t.check(bloomPoisoned, "Симбионт: [X] отравляет всех вокруг");
+        t.check(su.player.energy == symbEnergy - su.ultimateEnergyCost() &&
+                    su.player.ultCharge == 4 + symbUltRank,
+                "Симбионт: [X] тратит энергию и сбрасывает заряд");
+
+        // Geyser: thermal lance and eruption.
+        Profile gp;
+        applySingleUpgrade(gp, SH_GEYSER, U_ABILITY, 2);
+        applySingleUpgrade(gp, SH_GEYSER, U_ULTIMATE, 1);
+        Game gg;
+        gg.newRun(gp, SH_GEYSER, 7401);
+        prepareOpenArena(gg);
+        gg.player.energy = gg.player.maxEnergy;
+        gg.enemies.push_back(makeTestEnemy(gg.player.x + 1, gg.player.y, 300));
+        gg.enemies.push_back(makeTestEnemy(gg.player.x + 3, gg.player.y, 300));
+        gg.computeFOV();
+        bool lanceStarted = gg.signatureAbility();
+        t.check(lanceStarted && gg.targeting && gg.aimKind == AimKind::ThermalLance && gg.aimRange() == 6,
+                "Гейзер: [Q] включает прицеливание термозалпом");
+        const int ggHp1 = gg.enemies[0].hp, ggHp2 = gg.enemies[1].hp;
+        const int ggEnergy = gg.player.energy;
+        bool lanceFired = gg.fireAimedAt(gg.player.x + 5, gg.player.y);
+        t.check(lanceFired && gg.enemies.size() == 2 && gg.enemies[0].hp < ggHp1 && gg.enemies[1].hp < ggHp2,
+                "Гейзер: [Q] прожигает всех врагов на линии");
+        t.check(gg.enemies[0].burn > 0 && gg.enemies[0].burnDmg == 4,
+                "Гейзер: [Q] поджигает цель усиленным горением");
+        t.check(gg.player.energy == ggEnergy - gg.abilityEnergyCost() && gg.player.abilityCd > 0,
+                "Гейзер: [Q] тратит энергию и уходит на перезарядку");
+        Game gu;
+        gu.newRun(gp, SH_GEYSER, 7402);
+        prepareOpenArena(gu);
+        gu.player.energy = gu.player.maxEnergy;
+        gu.player.ultCharge = gu.ultimateChargeNeed();
+        gu.enemies.push_back(makeTestEnemy(gu.player.x + 2, gu.player.y, 300));
+        gu.enemies.push_back(makeTestEnemy(gu.player.x - 2, gu.player.y, 300));
+        gu.computeFOV();
+        const int geoUltRank = gu.shuttleUltRank();
+        const int geoEnergy = gu.player.energy;
+        const int geoHp1 = gu.enemies[0].hp, geoHp2 = gu.enemies[1].hp;
+        bool eruption = gu.ultimateAbility();
+        t.check(eruption && gu.enemies.size() == 2 && gu.enemies[0].hp < geoHp1 && gu.enemies[1].hp < geoHp2,
+                "Гейзер: [X] извержение накрывает радиус 3");
+        t.check(gu.enemies[0].burn > 0 && gu.enemies[0].burnDmg == 3 + geoUltRank,
+                "Гейзер: [X] оставляет горящие цели");
+        t.check(gu.player.energy == geoEnergy - gu.ultimateEnergyCost() && gu.player.ultCharge == 4 + geoUltRank,
+                "Гейзер: [X] тратит энергию и сбрасывает заряд");
+    }
+
     // --- Balance / bot diagnostics ----------------------------------------
-    t.report << "\n[11] Автопилот (диагностика баланса)\n";
+    t.report << "\n[12] Автопилот (диагностика баланса)\n";
     {
         Profile maxed;
-        maxed.upgrades = {5, 5, 4, 4, 2};
+        setAllUpgrades(maxed, {5, 5, 4, 4, 2, 3, 3});
         for (int i = 0; i < 16; ++i) maxed.lore[static_cast<size_t>(i)] = true;
         int reached = 0, died = 0;
         for (int s = 0; s < 5; ++s) {
@@ -1318,7 +1761,7 @@ int runSelfTestMode(const std::string& reportPath) {
     // Medium-profile bot just to make sure normal runs do not crash and progress.
     {
         Profile mid;
-        mid.upgrades = {2, 2, 2, 1, 1};
+        setAllUpgrades(mid, {2, 2, 2, 1, 1, 1, 1});
         BotOutcome o = runBot(mid, 0, 0x1234ABCDULL, 4000);
         t.report << "  Средний профиль: глубина " << o.deepestSector << "/9, ходов " << o.turns
                  << ", гибель: " << (o.died ? "да" : "нет") << "\n";
@@ -1383,7 +1826,7 @@ void runScreenshotTour(App& app, const std::string& directory) {
 
     app.setScreen(Screen::Hub);
     app.time_ = 3.9f;
-    app.setHubToast("БРОНЯ КОРПУСА улучшена: уровень 3 / 5.");
+    app.setHubToast("БАТИСКАФ · БРОНЯ КОРПУСА: уровень 3 / 5.");
     shot(app, directory, "03_hub");
 
     app.openArchive(Screen::Hub);
@@ -1551,6 +1994,18 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.snapCamera();
     app.time_ = 7.0f;
     shot(app, directory, "18_core_defense");
+
+    // A different hull for the next dive: sprite and [Q]/[X] must match the choice.
+    app.contractIndex_ = -1;
+    app.shuttleSelected_ = SH_GEYSER;
+    app.options_.seed = 20261221ULL;
+    app.startNewRun();
+    app.game.player.energy = app.game.player.maxEnergy;
+    app.game.player.ultCharge = app.game.ultimateChargeNeed();
+    app.snapCamera();
+    app.time_ = 7.2f;
+    shot(app, directory, "19_play_geyser");
+
     app.contractIndex_ = -1;
     app.setScreen(Screen::Menu);
 }

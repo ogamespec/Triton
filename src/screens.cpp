@@ -333,61 +333,95 @@ void App::drawShuttle() {
     gfx_.fillRect(Rect{48, 124, 1184, 1}, withAlpha(pal::Border, 200));
 
     const auto& shuttles = shuttleDefs();
-    const float cw = 224.0f, ch = 396.0f, gap = 16.0f, y0 = 138.0f, x0 = 48.0f;
+    const float cw = 224.0f, ch = 478.0f, gap = 16.0f, y0 = 134.0f, x0 = 48.0f;
     for (int i = 0; i < static_cast<int>(shuttles.size()); ++i) {
         const ShuttleDef& sh = shuttles[static_cast<size_t>(i)];
         Rect r{x0 + i * (cw + gap), y0, cw, ch};
-        bool sel = (i == shuttleSelected_);
-        bool hover = gfx_.mouseIn(r);
-        gfx_.fillRect(r, sel ? rgba(9, 36, 46, 246) : (hover ? pal::PanelHi : rgba(5, 20, 29, 232)));
-        if (sel) gfx_.glow(r.cx(), r.y + ch * 0.42f, 200.0f, withAlpha(pal::Cyan, 34), 1.0f);
-        gfx_.rectOutline(r, sel ? pal::CyanBright : (hover ? pal::BorderHi : pal::Border), sel ? 2.0f : 1.0f);
-        gfx_.fillRect(Rect{r.x, r.y, r.w, 3}, sel ? pal::CyanBright : (hover ? pal::Cyan : pal::Teal));
-        if (sel) gfx_.cornerBrackets(r, pal::CyanBright, 12.0f, 2.0f);
+        const bool unlocked = shuttleUnlocked(profile_, i);
+        bool sel = (i == shuttleSelected_) && unlocked;
+        bool hover = unlocked && gfx_.mouseIn(r);
+        gfx_.fillRect(r, !unlocked ? rgba(3, 10, 16, 235)
+                                  : (sel ? rgba(9, 36, 46, 246) : (hover ? pal::PanelHi : rgba(5, 20, 29, 232))));
+        if (sel) gfx_.glow(r.cx(), r.y + ch * 0.36f, 200.0f, withAlpha(sh.accent, 38), 1.0f);
+        gfx_.rectOutline(r, sel ? sh.accent : (!unlocked ? pal::Border : (hover ? pal::BorderHi : pal::Border)),
+                         sel ? 2.0f : 1.0f);
+        gfx_.fillRect(Rect{r.x, r.y, r.w, 3},
+                      !unlocked ? pal::TextMuted : (sel ? sh.accent : (hover ? pal::Cyan : pal::Teal)));
+        if (sel) gfx_.cornerBrackets(r, sh.accent, 12.0f, 2.0f);
 
         float tx = r.x + 14.0f, ty = r.y + 13.0f;
-        gfx_.text(FontId::Pixel, 17, tx, ty, pal::Cyan, fmt("%02d // КЛАСС", i + 1));
-        gfx_.text(FontId::Bold, 26, tx, ty + 24, sel ? pal::White : pal::Text, sh.name, TextAlign::Left, true);
-        gfx_.textWrapped(FontId::Regular, 14, tx, ty + 60, cw - 28, pal::TextDim, sh.role, 2.0f);
+        gfx_.text(FontId::Pixel, 16, tx, ty, unlocked ? sh.accent : pal::TextMuted, fmt("%02d // КЛАСС", i + 1));
+        gfx_.text(FontId::Bold, 24, tx, ty + 23, sel ? pal::White : (unlocked ? pal::Text : pal::TextMuted), sh.name,
+                  TextAlign::Left, true);
+        float roleH = gfx_.textWrapped(FontId::Regular, 13, tx, ty + 59, cw - 28,
+                                       unlocked ? pal::TextDim : pal::TextMuted, sh.role, 1.5f);
+        (void)roleH;
 
-        float spriteBottom = r.y + 178.0f;
-        gfx_.glow(r.cx(), spriteBottom - 30.0f, 78.0f, withAlpha(sel ? pal::Cyan : pal::Teal, sel ? 80 : 38), 1.0f);
-        gfx_.spriteAnchored(sh.shipSprite, r.cx(), spriteBottom, 2.15f,
-                            sel ? pal::White : rgba(205, 225, 230, 255));
-        gfx_.fillRect(Rect{tx, r.y + 190, cw - 28, 1}, withAlpha(pal::Border, 210));
+        float spriteBottom = r.y + 164.0f;
+        gfx_.glow(r.cx(), spriteBottom - 30.0f, 78.0f,
+                  withAlpha(unlocked ? (sel ? sh.accent : pal::Teal) : pal::TextMuted, sel ? 80 : 38), 1.0f);
+        gfx_.spriteAnchored(sh.shipSprite, r.cx(), spriteBottom, 2.0f,
+                            !unlocked ? rgba(105, 125, 135, 255) : (sel ? pal::White : rgba(205, 225, 230, 255)));
+        gfx_.fillRect(Rect{tx, r.y + 178, cw - 28, 1}, withAlpha(pal::Border, 210));
 
-        float yDesc = r.y + 200.0f;
-        float hDesc = gfx_.textWrapped(FontId::Regular, 15, tx, yDesc, cw - 28, pal::TextDim, sh.desc, 2.2f);
-        float yBonus = std::max(r.y + 286.0f, yDesc + hDesc + 6.0f);
-        if (yBonus > r.y + 294.0f) yBonus = r.y + 294.0f;
-        const std::string* bonuses[3] = {&sh.bonus1, &sh.bonus2, &sh.bonus3};
-        for (int k = 0; k < 3; ++k) {
-            const std::string& b = *bonuses[k];
-            if (b.empty()) continue;
-            Color bc = isNegativeBonus(b) ? pal::Red : pal::Green;
-            float bh = gfx_.textWrapped(FontId::Pixel, 19, tx, yBonus, cw - 28, bc, b, 1.0f);
-            yBonus += bh + 2.0f;
+        float descH = gfx_.textWrapped(FontId::Regular, 13, tx, r.y + 186, cw - 28,
+                                       unlocked ? pal::TextDim : pal::TextMuted, sh.desc, 1.6f);
+        float y = r.y + 186 + descH + 8.0f;
+        if (!unlocked) {
+            gfx_.fillRect(Rect{tx, y, cw - 28, 1}, withAlpha(pal::Border, 200));
+            y += 12.0f;
+            gfx_.text(FontId::Pixel, 18, tx, y, pal::Amber, "ЧЕЛНОК ЗАКРЫТ");
+            y += 26.0f;
+            float reqH = gfx_.textWrapped(FontId::Regular, 14, tx, y, cw - 28, pal::Text, sh.unlockDesc, 2.0f);
+            y += reqH + 8.0f;
+            gfx_.text(FontId::Pixel, 15, tx, y, pal::Amber, shuttleUnlockProgressText(profile_, i));
+            y += 28.0f;
+            gfx_.fillRect(Rect{tx, y, cw - 28, 1}, withAlpha(pal::Border, 180));
+            y += 9.0f;
+            gfx_.textWrapped(FontId::Pixel, 13, tx, y, cw - 28, pal::TextMuted,
+                             fmt("ОТКРОЕТСЯ: [Q] %s · [X] %s", sh.abilityName.c_str(), sh.ultimateName.c_str()), 1.2f);
+        } else {
+            const std::string* bonuses[3] = {&sh.bonus1, &sh.bonus2, &sh.bonus3};
+            for (int k = 0; k < 3; ++k) {
+                const std::string& b = *bonuses[k];
+                if (b.empty()) continue;
+                Color bc = isNegativeBonus(b) ? pal::Red : pal::Green;
+                float bh = gfx_.textWrapped(FontId::Pixel, 15, tx, y, cw - 28, bc, b, 0.8f);
+                y += bh + 1.0f;
+            }
+            y += 5.0f;
+            gfx_.fillRect(Rect{tx, y, cw - 28, 1}, withAlpha(pal::Border, 200));
+            y += 8.0f;
+            auto abilityBlock = [&](const char* key, const std::string& nm, const std::string& ds) {
+                float h = gfx_.textWrapped(FontId::Pixel, 15, tx, y, cw - 28, sh.accent,
+                                           fmt("[%s] %s", key, nm.c_str()), 0.8f);
+                y += h + 1.0f;
+                float dh = gfx_.textWrapped(FontId::Regular, 12, tx, y, cw - 28, pal::TextDim, ds, 1.2f);
+                y += dh + 5.0f;
+            };
+            abilityBlock("Q", sh.abilityName, sh.abilityDesc);
+            abilityBlock("X", sh.ultimateName, sh.ultimateDesc);
         }
         if (sel) {
-            gfx_.circle(r.x + r.w - 22.0f, r.y + 24.0f, 8.0f, pal::Cyan);
+            gfx_.circle(r.x + r.w - 22.0f, r.y + 24.0f, 8.0f, sh.accent);
             gfx_.circle(r.x + r.w - 22.0f, r.y + 24.0f, 4.0f, pal::BgDeep);
+        } else if (!unlocked) {
+            gfx_.sprite(SpriteId::IconLock, r.x + r.w - 30.0f, r.y + 16.0f, 0.95f, pal::Red);
         }
         gfx_.hitRegion(r, ACT_SHUTTLE_PICK + i, true);
     }
 
-    Rect brief{48, 548, 1184, 78};
-    gfx_.panel(brief, rgba(5, 17, 25, 232), pal::Border, true);
-    gfx_.text(FontId::Pixel, 21, brief.x + 18, brief.y + 10, pal::Cyan,
-              contract ? "БРИФИНГ ТРАНСПОРТНОЙ КОМПАНИИ" : "БРИФИНГ КАПИТАНА ТОРРЕС");
     const std::string briefText =
         contract ? fmt("%s Фрахт: %d трития.", contract->objective.c_str(), contract->fee)
                  : std::string("«У тебя один челнок, девять секторов и один шанс услышать, что поёт в глубине. Не "
                                "заставляй меня ждать ещё одну потерянную экспедицию.»");
-    gfx_.textWrapped(FontId::Regular, 17, brief.x + 18, brief.y + 36, brief.w - 36, pal::Text,
-                     briefText, 3.0f);
+    gfx_.text(FontId::Pixel, 15, 48, 619, pal::TextDim,
+              contract ? "БРИФИНГ ТРАНСПОРТНОЙ КОМПАНИИ" : "БРИФИНГ КАПИТАНА ТОРРЕС");
+    gfx_.textWrapped(FontId::Regular, 14, 286, 619, 946, pal::Text, briefText, 1.5f);
 
+    const bool selectedUnlocked = shuttleUnlocked(profile_, shuttleSelected_);
     gfx_.button(Rect{48, 644, 340, 50}, contract ? "ПОДПИСАТЬ [Enter]" : "НАЧАТЬ ПОГРУЖЕНИЕ [Enter]",
-                ACT_SHUTTLE_START, ButtonStyle::Primary, true, 22);
+                ACT_SHUTTLE_START, ButtonStyle::Primary, selectedUnlocked, 22);
     gfx_.button(Rect{402, 644, 150, 50}, "НАЗАД [Esc]", ACT_SHUTTLE_BACK, ButtonStyle::Ghost, true, 20);
     gfx_.text(FontId::Pixel, 20, 1232, 660, pal::TextDim,
               contract ? fmt("ВЫБРАН: %s // ГОТОВ К СТАРТУ",
@@ -400,7 +434,7 @@ void App::drawShuttle() {
         Rect tr{640 - tw * 0.5f, 120, tw, 34};
         gfx_.fillRect(tr, rgba(8, 38, 46, 245));
         gfx_.rectOutline(tr, pal::BorderHi, 1.0f);
-        gfx_.text(FontId::Pixel, 21, tr.cx(), tr.y + 6, pal::CyanBright, hubToast_, TextAlign::Center, true);
+        gfx_.text(FontId::Pixel, 21, tr.cx(), tr.y + 6, hubToastColor_, hubToast_, TextAlign::Center, true);
     }
 }
 
@@ -422,47 +456,82 @@ void App::drawHub() {
     gfx_.text(FontId::Pixel, 17, 1232, 76, pal::TextDim, "ТРИТИЙ НА СКЛАДЕ", TextAlign::Right);
     gfx_.fillRect(Rect{48, 108, 1184, 1}, withAlpha(pal::Border, 200));
 
+    const int hubSh = clampInt(hubShuttle_, 0, static_cast<int>(shuttleDefs().size()) - 1);
+    const ShuttleDef& hubDef = shuttleDefs()[static_cast<size_t>(hubSh)];
+    const bool hubUnlocked = shuttleUnlocked(profile_, hubSh);
     gfx_.text(FontId::Pixel, 24, 48, 124, pal::Cyan, "МОДЕРНИЗАЦИЯ ЧЕЛНОКА");
-    if (hubToastTime_ <= 0.0f)
-        gfx_.text(FontId::Pixel, 16, 808, 128, pal::TextMuted, "1–5 — БЫСТРАЯ ПОКУПКА", TextAlign::Right);
+    if (hubToastTime_ > 0.0f && !hubToast_.empty()) {
+        int fs = 16;
+        while (fs > 11 && gfx_.textWidth(FontId::Pixel, fs, hubToast_) > 470.0f) --fs;
+        gfx_.text(FontId::Pixel, fs, 808, 128, hubToastColor_, hubToast_, TextAlign::Right);
+    } else {
+        gfx_.text(FontId::Pixel, 15, 808, 128, pal::TextMuted, "1–7 — ПОКУПКА · ←→ — ЧЕЛНОК", TextAlign::Right);
+    }
+
+    // Shuttle tabs: every shuttle has its own upgrade track.
+    const float tabX = 48.0f, tabY = 150.0f, tabW = 146.0f, tabH = 44.0f, tabGap = 7.5f;
+    for (int i = 0; i < static_cast<int>(shuttleDefs().size()); ++i) {
+        const ShuttleDef& sh = shuttleDefs()[static_cast<size_t>(i)];
+        const bool locked = !shuttleUnlocked(profile_, i);
+        const bool sel = (i == hubSh);
+        Rect r{tabX + i * (tabW + tabGap), tabY, tabW, tabH};
+        bool hover = gfx_.mouseIn(r);
+        gfx_.fillRect(r, sel ? rgba(9, 36, 46, 246)
+                             : (locked ? rgba(4, 12, 18, 225)
+                                       : (hover ? pal::PanelHi : rgba(6, 21, 30, 232))));
+        gfx_.rectOutline(r, sel ? (locked ? pal::BorderHi : sh.accent)
+                                : (hover ? pal::BorderHi : pal::Border),
+                         sel ? 2.0f : 1.0f);
+        gfx_.fillRect(Rect{r.x, r.y, r.w, 3}, locked ? pal::TextMuted : (sel ? sh.accent : pal::Teal));
+        gfx_.text(FontId::Pixel, 19, r.x + 10, r.y + 6,
+                  locked ? pal::TextMuted : (sel ? pal::White : pal::Text), sh.name);
+        gfx_.text(FontId::Pixel, 14, r.x + 10, r.y + 26,
+                  locked ? pal::Amber : (sel ? sh.accent : pal::TextDim),
+                  locked ? std::string("ЗАКРЫТ") : fmt("УР. %d", totalShuttleUpgrades(profile_, i)));
+        if (locked) gfx_.sprite(SpriteId::IconLock, r.x + r.w - 24.0f, r.y + 8.0f, 0.8f, pal::TextMuted);
+        gfx_.hitRegion(r, ACT_HUB_SHUTTLE + i, true);
+    }
 
     const auto& upgDefs = upgradeDefs();
     for (int i = 0; i < U_COUNT; ++i) {
         const UpgradeDef& def = upgDefs[static_cast<size_t>(i)];
-        int lvl = profile_.upgrades[static_cast<size_t>(i)];
+        int lvl = profile_.upgrades[static_cast<size_t>(hubSh)][static_cast<size_t>(i)];
         int cost = upgradeCost(i, lvl);
         bool maxed = lvl >= def.maxLevel;
-        bool canBuy = !maxed && profile_.bank >= cost;
-        Rect r{48, 164 + i * 86, 760, 78};
+        bool canBuy = hubUnlocked && !maxed && profile_.bank >= cost;
+        Rect r{48, 204 + i * 53, 760, 50};
         bool hover = gfx_.mouseIn(r);
         gfx_.fillRect(r, (hover && canBuy) ? pal::PanelHi : rgba(6, 21, 30, 228));
         gfx_.rectOutline(r, (hover && canBuy) ? pal::BorderHi : pal::Border, 1.0f);
+        gfx_.fillRect(Rect{r.x, r.y, 3, r.h}, hubUnlocked ? hubDef.accent : pal::TextMuted);
         if (hover && canBuy) gfx_.fillRect(Rect{r.x, r.y, 3, r.h}, pal::CyanBright);
 
-        Rect iconFrame{r.x + 12, r.y + 15, 48, 48};
+        Rect iconFrame{r.x + 10, r.y + 7, 36, 36};
         gfx_.fillRect(iconFrame, rgba(4, 14, 21, 242));
         gfx_.rectOutline(iconFrame, pal::Border, 1.0f);
-        gfx_.glow(iconFrame.cx(), iconFrame.cy(), 38.0f, withAlpha(canBuy ? pal::Cyan : pal::TextMuted, 34), 1.0f);
-        gfx_.sprite(def.icon, iconFrame.cx() - 14.0f, iconFrame.cy() - 14.0f, 2.0f,
+        gfx_.glow(iconFrame.cx(), iconFrame.cy(), 30.0f, withAlpha(canBuy ? pal::Cyan : pal::TextMuted, 34), 1.0f);
+        gfx_.sprite(def.icon, iconFrame.cx() - 11.9f, iconFrame.cy() - 11.9f, 1.7f,
                     canBuy ? Color{255, 255, 255, 255} : rgba(120, 140, 150, 255));
 
-        gfx_.text(FontId::Bold, 21, r.x + 72, r.y + 9, canBuy ? pal::White : pal::Text, def.name, TextAlign::Left,
+        gfx_.text(FontId::Bold, 19, r.x + 56, r.y + 5, canBuy ? pal::White : (hubUnlocked ? pal::Text : pal::TextMuted),
+                  def.name, TextAlign::Left,
                   true);
-        gfx_.textWrapped(FontId::Regular, 15, r.x + 72, r.y + 38, 400, pal::TextDim, def.desc, 2.0f);
+        gfx_.textWrapped(FontId::Regular, 13, r.x + 56, r.y + 28, 360, hubUnlocked ? pal::TextDim : pal::TextMuted,
+                         def.desc, 1.2f);
 
         for (int k = 0; k < def.maxLevel; ++k) {
-            Rect pip{r.x + 486 + k * 16.0f, r.y + 17, 11, 11};
+            Rect pip{r.x + 438 + k * 16.0f, r.y + 8, 11, 11};
             gfx_.fillRect(pip, k < lvl ? pal::Cyan : rgba(12, 34, 44, 255));
             gfx_.rectOutline(pip, k < lvl ? pal::CyanBright : pal::Border, 1.0f);
         }
-        gfx_.text(FontId::Pixel, 17, r.x + 486, r.y + 38, pal::TextDim, fmt("УРОВЕНЬ %d / %d", lvl, def.maxLevel));
-        std::string label = maxed ? "МАКС." : fmt("КУПИТЬ %d", cost);
-        gfx_.button(Rect{r.x + 620, r.y + 19, 126, 40}, label, ACT_HUB_UPGRADE + i, ButtonStyle::Primary, canBuy, 18);
-        gfx_.hitRegion(r, ACT_HUB_UPGRADE + i, canBuy);
+        gfx_.text(FontId::Pixel, 15, r.x + 438, r.y + 26, pal::TextDim, fmt("УР. %d / %d", lvl, def.maxLevel));
+        std::string label = !hubUnlocked ? "ЗАКРЫТО" : (maxed ? "МАКС." : fmt("КУПИТЬ %d", cost));
+        gfx_.button(Rect{r.x + 620, r.y + 8, 126, 34}, label, ACT_HUB_UPGRADE + i, ButtonStyle::Primary, canBuy, 17);
+        gfx_.hitRegion(r, ACT_HUB_UPGRADE + i, hubUnlocked && !maxed);
     }
 
     // Station condition panel.
-    Rect st{48, 596, 760, 100};
+    Rect st{48, 584, 760, 108};
     gfx_.panel(st, rgba(5, 18, 27, 228), pal::Border, true);
     gfx_.text(FontId::Pixel, 20, st.x + 16, st.y + 9, pal::Cyan, "СОСТОЯНИЕ СТАНЦИИ");
     int energyPct = clampInt(18 + profile_.bank / 12, 18, 95);
@@ -516,37 +585,41 @@ void App::drawHub() {
     gfx_.text(FontId::Pixel, 17, pa.x + 16, pa.y + 184, pal::TextDim,
               fmt("ВСЕГО ВЫНЕСЕНО: %d ТРИТИЯ", profile_.totalExtracted));
 
-    // Station signal quote.
-    Rect pb{824, 342, 408, 144};
-    gfx_.panel(pb, rgba(5, 18, 27, 230), pal::Border, true);
-    gfx_.text(FontId::Pixel, 22, pb.x + 16, pb.y + 11, pal::Cyan, "СИГНАЛ СТАНЦИИ");
-    static const char* quotes[4] = {
-        "«Запасы на критическом уровне. Если следующий челнок вернётся пустым, нам конец.»",
-        "«Инженеры снова слышали этот шёпот в системах связи. Говорят, это помехи от трития...»",
-        "«Он снова идёт вниз. Безумие. Но, может, именно безумцы и вытащат нас отсюда.»",
-        "«Тритиевое свечение в глубине похоже на город. Только вот город этот не спит.»",
-    };
-    int qi = (profile_.runs + loreCount + profile_.bestDepth) % 4;
-    gfx_.textWrapped(FontId::Regular, 17, pb.x + 16, pb.y + 42, pb.w - 32, pal::Text, quotes[qi], 4.0f);
+    // Abilities of the selected shuttle.
+    Rect ab{824, 342, 408, 150};
+    gfx_.panel(ab, rgba(5, 18, 27, 230), pal::Border, true);
+    gfx_.text(FontId::Pixel, 20, ab.x + 14, ab.y + 9, pal::Cyan, "УМЕНИЯ ЧЕЛНОКА");
+    if (!hubUnlocked) {
+        gfx_.text(FontId::Bold, 20, ab.x + 14, ab.y + 42, pal::Red, "ЧЕЛНОК ЗАКРЫТ");
+        gfx_.textWrapped(FontId::Regular, 16, ab.x + 14, ab.y + 70, ab.w - 68, pal::Text, hubDef.unlockDesc, 2.0f);
+        gfx_.text(FontId::Pixel, 17, ab.x + 14, ab.y + 116, pal::Amber, shuttleUnlockProgressText(profile_, hubSh));
+        gfx_.sprite(SpriteId::IconLock, ab.right() - 48.0f, ab.y + 56.0f, 1.2f, pal::Red);
+    } else {
+        float y = ab.y + 34.0f;
+        auto drawAbilityBlock = [&](const char* key, const std::string& nm, const std::string& ds, int rank) {
+            gfx_.text(FontId::Pixel, 17, ab.x + 14, y, hubDef.accent, fmt("[%s] %s", key, nm.c_str()));
+            gfx_.text(FontId::Pixel, 15, ab.right() - 14, y + 2, pal::TextDim, fmt("УР. %d / 3", rank),
+                      TextAlign::Right);
+            float dh = gfx_.textWrapped(FontId::Regular, 12, ab.x + 14, y + 19, ab.w - 28, pal::TextDim, ds, 1.2f);
+            y += 19.0f + dh + 3.0f;
+        };
+        drawAbilityBlock("Q", hubDef.abilityName, hubDef.abilityDesc,
+                         profile_.upgrades[static_cast<size_t>(hubSh)][U_ABILITY]);
+        drawAbilityBlock("X", hubDef.ultimateName, hubDef.ultimateDesc,
+                         profile_.upgrades[static_cast<size_t>(hubSh)][U_ULTIMATE]);
+    }
 
-    gfx_.button(Rect{824, 496, 408, 54}, "НОВОЕ ПОГРУЖЕНИЕ [Enter]", ACT_HUB_DIVE, ButtonStyle::Primary, true, 22);
-    gfx_.button(Rect{824, 558, 197, 44}, "АРХИВ [A]", ACT_HUB_ARCHIVE, ButtonStyle::Ghost, true, 19);
-    gfx_.button(Rect{1035, 558, 197, 44}, "В МЕНЮ [Esc]", ACT_HUB_MENU, ButtonStyle::Ghost, true, 19);
+    gfx_.button(Rect{824, 500, 408, 54}, "НОВОЕ ПОГРУЖЕНИЕ [Enter]", ACT_HUB_DIVE, ButtonStyle::Primary, true, 22);
+    gfx_.button(Rect{824, 562, 197, 44}, "АРХИВ [A]", ACT_HUB_ARCHIVE, ButtonStyle::Ghost, true, 19);
+    gfx_.button(Rect{1035, 562, 197, 44}, "В МЕНЮ [Esc]", ACT_HUB_MENU, ButtonStyle::Ghost, true, 19);
     gfx_.text(FontId::Pixel, 16, 1232, 612, pal::TextMuted, "F10 — ЗВУК · F11 — ПОЛНЫЙ ЭКРАН", TextAlign::Right);
 
     Rect tip{824, 630, 408, 66};
     gfx_.panel(tip, rgba(5, 18, 27, 224), pal::Border, false);
     gfx_.text(FontId::Pixel, 18, tip.x + 14, tip.y + 7, pal::Cyan, "СОВЕТ");
     gfx_.textWrapped(FontId::Regular, 15, tip.x + 14, tip.y + 28, tip.w - 28, pal::TextDim,
-                     "Сонар (G) подсвечивает врагов сквозь стены и отключает механических стражей на два хода.", 2.0f);
+                     "Улучшения покупаются отдельно для каждого челнока. [Q] и [X] зависят от выбранного корпуса.", 2.0f);
 
-    if (hubToastTime_ > 0.0f && !hubToast_.empty()) {
-        float tw = gfx_.textWidth(FontId::Pixel, 21, hubToast_) + 36.0f;
-        Rect tr{640 - tw * 0.5f, 116, tw, 34};
-        gfx_.fillRect(tr, rgba(8, 38, 46, 245));
-        gfx_.rectOutline(tr, pal::BorderHi, 1.0f);
-        gfx_.text(FontId::Pixel, 21, tr.cx(), tr.y + 6, pal::CyanBright, hubToast_, TextAlign::Center, true);
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -661,7 +734,7 @@ void App::drawContracts() {
         Rect tr{640 - tw * 0.5f, 602, tw, 30};
         gfx_.fillRect(tr, rgba(8, 38, 46, 245));
         gfx_.rectOutline(tr, pal::BorderHi, 1.0f);
-        gfx_.text(FontId::Pixel, 19, tr.cx(), tr.y + 5, pal::CyanBright, hubToast_, TextAlign::Center, true);
+        gfx_.text(FontId::Pixel, 19, tr.cx(), tr.y + 5, hubToastColor_, hubToast_, TextAlign::Center, true);
     }
 }
 
@@ -800,6 +873,8 @@ void App::drawHelp() {
         {"F", "прицельный гарпун (1 энергия)"},
         {"G", "сонар: карта, скрытые враги, глушение механизмов"},
         {"R", "электрический разряд по соседям (3 энергии)"},
+        {"Q", "особое умение выбранного челнока"},
+        {"X", "ульта челнока после полного заряда"},
         {"E", "действие: терминал, разлом, Сердце Тритона"},
         {"1 / 2 / 3", "ремкомплект / энергоячейка / антидот"},
         {"4 / 5", "турели «Защиты Ядра»; ЛКМ — установка"},
@@ -825,8 +900,11 @@ void App::drawHelp() {
         "сохраняет 70%.",
         "Кислота и выбросы термальных жерл обжигают корпус. Мимики травят при укусе — антидот снимает яд и страх.",
         "Сонар (G) подсвечивает врагов сквозь стены на несколько ходов и отключает механических стражей.",
+        "У каждого челнока свои [Q] и [X]: щит, рывок, маскировка, лечение или термозалп. Ульта требует полного "
+        "заряда, который растёт каждый ход, за убийства, полученный урон и применение [Q].",
         "На девятом секторе Пожиратель Глубин охраняет Сердце Тритона. Победите его и сделайте выбор.",
-        "Улучшения в доке «Каллисто-II» покупаются за вынесенный тритий и остаются навсегда.",
+        "Улучшения в доке «Каллисто-II» покупаются отдельно для каждого челнока и остаются навсегда. Новые челноки "
+        "открываются за глубину, хроники, завершённые погружения и концовки.",
         "«Бездна» — контракт транспортного конвоя, доступный после всех трёх концовок: биомы повторяются бесконечно, "
         "каждый круг опаснее, а рекорд глубины хранится в профиле.",
         "Транспортный конвой приходит в док ежедневно на полчаса. Его событие и таймеры — на главной справа вверху; "
@@ -942,7 +1020,7 @@ void App::drawMiniMap(const Rect& area, bool detailed) {
     }
     {
         float blink = 0.5f + 0.5f * std::sin(time_ * 6.0f);
-        Color pc = mixColor(pal::Cyan, pal::White, blink);
+        Color pc = mixColor(game.currentShuttle().accent, pal::White, blink);
         float s = static_cast<float>(std::max(3, cell));
         gfx_.fillRect(Rect{ox + game.player.x * cell + (cell - s) * 0.5f,
                            oy + game.player.y * cell + (cell - s) * 0.5f, s, s},

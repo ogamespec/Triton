@@ -21,6 +21,8 @@ constexpr int DEFENSE_FIRST_WAVE = 50;
 constexpr int DEFENSE_WAVE_INTERVAL = 40;
 constexpr int DEFENSE_TURRET_RADIUS = 6;
 
+enum class AimKind : uint8_t { None = 0, Harpoon, Dash, ThermalLance, VoidHarpoon };
+
 struct Enemy {
     int type = 0;
     int x = 0, y = 0;
@@ -37,6 +39,8 @@ struct Enemy {
     int stun = 0;
     int poison = 0;
     int poisonDmg = 1;
+    int burn = 0;
+    int burnDmg = 0;
     int specialCd = 0;
     int tritiumDrop = 0;
     float hitFlash = 0.0f;
@@ -67,6 +71,13 @@ struct PlayerState {
     int sonarCd = 0;
     int shockCd = 0;
     int sonarTurns = 0;
+    int abilityCd = 0;
+    int ultCharge = 0;
+    int shield = 0;
+    int shieldTurns = 0;
+    int stealthTurns = 0;
+    int symbiosisTurns = 0;
+    int symbiosisHeal = 0;
     int energyTick = 0;
     int lastDx = 0, lastDy = -1;
     float hitFlash = 0.0f;
@@ -142,6 +153,7 @@ public:
     bool requestFinalChoice = false;
 
     bool targeting = false;
+    AimKind aimKind = AimKind::None;
     float shakeTime = 0.0f;
     float damageFlash = 0.0f;
 
@@ -157,6 +169,16 @@ public:
     int effectiveFov() const;
     int effectiveSonarRadius() const;
     int effectiveAggro() const;
+    const ShuttleDef& currentShuttle() const;
+    SpriteId playerSprite() const;
+    int shuttleAbilityRank() const;
+    int shuttleUltRank() const;
+    int ultimateChargeNeed() const { return 100; }
+    int abilityEnergyCost() const;
+    int abilityCooldownMax() const;
+    int ultimateEnergyCost() const;
+    int aimRange() const;
+    bool canDashTo(int x, int y) const;
     float threatLevel() const;
     int abyssCycle() const;
     bool isAbyss() const { return mode == GameMode::Abyss; }
@@ -180,6 +202,9 @@ public:
     bool waitTurn();
     bool beginAim();
     void cancelAim();
+    bool signatureAbility();
+    bool ultimateAbility();
+    bool fireAimedAt(int tx, int ty);
     bool fireHarpoonAt(int tx, int ty);
     bool sonarPulse();
     bool shockBurst();
@@ -195,7 +220,8 @@ public:
 
 private:
     void spawnEnemy(int enemyId, int x, int y, bool disguised, bool boss, bool elite, bool summoned);
-    void applyDamageToEnemy(int idx, int rawDamage, bool ignoreArmor, bool ranged, bool melee);
+    void applyDamageToEnemy(int idx, int rawDamage, bool ignoreArmor, bool ranged, bool melee,
+                            const char* verb = nullptr, Color logColor = Color{0, 0, 0, 0});
     void killEnemy(int idx);
     void hurtPlayer(int damage, const std::string& cause);
     void revealEnemy(Enemy& e, const std::string& why);
@@ -230,6 +256,16 @@ private:
     int applyPlayerArmor(int raw) const;
     int playerMeleeDamage() const;
     int playerRangedDamage() const;
+    bool fireDashAt(int tx, int ty);
+    bool fireThermalLanceAt(int tx, int ty);
+    bool fireVoidHarpoonAt(int tx, int ty);
+    void executeSignatureAbility();
+    bool executeUltimateAbility();
+    void addUltCharge(int amount);
+    void applyShield(int amount, int turns);
+    void breakStealth();
+    void knockbackEnemy(int idx, int dx, int dy, int steps);
+    void applyBurn(int idx, int turns, int damage);
 };
 
 }  // namespace triton

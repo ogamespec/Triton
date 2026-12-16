@@ -53,7 +53,8 @@ enum Action : int {
     ACT_HUB_DIVE = 30,
     ACT_HUB_ARCHIVE,
     ACT_HUB_MENU,
-    ACT_HUB_UPGRADE = 40,  // + 0..4
+    ACT_HUB_SHUTTLE = 34,  // + 0..4 (inspect a shuttle in the dock)
+    ACT_HUB_UPGRADE = 40,  // + 0..U_COUNT-1
 
     ACT_ARCHIVE_BACK = 50,
     ACT_ARCHIVE_TAB_LORE,
@@ -61,6 +62,8 @@ enum Action : int {
     ACT_ARCHIVE_ENTRY = 60,  // + entry
 
     ACT_HELP_BACK = 80,
+    ACT_PLAY_ABILITY = 84,
+    ACT_PLAY_ULTIMATE = 85,
 
     ACT_PAUSE_RESUME = 90,
     ACT_PAUSE_ASCENT,
@@ -76,6 +79,7 @@ enum Action : int {
 };
 
 static_assert(ACT_SHUTTLE_PICK + 5 <= ACT_SHUTTLE_START, "Action range collision: shuttle pick");
+static_assert(ACT_HUB_SHUTTLE + SHUTTLE_COUNT <= ACT_HUB_UPGRADE, "Action range collision: hub shuttle");
 static_assert(ACT_HUB_UPGRADE + U_COUNT <= ACT_ARCHIVE_BACK, "Action range collision: hub upgrade");
 static_assert(ACT_ARCHIVE_ENTRY + E_COUNT <= ACT_HELP_BACK, "Action range collision: archive entries");
 static_assert(ACT_CHOICE + 3 <= ACT_CHOICE_CANCEL, "Action range collision: ending choice");
@@ -143,6 +147,7 @@ public:
 
     int menuIndex_ = 0;
     int shuttleSelected_ = 0;
+    int hubShuttle_ = 0;
     int contractIndex_ = -1;
     int contractPage_ = 0;
     Screen shuttleReturn_ = Screen::Hub;
@@ -157,6 +162,7 @@ public:
 
     float hubToastTime_ = 0.0f;
     std::string hubToast_;
+    Color hubToastColor_ = pal::CyanBright;
     float helpScroll_ = 0.0f;
     float helpMaxScroll_ = 0.0f;
     float time_ = 0.0f;
@@ -199,8 +205,11 @@ public:
     void updateCameraTarget();
     float clampedCameraX() const;
     float clampedCameraY() const;
-    void setHubToast(const std::string& text);
+    void setHubToast(const std::string& text, Color color = pal::CyanBright);
     void doMove(int dx, int dy);
+    void doSignatureAbility();
+    void doUltimate();
+    void doAimAt(int tx, int ty);
     void doFireHarpoon(int tx, int ty);
     void doSonar();
     void doShock();

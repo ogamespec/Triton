@@ -59,7 +59,7 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
         else if (mode == GameMode::CoreDefense) profile->coreRuns++;
     }
     const ShuttleDef& sh = shuttleDefs()[static_cast<size_t>(shuttleIdx)];
-    const auto& upg = prof.upgrades;
+    const auto& upg = prof.upgrades[static_cast<size_t>(shuttleIdx)];
 
     player = PlayerState{};
     player.maxHp = 70 + upg[U_HULL] * 12 + sh.hpDelta;
@@ -83,6 +83,11 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     player.sonarCd = player.shockCd = player.sonarTurns = player.energyTick = 0;
     player.poison = player.fear = player.blind = 0;
     player.hitFlash = 0.0f;
+    player.abilityCd = 0;
+    player.ultCharge = 15 + 5 * upg[U_ULTIMATE];
+    player.shield = player.shieldTurns = 0;
+    player.stealthTurns = 0;
+    player.symbiosisTurns = player.symbiosisHeal = 0;
 
     seedValue = static_cast<int>(seed & 0x7fffffff);
     rng = RNG(seed);
@@ -100,6 +105,7 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     targetLoreIndex = -1;
     requestFinalChoice = false;
     targeting = false;
+    aimKind = AimKind::None;
     shakeTime = 0.0f;
     damageFlash = 0.0f;
     enemies.clear();
@@ -153,6 +159,7 @@ void Game::loadSector(int newSector) {
     targetLoreIndex = -1;
     requestFinalChoice = false;
     targeting = false;
+    aimKind = AimKind::None;
     player.x = level.startX;
     player.y = level.startY;
     ventCountdown = VENT_FIRST_DELAY;
@@ -164,6 +171,10 @@ void Game::loadSector(int newSector) {
     player.sonarCd = 0;
     player.shockCd = 0;
     player.sonarTurns = 0;
+    player.abilityCd = 0;
+    player.shield = player.shieldTurns = 0;
+    player.stealthTurns = 0;
+    player.symbiosisTurns = player.symbiosisHeal = 0;
     player.energyTick = 0;
     player.regenCounter = 0;
     player.hitFlash = 0.0f;
@@ -216,6 +227,7 @@ void Game::resetLevelRuntime() {
     targetLoreIndex = -1;
     requestFinalChoice = false;
     targeting = false;
+    aimKind = AimKind::None;
     player.x = level.startX;
     player.y = level.startY;
     ventCountdown = VENT_FIRST_DELAY;
@@ -227,6 +239,10 @@ void Game::resetLevelRuntime() {
     player.sonarCd = 0;
     player.shockCd = 0;
     player.sonarTurns = 0;
+    player.abilityCd = 0;
+    player.shield = player.shieldTurns = 0;
+    player.stealthTurns = 0;
+    player.symbiosisTurns = player.symbiosisHeal = 0;
     player.energyTick = 0;
     player.regenCounter = 0;
     player.hitFlash = 0.0f;
@@ -353,6 +369,52 @@ int Game::effectiveSonarRadius() const {
 
 int Game::effectiveAggro() const {
     return player.aggroMod + (level.modifierId == MOD_SIGNAL ? 1 : 0);
+}
+
+const ShuttleDef& Game::currentShuttle() const {
+    const int count = static_cast<int>(shuttleDefs().size());
+    return shuttleDefs()[static_cast<size_t>(clampInt(shuttleIdx, 0, count - 1))];
+}
+
+SpriteId Game::playerSprite() const { return currentShuttle().shipSprite; }
+
+int Game::shuttleAbilityRank() const {
+    if (!profile) return 0;
+    return clampInt(profile->upgrades[static_cast<size_t>(shuttleIdx)][U_ABILITY], 0, 3);
+}
+
+int Game::shuttleUltRank() const {
+    if (!profile) return 0;
+    return clampInt(profile->upgrades[static_cast<size_t>(shuttleIdx)][U_ULTIMATE], 0, 3);
+}
+
+int Game::abilityEnergyCost() const { return currentShuttle().abilityCost; }
+
+int Game::abilityCooldownMax() const { return currentShuttle().abilityCd; }
+
+int Game::ultimateEnergyCost() const { return currentShuttle().ultimateCost; }
+
+int Game::aimRange() const {
+    switch (aimKind) {
+        case AimKind::Dash: return 3 + shuttleAbilityRank();
+        case AimKind::ThermalLance: return 4 + shuttleAbilityRank();
+        case AimKind::VoidHarpoon: return 10;
+        case AimKind::Harpoon: return player.range;
+        case AimKind::None: break;
+    }
+    return 0;
+}
+
+bool Game::canDashTo(int x, int y) const {
+    if (!level.inside(x, y)) return false;
+    if (x == player.x && y == player.y) return false;
+    if (cheb(x, y, player.x, player.y) > 3 + shuttleAbilityRank()) return false;
+    const Tile& t = level.at(x, y);
+    if (!t.known() || !t.walkable()) return false;
+    if (t.type == TileType::Acid || t.type == TileType::Lava) return false;
+    if (t.obj == ObjType::Core) return false;
+    if (enemyAt(x, y) != nullptr) return false;
+    return true;
 }
 
 float Game::threatLevel() const {
@@ -564,7 +626,8 @@ void Game::revealNearbyMimics() {
     }
 }
 
-void Game::applyDamageToEnemy(int idx, int rawDamage, bool ignoreArmor, bool ranged, bool melee) {
+void Game::applyDamageToEnemy(int idx, int rawDamage, bool ignoreArmor, bool ranged, bool melee,
+                              const char* verb, Color logColor) {
     if (idx < 0 || idx >= static_cast<int>(enemies.size())) return;
     Enemy& e = enemies[idx];
     if (e.hp <= 0) return;
@@ -578,9 +641,9 @@ void Game::applyDamageToEnemy(int idx, int rawDamage, bool ignoreArmor, bool ran
     e.aggroed = true;
     e.hp -= dmg;
     e.hitFlash = 0.2f;
-    std::string verb = ranged ? "Гарпун" : (melee ? "Удар" : "Разряд");
-    Color logCol = ranged ? pal::CyanBright : (melee ? pal::Text : pal::Violet);
-    addLog(fmt("%s: %d%s — %s", verb.c_str(), dmg, crit ? " (крит!)" : "", e.name.c_str()), logCol);
+    std::string verbText = verb ? verb : (ranged ? "Гарпун" : (melee ? "Удар" : "Разряд"));
+    Color logCol = logColor.a > 0 ? logColor : (ranged ? pal::CyanBright : (melee ? pal::Text : pal::Violet));
+    addLog(fmt("%s: %d%s — %s", verbText.c_str(), dmg, crit ? " (крит!)" : "", e.name.c_str()), logCol);
     addFloat(e.x + 0.5f, e.y + 0.16f, fmt("-%d", dmg), crit ? pal::Yellow : pal::White, crit ? 22.0f : 18.0f);
     addSparks(e.x + 0.5f, e.y + 0.55f, crit ? pal::Yellow : pal::Cyan, crit ? 10 : 5, 1.2f);
     if (e.hp <= 0) killEnemy(idx);
@@ -593,6 +656,7 @@ void Game::killEnemy(int idx) {
     e.countedDead = true;
     e.hp = 0;
     ++kills;
+    addUltCharge(6 + shuttleUltRank());
     if (e.boss) {
         ++bossKills;
         addLog("БОСС ПОВЕРЖЕН: " + e.name + "!", pal::Yellow);
@@ -622,8 +686,29 @@ void Game::killEnemy(int idx) {
 
 void Game::hurtPlayer(int damage, const std::string& cause) {
     if (damage <= 0 || player.hp <= 0) return;
+    int incoming = damage;
+    int absorbed = 0;
+    if (player.shield > 0) {
+        absorbed = std::min(player.shield, incoming);
+        player.shield -= absorbed;
+        incoming -= absorbed;
+        if (absorbed > 0) {
+            addFloat(player.x + 0.5f, player.y + 0.1f, fmt("ЩИТ −%d", absorbed), pal::CyanBright, 17.0f);
+            addSparks(player.x + 0.5f, player.y + 0.5f, pal::CyanBright, 5, 0.9f);
+            addLog(fmt("Щит поглощает %d урона (осталось %d).", absorbed, player.shield), pal::Cyan);
+        }
+        if (player.shield <= 0) {
+            player.shield = 0;
+            player.shieldTurns = 0;
+            addLog("Гидравлический щит разрушен.", pal::Amber);
+        }
+    }
+    if (incoming <= 0) {
+        addUltCharge(std::min(6, (absorbed + 2) / 3));
+        return;
+    }
     int oldHp = player.hp;
-    player.hp = std::max(0, player.hp - damage);
+    player.hp = std::max(0, player.hp - incoming);
     int actual = oldHp - player.hp;
     damageTaken += actual;
     player.hitFlash = 0.26f;
@@ -634,6 +719,7 @@ void Game::hurtPlayer(int damage, const std::string& cause) {
     if (!cause.empty()) {
         addLog(fmt("%s (−%d корпуса)", cause.c_str(), actual), pal::Red);
     }
+    addUltCharge(std::min(6, (actual + absorbed + 2) / 3));
     if (player.hp == 0) {
         addLog("Корпус разрушен. «Каллисто-II» больше не услышит ваш сигнал.", pal::Red);
         addRing(player.x + 0.5f, player.y + 0.5f, pal::Red, 3.2f, 0.9f);
@@ -722,6 +808,7 @@ bool Game::tryMove(int dx, int dy) {
         if (e->disguised) revealEnemy(*e, "Вы потревожили:");
         player.lastDx = dx;
         player.lastDy = dy;
+        breakStealth();
         applyDamageToEnemy(idx, playerMeleeDamage(), false, false, true);
         if (enemies[idx].hp > 0 && enemies[idx].special == Special::Thorns) {
             addFloat(nx + 0.5f, ny - 0.05f, "ШИПЫ", pal::Magenta, 15.0f);
@@ -753,10 +840,14 @@ bool Game::beginAim() {
         return false;
     }
     targeting = true;
+    aimKind = AimKind::Harpoon;
     return true;
 }
 
-void Game::cancelAim() { targeting = false; }
+void Game::cancelAim() {
+    targeting = false;
+    aimKind = AimKind::None;
+}
 
 bool Game::fireHarpoonAt(int tx, int ty) {
     if (player.hp <= 0) return false;
@@ -764,10 +855,13 @@ bool Game::fireHarpoonAt(int tx, int ty) {
     if (player.energy < 1) {
         addLog("Недостаточно энергии для гарпуна.", pal::Amber);
         targeting = false;
+        aimKind = AimKind::None;
         return false;
     }
     player.energy -= 1;
     targeting = false;
+    aimKind = AimKind::None;
+    breakStealth();
     auto pts = linePoints(player.x, player.y, tx, ty);
     int steps = 0;
     bool hit = false, blocked = false;
@@ -818,6 +912,7 @@ bool Game::sonarPulse() {
     player.energy -= cost;
     player.sonarCd = 4;
     targeting = false;
+    aimKind = AimKind::None;
     int R = effectiveSonarRadius();
     for (int dy = -R; dy <= R; ++dy) {
         for (int dx = -R; dx <= R; ++dx) {
@@ -859,6 +954,8 @@ bool Game::shockBurst() {
     player.energy -= cost;
     player.shockCd = 4;
     targeting = false;
+    aimKind = AimKind::None;
+    breakStealth();
     std::vector<int> hitIndices;
     int hitCount = 0;
     for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
@@ -887,6 +984,460 @@ bool Game::shockBurst() {
     addSparks(player.x + 0.5f, player.y + 0.5f, pal::CyanBright, 12, 1.8f);
     endTurn();
     return true;
+}
+
+// ---------------------------------------------------------------------------
+// Shuttle-specific abilities
+// ---------------------------------------------------------------------------
+
+void Game::addUltCharge(int amount) {
+    if (amount <= 0) return;
+    player.ultCharge = std::min(ultimateChargeNeed(), player.ultCharge + amount);
+}
+
+void Game::applyShield(int amount, int turns) {
+    if (amount <= 0) return;
+    player.shield = std::max(player.shield, amount);
+    player.shieldTurns = std::max(player.shieldTurns, turns);
+}
+
+void Game::breakStealth() {
+    if (player.stealthTurns <= 0) return;
+    player.stealthTurns = 0;
+    addLog("Теневой покров спадает.", pal::TextDim);
+}
+
+void Game::knockbackEnemy(int idx, int dx, int dy, int steps) {
+    if (idx < 0 || idx >= static_cast<int>(enemies.size())) return;
+    if (dx == 0 && dy == 0) return;
+    for (int s = 0; s < steps; ++s) {
+        Enemy& e = enemies[static_cast<size_t>(idx)];
+        if (e.hp <= 0 || e.boss) break;
+        int nx = e.x + dx, ny = e.y + dy;
+        if (!level.inside(nx, ny) || !level.at(nx, ny).walkable()) break;
+        if (nx == player.x && ny == player.y) break;
+        if (enemyAt(nx, ny) != nullptr) break;
+        e.x = nx;
+        e.y = ny;
+    }
+}
+
+void Game::applyBurn(int idx, int turns, int damage) {
+    if (idx < 0 || idx >= static_cast<int>(enemies.size())) return;
+    Enemy& e = enemies[static_cast<size_t>(idx)];
+    if (e.hp <= 0) return;
+    e.burn = std::max(e.burn, turns);
+    e.burnDmg = std::max(e.burnDmg, damage);
+}
+
+bool Game::signatureAbility() {
+    if (player.hp <= 0) return false;
+    const ShuttleDef& sh = currentShuttle();
+    if (player.abilityCd > 0) {
+        addLog(fmt("%s перезаряжается: осталось ходов — %d.", sh.abilityName.c_str(), player.abilityCd), pal::Amber);
+        return false;
+    }
+    if (player.energy < sh.abilityCost) {
+        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.abilityName.c_str(), sh.abilityCost), pal::Amber);
+        return false;
+    }
+    if (shuttleIdx == SH_DRAGONFLY) {
+        targeting = true;
+        aimKind = AimKind::Dash;
+        return true;
+    }
+    if (shuttleIdx == SH_GEYSER) {
+        targeting = true;
+        aimKind = AimKind::ThermalLance;
+        return true;
+    }
+    executeSignatureAbility();
+    return true;
+}
+
+bool Game::ultimateAbility() {
+    if (player.hp <= 0) return false;
+    const ShuttleDef& sh = currentShuttle();
+    if (player.ultCharge < ultimateChargeNeed()) {
+        addLog(fmt("Ультиматив не заряжен: %d%% из %d%%.", player.ultCharge, ultimateChargeNeed()), pal::Amber);
+        return false;
+    }
+    if (player.energy < sh.ultimateCost) {
+        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.ultimateName.c_str(), sh.ultimateCost), pal::Amber);
+        return false;
+    }
+    if (shuttleIdx == SH_NAUTILUS) {
+        targeting = true;
+        aimKind = AimKind::VoidHarpoon;
+        return true;
+    }
+    return executeUltimateAbility();
+}
+
+bool Game::fireAimedAt(int tx, int ty) {
+    if (!targeting) return false;
+    switch (aimKind) {
+        case AimKind::Harpoon: return fireHarpoonAt(tx, ty);
+        case AimKind::Dash: return fireDashAt(tx, ty);
+        case AimKind::ThermalLance: return fireThermalLanceAt(tx, ty);
+        case AimKind::VoidHarpoon: return fireVoidHarpoonAt(tx, ty);
+        case AimKind::None: break;
+    }
+    return false;
+}
+
+bool Game::fireDashAt(int tx, int ty) {
+    if (player.hp <= 0 || !targeting || aimKind != AimKind::Dash) return false;
+    const ShuttleDef& sh = currentShuttle();
+    if (!canDashTo(tx, ty)) {
+        addLog("Фазовый рывок: цель недоступна.", pal::Amber);
+        return false;
+    }
+    if (player.energy < sh.abilityCost) {
+        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.abilityName.c_str(), sh.abilityCost), pal::Amber);
+        targeting = false;
+        aimKind = AimKind::None;
+        return false;
+    }
+    player.energy -= sh.abilityCost;
+    player.abilityCd = sh.abilityCd;
+    targeting = false;
+    aimKind = AimKind::None;
+    int ox = player.x, oy = player.y;
+    int dist = cheb(ox, oy, tx, ty);
+    player.x = tx;
+    player.y = ty;
+    player.lastDx = sgn(tx - ox);
+    player.lastDy = sgn(ty - oy);
+    addRing(ox + 0.5f, oy + 0.5f, sh.accent, 1.5f, 0.4f);
+    addRing(tx + 0.5f, ty + 0.5f, sh.accent, 1.5f, 0.4f);
+    addSparks(tx + 0.5f, ty + 0.5f, sh.accent, 8, 1.4f);
+    addFloat(tx + 0.5f, ty - 0.1f, "РЫВОК", sh.accent, 16.0f);
+    addLog(fmt("Фазовый рывок: %d клеток.", dist), sh.accent);
+    pickupAt(tx, ty);
+    addUltCharge(5);
+    endTurn();
+    return true;
+}
+
+bool Game::fireThermalLanceAt(int tx, int ty) {
+    if (player.hp <= 0 || !targeting || aimKind != AimKind::ThermalLance) return false;
+    if (tx == player.x && ty == player.y) return false;
+    const ShuttleDef& sh = currentShuttle();
+    if (player.energy < sh.abilityCost) {
+        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.abilityName.c_str(), sh.abilityCost), pal::Amber);
+        targeting = false;
+        aimKind = AimKind::None;
+        return false;
+    }
+    const int range = aimRange();
+    const int rank = shuttleAbilityRank();
+    auto pts = linePoints(player.x, player.y, tx, ty);
+    std::vector<int> hit;
+    int steps = 0;
+    float endX = player.x + 0.5f, endY = player.y + 0.5f;
+    for (size_t i = 1; i < pts.size() && steps < range; ++i) {
+        int x = pts[i].x, y = pts[i].y;
+        ++steps;
+        if (!level.inside(x, y)) break;
+        endX = x + 0.5f;
+        endY = y + 0.5f;
+        Tile& t = level.at(x, y);
+        if (t.opaque()) {
+            addSparks(endX, endY, pal::Orange, 4, 0.7f);
+            break;
+        }
+        Enemy* e = enemyAt(x, y);
+        if (e != nullptr) hit.push_back(static_cast<int>(e - enemies.data()));
+    }
+    player.energy -= sh.abilityCost;
+    player.abilityCd = sh.abilityCd;
+    targeting = false;
+    aimKind = AimKind::None;
+    breakStealth();
+    const int dmg = 9 + 4 * rank;
+    const int burnDmg = 2 + rank;
+    for (int idx : hit) {
+        if (idx < 0 || idx >= static_cast<int>(enemies.size())) continue;
+        if (enemies[static_cast<size_t>(idx)].hp <= 0) continue;
+        if (enemies[static_cast<size_t>(idx)].disguised) revealEnemy(enemies[static_cast<size_t>(idx)], "Термозалп срывает маскировку:");
+        applyDamageToEnemy(idx, dmg, false, false, false, "Термозалп", sh.accent);
+        if (enemies[static_cast<size_t>(idx)].hp > 0) applyBurn(idx, 3, burnDmg);
+    }
+    if (hit.empty()) addLog("Термозалп прожигает воду и гаснет.", pal::TextDim);
+    else addLog(fmt("Термозалп накрывает целей: %d.", static_cast<int>(hit.size())), sh.accent);
+    addRing(player.x + 0.5f, player.y + 0.5f, pal::Orange, 1.4f, 0.4f);
+    addFloat(player.x + 0.5f, player.y - 0.15f, "ТЕРМОЗАЛП", pal::Orange, 15.0f);
+    addSparks(endX, endY, pal::Orange, 10, 1.5f);
+    addUltCharge(5);
+    endTurn();
+    return true;
+}
+
+bool Game::fireVoidHarpoonAt(int tx, int ty) {
+    if (player.hp <= 0 || !targeting || aimKind != AimKind::VoidHarpoon) return false;
+    if (tx == player.x && ty == player.y) return false;
+    const ShuttleDef& sh = currentShuttle();
+    if (player.ultCharge < ultimateChargeNeed()) {
+        addLog(fmt("Ультиматив не заряжен: %d%% из %d%%.", player.ultCharge, ultimateChargeNeed()), pal::Amber);
+        return false;
+    }
+    if (player.energy < sh.ultimateCost) {
+        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.ultimateName.c_str(), sh.ultimateCost), pal::Amber);
+        return false;
+    }
+    const int range = aimRange();
+    auto pts = linePoints(player.x, player.y, tx, ty);
+    std::vector<int> hit;
+    int steps = 0;
+    float endX = player.x + 0.5f, endY = player.y + 0.5f;
+    for (size_t i = 1; i < pts.size() && steps < range; ++i) {
+        int x = pts[i].x, y = pts[i].y;
+        ++steps;
+        if (!level.inside(x, y)) break;
+        endX = x + 0.5f;
+        endY = y + 0.5f;
+        Tile& t = level.at(x, y);
+        if (t.opaque()) break;
+        Enemy* e = enemyAt(x, y);
+        if (e != nullptr) hit.push_back(static_cast<int>(e - enemies.data()));
+    }
+    if (hit.empty()) {
+        addLog("Гарпун пустоты не находит цель на линии.", pal::TextDim);
+        return false;
+    }
+    player.energy -= sh.ultimateCost;
+    targeting = false;
+    aimKind = AimKind::None;
+    breakStealth();
+    const int q = shuttleUltRank();
+    const int dmg = 24 + 10 * q;
+    for (int idx : hit) {
+        if (idx < 0 || idx >= static_cast<int>(enemies.size())) continue;
+        Enemy& e = enemies[static_cast<size_t>(idx)];
+        if (e.hp <= 0) continue;
+        if (e.disguised) revealEnemy(e, "Гарпун пустоты срывает маскировку:");
+        applyDamageToEnemy(idx, dmg, true, false, false, "Гарпун пустоты", sh.accent);
+        if (enemies[static_cast<size_t>(idx)].hp > 0) {
+            enemies[static_cast<size_t>(idx)].stun =
+                std::max(enemies[static_cast<size_t>(idx)].stun, enemies[static_cast<size_t>(idx)].boss ? 1 : 2);
+        }
+    }
+    addLog(fmt("Гарпун пустоты пронзает целей: %d.", static_cast<int>(hit.size())), sh.accent);
+    addRing(player.x + 0.5f, player.y + 0.5f, sh.accent, 2.0f, 0.5f);
+    addRing(tx + 0.5f, ty + 0.5f, sh.accent, 2.2f, 0.5f);
+    addSparks(endX, endY, pal::Violet, 16, 1.8f);
+    addFloat(player.x + 0.5f, player.y - 0.2f, "ПУСТОТА", sh.accent, 17.0f);
+    shakeTime = std::max(shakeTime, 0.35f);
+    player.ultCharge = 0;
+    endTurn();
+    return true;
+}
+
+void Game::executeSignatureAbility() {
+    const ShuttleDef& sh = currentShuttle();
+    const int rank = shuttleAbilityRank();
+    switch (shuttleIdx) {
+        case SH_BATH: {
+            player.energy -= sh.abilityCost;
+            player.abilityCd = sh.abilityCd;
+            const int shield = 14 + 6 * rank;
+            applyShield(shield, 4);
+            addLog(fmt("%s: щит поглотит %d урона (4 хода).", sh.abilityName.c_str(), player.shield), sh.accent);
+            addFloat(player.x + 0.5f, player.y - 0.2f, "ЩИТ", sh.accent, 17.0f);
+            addRing(player.x + 0.5f, player.y + 0.5f, sh.accent, 1.7f, 0.5f);
+            addUltCharge(5);
+            endTurn();
+            break;
+        }
+        case SH_NAUTILUS: {
+            player.energy -= sh.abilityCost;
+            player.abilityCd = sh.abilityCd;
+            const int turns = 3 + rank;
+            player.stealthTurns = std::max(player.stealthTurns, turns);
+            int hidden = 0;
+            for (Enemy& e : enemies) {
+                if (e.hp <= 0) continue;
+                if (cheb(e.x, e.y, player.x, player.y) > 1) {
+                    if (e.aggroed) ++hidden;
+                    e.aggroed = false;
+                }
+            }
+            addLog(fmt("%s: %d ходов. Врагов сброшено со следа: %d.", sh.abilityName.c_str(), turns, hidden),
+                   sh.accent);
+            addFloat(player.x + 0.5f, player.y - 0.2f, "ТЕНЬ", sh.accent, 17.0f);
+            addRing(player.x + 0.5f, player.y + 0.5f, sh.accent, 1.6f, 0.45f);
+            addUltCharge(5);
+            endTurn();
+            break;
+        }
+        case SH_SYMBIONT: {
+            player.energy -= sh.abilityCost;
+            player.abilityCd = sh.abilityCd;
+            std::vector<int> targets;
+            for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
+                const Enemy& e = enemies[static_cast<size_t>(i)];
+                if (e.hp > 0 && cheb(e.x, e.y, player.x, player.y) <= 1) targets.push_back(i);
+            }
+            if (!targets.empty()) breakStealth();
+            int healed = std::min(12 + 5 * rank, player.maxHp - player.hp);
+            if (healed < 0) healed = 0;
+            player.hp += healed;
+            player.poison = 0;
+            player.fear = 0;
+            for (int idx : targets) {
+                Enemy& e = enemies[static_cast<size_t>(idx)];
+                if (e.hp <= 0) continue;
+                if (e.disguised) revealEnemy(e, "Споры срывают маскировку:");
+                e.poison = std::max(e.poison, 3);
+                e.poisonDmg = std::max(e.poisonDmg, 1 + rank);
+            }
+            addLog(fmt("%s: корпус +%d, яд и страх сняты, отравлено рядом: %d.", sh.abilityName.c_str(), healed,
+                       static_cast<int>(targets.size())),
+                   sh.accent);
+            if (healed > 0) addFloat(player.x + 0.5f, player.y + 0.1f, fmt("+%d", healed), pal::Green, 20.0f);
+            addRing(player.x + 0.5f, player.y + 0.5f, sh.accent, 1.6f, 0.45f);
+            addSparks(player.x + 0.5f, player.y + 0.5f, sh.accent, 10, 1.2f);
+            addUltCharge(5);
+            endTurn();
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+bool Game::executeUltimateAbility() {
+    const ShuttleDef& sh = currentShuttle();
+    const int q = shuttleUltRank();
+    if (shuttleIdx == SH_BATH) {
+        player.energy -= sh.ultimateCost;
+        breakStealth();
+        applyShield(10 + 5 * q, 4);
+        std::vector<int> targets;
+        for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
+            const Enemy& e = enemies[static_cast<size_t>(i)];
+            if (e.hp > 0 && cheb(e.x, e.y, player.x, player.y) <= 2) targets.push_back(i);
+        }
+        const int dmg = 18 + 8 * q;
+        for (int idx : targets) {
+            Enemy& e = enemies[static_cast<size_t>(idx)];
+            if (e.hp <= 0) continue;
+            if (e.disguised) revealEnemy(e, "Титановый таран срывает маскировку:");
+            applyDamageToEnemy(idx, dmg, true, false, false, sh.ultimateName.c_str(), sh.accent);
+            if (enemies[static_cast<size_t>(idx)].hp > 0) {
+                Enemy& hit = enemies[static_cast<size_t>(idx)];
+                hit.stun = std::max(hit.stun, hit.boss ? 1 : 2);
+                knockbackEnemy(idx, sgn(hit.x - player.x), sgn(hit.y - player.y), 2);
+            }
+        }
+        addLog(fmt("%s: целей в радиусе — %d, щит — %d.", sh.ultimateName.c_str(), static_cast<int>(targets.size()),
+                   player.shield),
+               sh.accent);
+        addRing(player.x + 0.5f, player.y + 0.5f, sh.accent, 2.8f, 0.6f);
+        addSparks(player.x + 0.5f, player.y + 0.5f, sh.accent, 22, 2.0f);
+        addFloat(player.x + 0.5f, player.y - 0.25f, "ТАРАН", sh.accent, 20.0f);
+        shakeTime = std::max(shakeTime, 0.45f);
+        player.ultCharge = 0;
+        endTurn();
+        return true;
+    }
+    if (shuttleIdx == SH_DRAGONFLY) {
+        std::vector<int> targets;
+        for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
+            const Enemy& e = enemies[static_cast<size_t>(i)];
+            if (e.hp > 0 && !e.disguised && isEnemyVisible(e) && cheb(e.x, e.y, player.x, player.y) <= 8)
+                targets.push_back(i);
+        }
+        if (targets.empty()) {
+            addLog("Шквал: в радиусе нет видимых целей.", pal::TextDim);
+            return false;
+        }
+        player.energy -= sh.ultimateCost;
+        breakStealth();
+        const int dmg = 14 + 6 * q;
+        for (int idx : targets) {
+            if (idx < 0 || idx >= static_cast<int>(enemies.size())) continue;
+            if (enemies[static_cast<size_t>(idx)].hp <= 0) continue;
+            applyDamageToEnemy(idx, dmg, true, false, false, sh.ultimateName.c_str(), sh.accent);
+        }
+        addLog(fmt("%s: залп по целям — %d.", sh.ultimateName.c_str(), static_cast<int>(targets.size())), sh.accent);
+        addRing(player.x + 0.5f, player.y + 0.5f, sh.accent, 3.2f, 0.55f);
+        addSparks(player.x + 0.5f, player.y + 0.5f, sh.accent, 20, 2.2f);
+        addFloat(player.x + 0.5f, player.y - 0.25f, "ШКВАЛ", sh.accent, 20.0f);
+        shakeTime = std::max(shakeTime, 0.35f);
+        player.ultCharge = 0;
+        endTurn();
+        return true;
+    }
+    if (shuttleIdx == SH_SYMBIONT) {
+        player.energy -= sh.ultimateCost;
+        breakStealth();
+        int healed = std::min(30 + 8 * q, player.maxHp - player.hp);
+        if (healed < 0) healed = 0;
+        player.hp += healed;
+        player.poison = 0;
+        player.fear = 0;
+        player.blind = 0;
+        player.symbiosisTurns = 4;
+        player.symbiosisHeal = 4 + 2 * q;
+        std::vector<int> targets;
+        for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
+            const Enemy& e = enemies[static_cast<size_t>(i)];
+            if (e.hp > 0 && cheb(e.x, e.y, player.x, player.y) <= 3) targets.push_back(i);
+        }
+        for (int idx : targets) {
+            Enemy& e = enemies[static_cast<size_t>(idx)];
+            if (e.hp <= 0) continue;
+            if (e.disguised) revealEnemy(e, "Цветение срывает маскировку:");
+            e.poison = std::max(e.poison, 3);
+            e.poisonDmg = std::max(e.poisonDmg, 2 + q);
+        }
+        addLog(fmt("%s: корпус +%d, регенерация +%d на 4 хода, отравлено вокруг: %d.", sh.ultimateName.c_str(),
+                   healed, player.symbiosisHeal, static_cast<int>(targets.size())),
+               sh.accent);
+        if (healed > 0) addFloat(player.x + 0.5f, player.y + 0.1f, fmt("+%d", healed), pal::Green, 22.0f);
+        addRing(player.x + 0.5f, player.y + 0.5f, sh.accent, 3.4f, 0.6f);
+        addSparks(player.x + 0.5f, player.y + 0.5f, sh.accent, 24, 2.0f);
+        addFloat(player.x + 0.5f, player.y - 0.25f, "ЦВЕТЕНИЕ", sh.accent, 18.0f);
+        player.ultCharge = 0;
+        endTurn();
+        return true;
+    }
+    if (shuttleIdx == SH_GEYSER) {
+        std::vector<int> targets;
+        for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
+            const Enemy& e = enemies[static_cast<size_t>(i)];
+            if (e.hp > 0 && cheb(e.x, e.y, player.x, player.y) <= 3) targets.push_back(i);
+        }
+        if (targets.empty()) {
+            addLog("Извержение: в радиусе 3 нет целей.", pal::TextDim);
+            return false;
+        }
+        player.energy -= sh.ultimateCost;
+        breakStealth();
+        const int dmg = 18 + 8 * q;
+        for (int idx : targets) {
+            Enemy& e = enemies[static_cast<size_t>(idx)];
+            if (e.hp <= 0) continue;
+            if (e.disguised) revealEnemy(e, "Извержение срывает маскировку:");
+            applyDamageToEnemy(idx, dmg, true, false, false, sh.ultimateName.c_str(), sh.accent);
+            if (enemies[static_cast<size_t>(idx)].hp > 0) {
+                Enemy& hit = enemies[static_cast<size_t>(idx)];
+                applyBurn(idx, 3, 3 + q);
+                knockbackEnemy(idx, sgn(hit.x - player.x), sgn(hit.y - player.y), 1);
+            }
+        }
+        addLog(fmt("%s: целей в радиусе — %d.", sh.ultimateName.c_str(), static_cast<int>(targets.size())), sh.accent);
+        addRing(player.x + 0.5f, player.y + 0.5f, sh.accent, 3.4f, 0.65f);
+        addSparks(player.x + 0.5f, player.y + 0.5f, pal::Orange, 28, 2.4f);
+        addFloat(player.x + 0.5f, player.y - 0.25f, "ИЗВЕРЖЕНИЕ", sh.accent, 19.0f);
+        shakeTime = std::max(shakeTime, 0.5f);
+        player.ultCharge = 0;
+        endTurn();
+        return true;
+    }
+    return false;
 }
 
 bool Game::useItem(int idx) {
@@ -1272,8 +1823,9 @@ void Game::enemyAct(int idx, const std::vector<int>& dist) {
         if (rng.chance(0.35f)) enemyWander(idx);
         return;
     }
+    const int stealthPenalty = player.stealthTurns > 0 ? 4 : 0;
     if (e.ai == AI::Skittish) {
-        int range = e.aggro + effectiveAggro();
+        int range = std::max(1, e.aggro + effectiveAggro() - stealthPenalty);
         if (!e.aggroed) {
             if (d <= range + 1) e.aggroed = true;
             else {
@@ -1292,8 +1844,8 @@ void Game::enemyAct(int idx, const std::vector<int>& dist) {
     }
 
     if (!e.aggroed) {
-        int activation = e.aggro + effectiveAggro();
-        if (e.ai == AI::Ambusher) activation = 3 + std::max(0, effectiveAggro());
+        int activation = e.aggro + effectiveAggro() - stealthPenalty;
+        if (e.ai == AI::Ambusher) activation = 3 + std::max(0, effectiveAggro()) - stealthPenalty;
         if (activation < 1) activation = 1;
         bool los = hasLineOfSight(e.x, e.y, player.x, player.y);
         bool triggers = (e.ai == AI::Ambusher) ? (d <= activation) : (d <= activation && (los || d <= 2));
@@ -1687,8 +2239,17 @@ void Game::endTurn() {
             if (player.hp < player.maxHp) ++player.hp;
         }
     }
+    if (player.symbiosisTurns > 0) {
+        if (player.hp < player.maxHp) {
+            int healed = std::min(player.symbiosisHeal, player.maxHp - player.hp);
+            player.hp += healed;
+            if (healed > 0) addFloat(player.x + 0.5f, player.y + 0.1f, fmt("+%d", healed), pal::Green, 15.0f);
+        }
+        --player.symbiosisTurns;
+    }
     if (player.sonarCd > 0) --player.sonarCd;
     if (player.shockCd > 0) --player.shockCd;
+    if (player.abilityCd > 0) --player.abilityCd;
 
     // Thermal vents: periodically scorch every creature in the eight cells around them.
     if (ventCountdown > 0) --ventCountdown;
@@ -1728,6 +2289,21 @@ void Game::endTurn() {
             --e.stun;
             continue;
         }
+        if (e.burn > 0) {
+            e.hp -= e.burnDmg;
+            --e.burn;
+            if (level.at(e.x, e.y).visible()) {
+                addFloat(e.x + 0.5f, e.y + 0.16f, fmt("-%d", e.burnDmg), pal::Orange, 15.0f);
+            }
+            if (e.hp <= 0) {
+                if (level.at(e.x, e.y).visible()) killEnemy(static_cast<int>(i));
+                else {
+                    e.hp = 0;
+                    e.countedDead = true;
+                }
+                continue;
+            }
+        }
         if (e.poison > 0) {
             e.hp -= e.poisonDmg;
             --e.poison;
@@ -1740,6 +2316,18 @@ void Game::endTurn() {
         else enemyAct(static_cast<int>(i), dist);
     }
 
+    if (player.stealthTurns > 0) {
+        --player.stealthTurns;
+        if (player.stealthTurns == 0) addLog("Теневой покров рассеивается.", pal::TextDim);
+    }
+    if (player.shieldTurns > 0) {
+        --player.shieldTurns;
+        if (player.shieldTurns == 0 && player.shield > 0) {
+            player.shield = 0;
+            addLog("Гидравлический щит разряжен.", pal::TextDim);
+        }
+    }
+    if (player.hp > 0) addUltCharge(4 + shuttleUltRank());
     if (player.sonarTurns > 0) {
         --player.sonarTurns;
         if (player.sonarTurns == 0) {
@@ -1761,7 +2349,7 @@ void Game::endTurn() {
 }
 
 int Game::deathSalvagePercent() const {
-    int lvl = profile ? profile->upgrades[U_SALVAGE] : 0;
+    int lvl = profile ? profile->upgrades[static_cast<size_t>(shuttleIdx)][U_SALVAGE] : 0;
     return std::min(80, 20 + 15 * lvl);
 }
 

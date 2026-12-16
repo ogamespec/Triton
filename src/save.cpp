@@ -67,8 +67,26 @@ bool loadProfile(Profile& profile, const std::string& path) {
         if (key == "bank") profile.bank = std::max(0, parseInt(val, profile.bank));
         else if (key == "upgrades") {
             auto v = parseIntList(val);
-            for (int i = 0; i < U_COUNT && i < static_cast<int>(v.size()); ++i) {
-                profile.upgrades[i] = clampInt(v[static_cast<size_t>(i)], 0, upgradeDefs()[static_cast<size_t>(i)].maxLevel);
+            for (auto& row : profile.upgrades) row.fill(0);
+            if (static_cast<int>(v.size()) <= U_COUNT) {
+                // Legacy profile v1: one shared set of upgrades. Preserve it on
+                // every shuttle so the player does not lose purchased levels.
+                for (int sh = 0; sh < SHUTTLE_COUNT; ++sh) {
+                    for (int i = 0; i < static_cast<int>(v.size()); ++i) {
+                        profile.upgrades[static_cast<size_t>(sh)][static_cast<size_t>(i)] =
+                            clampInt(v[static_cast<size_t>(i)], 0,
+                                     upgradeDefs()[static_cast<size_t>(i)].maxLevel);
+                    }
+                }
+            } else {
+                for (int sh = 0; sh < SHUTTLE_COUNT; ++sh) {
+                    for (int i = 0; i < U_COUNT; ++i) {
+                        size_t pos = static_cast<size_t>(sh * U_COUNT + i);
+                        if (pos >= v.size()) continue;
+                        profile.upgrades[static_cast<size_t>(sh)][static_cast<size_t>(i)] =
+                            clampInt(v[pos], 0, upgradeDefs()[static_cast<size_t>(i)].maxLevel);
+                    }
+                }
             }
         } else if (key == "lore") {
             profile.lore.fill(false);
@@ -101,12 +119,16 @@ bool loadProfile(Profile& profile, const std::string& path) {
 bool saveProfile(const Profile& profile, const std::string& path) {
     std::ofstream out(path, std::ios::trunc);
     if (!out) return false;
-    out << "# TRITON profile v1\n";
+    out << "# TRITON profile v2\n";
     out << "bank=" << profile.bank << "\n";
     out << "upgrades=";
-    for (int i = 0; i < U_COUNT; ++i) {
-        if (i) out << ',';
-        out << profile.upgrades[static_cast<size_t>(i)];
+    bool firstUpgrade = true;
+    for (int sh = 0; sh < SHUTTLE_COUNT; ++sh) {
+        for (int i = 0; i < U_COUNT; ++i) {
+            if (!firstUpgrade) out << ',';
+            firstUpgrade = false;
+            out << profile.upgrades[static_cast<size_t>(sh)][static_cast<size_t>(i)];
+        }
     }
     out << "\n";
     out << "lore=";
@@ -165,6 +187,62 @@ bool contractUnlocked(const Profile& profile, int contractId) {
     const auto& defs = contractDefs();
     if (contractId < 0 || contractId >= static_cast<int>(defs.size())) return false;
     return endingsUnlockedCount(profile) >= defs[static_cast<size_t>(contractId)].needEndings;
+}
+
+bool shuttleUnlocked(const Profile& profile, int shuttleId) {
+    const auto& defs = shuttleDefs();
+    if (shuttleId < 0 || shuttleId >= static_cast<int>(defs.size())) return false;
+    const ShuttleDef& def = defs[static_cast<size_t>(shuttleId)];
+    switch (def.unlockKind) {
+        case ShuttleUnlock::Always:
+            return true;
+        case ShuttleUnlock::Sector:
+            return profile.bestDepth >= def.unlockValue;
+        case ShuttleUnlock::Lore:
+            return loreUnlockedCount(profile) >= def.unlockValue;
+        case ShuttleUnlock::DivesCompleted:
+            return profile.extractions + profile.wins >= def.unlockValue;
+        case ShuttleUnlock::Endings:
+            return endingsUnlockedCount(profile) >= def.unlockValue;
+    }
+    return false;
+}
+
+std::string shuttleUnlockProgressText(const Profile& profile, int shuttleId) {
+    const auto& defs = shuttleDefs();
+    if (shuttleId < 0 || shuttleId >= static_cast<int>(defs.size())) return {};
+    const ShuttleDef& def = defs[static_cast<size_t>(shuttleId)];
+    switch (def.unlockKind) {
+        case ShuttleUnlock::Always:
+            return "ДОСТУПЕН";
+        case ShuttleUnlock::Sector:
+            return fmt("СЕКТОР %d / %d", profile.bestDepth, def.unlockValue);
+        case ShuttleUnlock::Lore:
+            return fmt("ХРОНИКИ %d / %d", loreUnlockedCount(profile), def.unlockValue);
+        case ShuttleUnlock::DivesCompleted:
+            return fmt("ПОГРУЖЕНИЯ %d / %d", profile.extractions + profile.wins, def.unlockValue);
+        case ShuttleUnlock::Endings:
+            return fmt("КОНЦОВКИ %d / %d", endingsUnlockedCount(profile), def.unlockValue);
+    }
+    return {};
+}
+
+int clampShuttleSelection(const Profile& profile, int preferred) {
+    const int count = static_cast<int>(shuttleDefs().size());
+    if (preferred >= 0 && preferred < count && shuttleUnlocked(profile, preferred)) return preferred;
+    if (profile.lastShuttle >= 0 && profile.lastShuttle < count && shuttleUnlocked(profile, profile.lastShuttle))
+        return profile.lastShuttle;
+    for (int i = 0; i < count; ++i) {
+        if (shuttleUnlocked(profile, i)) return i;
+    }
+    return 0;
+}
+
+int totalShuttleUpgrades(const Profile& profile, int shuttleId) {
+    if (shuttleId < 0 || shuttleId >= SHUTTLE_COUNT) return 0;
+    int total = 0;
+    for (int i = 0; i < U_COUNT; ++i) total += profile.upgrades[static_cast<size_t>(shuttleId)][static_cast<size_t>(i)];
+    return total;
 }
 
 }  // namespace triton

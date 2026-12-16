@@ -129,7 +129,8 @@ bool App::init(int argc, char** argv) {
     audio_.setMode(MusicMode::Menu);
     screen_ = Screen::Menu;
     menuIndex_ = 0;
-    shuttleSelected_ = clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
+    shuttleSelected_ = clampShuttleSelection(profile_, profile_.lastShuttle);
+    hubShuttle_ = shuttleSelected_;
     snapCameraNext_ = true;
     perfLast_ = SDL_GetPerformanceCounter();
     time_ = 0.0f;
@@ -327,7 +328,7 @@ bool App::handleEvent(const SDL_Event& ev) {
             if (mapArea.contains(mouseX_, mouseY_) && game.level.w > 0) {
                 int tx = static_cast<int>(std::floor(clampedCameraX() + (mouseX_ - PLAY_MAP_X) / TILE));
                 int ty = static_cast<int>(std::floor(clampedCameraY() + (mouseY_ - PLAY_MAP_Y) / TILE));
-                if (game.level.inside(tx, ty)) doFireHarpoon(tx, ty);
+                if (game.level.inside(tx, ty)) doAimAt(tx, ty);
                 return true;
             }
         }
@@ -442,19 +443,25 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
             break;
         }
         case Screen::Shuttle: {
+            const int shuttleCount = static_cast<int>(shuttleDefs().size());
             int picked = -1;
             if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_5) picked = sc - SDL_SCANCODE_1;
             if (sc >= SDL_SCANCODE_KP_1 && sc <= SDL_SCANCODE_KP_5) picked = sc - SDL_SCANCODE_KP_1;
-            if (picked >= 0 && picked < static_cast<int>(shuttleDefs().size()))
+            if (picked >= 0 && picked < shuttleCount)
                 dispatchAction(ACT_SHUTTLE_PICK + picked);
             else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE)
                 dispatchAction(ACT_SHUTTLE_START);
             else if (sc == SDL_SCANCODE_ESCAPE) dispatchAction(ACT_SHUTTLE_BACK);
-            else if (sc == SDL_SCANCODE_LEFT && shuttleSelected_ > 0)
-                dispatchAction(ACT_SHUTTLE_PICK + shuttleSelected_ - 1);
-            else if (sc == SDL_SCANCODE_RIGHT &&
-                     shuttleSelected_ + 1 < static_cast<int>(shuttleDefs().size()))
-                dispatchAction(ACT_SHUTTLE_PICK + shuttleSelected_ + 1);
+            else if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT) {
+                const int dir = sc == SDL_SCANCODE_LEFT ? -1 : 1;
+                for (int step = 1; step <= shuttleCount; ++step) {
+                    int cand = (shuttleSelected_ + dir * step + shuttleCount * 2) % shuttleCount;
+                    if (shuttleUnlocked(profile_, cand)) {
+                        dispatchAction(ACT_SHUTTLE_PICK + cand);
+                        break;
+                    }
+                }
+            }
             break;
         }
         case Screen::Hub: {
@@ -462,7 +469,11 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
                 dispatchAction(ACT_HUB_DIVE);
             else if (sc == SDL_SCANCODE_A) dispatchAction(ACT_HUB_ARCHIVE);
             else if (sc == SDL_SCANCODE_ESCAPE) dispatchAction(ACT_HUB_MENU);
-            else if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_5)
+            else if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT) {
+                const int count = static_cast<int>(shuttleDefs().size());
+                int next = (hubShuttle_ + (sc == SDL_SCANCODE_LEFT ? -1 : 1) + count) % count;
+                dispatchAction(ACT_HUB_SHUTTLE + next);
+            } else if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_7)
                 dispatchAction(ACT_HUB_UPGRADE + (sc - SDL_SCANCODE_1));
             break;
         }
@@ -542,7 +553,8 @@ void App::handlePlayKey(int sc) {
         }
         int dx = 0, dy = 0;
         if (dirFromScancode(sc, dx, dy)) {
-            doFireHarpoon(game.player.x + dx * game.player.range, game.player.y + dy * game.player.range);
+            const int range = std::max(1, game.aimRange());
+            doAimAt(game.player.x + dx * range, game.player.y + dy * range);
         }
         return;
     }
@@ -572,6 +584,14 @@ void App::handlePlayKey(int sc) {
             break;
         case SDL_SCANCODE_R:
             doShock();
+            break;
+        case SDL_SCANCODE_Q:
+            turretPlacement_ = -1;
+            doSignatureAbility();
+            break;
+        case SDL_SCANCODE_X:
+            turretPlacement_ = -1;
+            doUltimate();
             break;
         case SDL_SCANCODE_E:
             doInteract();
@@ -643,6 +663,67 @@ void App::doFireHarpoon(int tx, int ty) {
     bool ok = game.fireHarpoonAt(tx, ty);
     if (ok) audio_.play(Sfx::Shoot, 0.9f);
     else audio_.play(Sfx::Error, 0.7f);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+}
+
+void App::doAimAt(int tx, int ty) {
+    int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
+    int prevSector = game.sector;
+    const AimKind kind = game.aimKind;
+    bool ok = game.fireAimedAt(tx, ty);
+    if (ok) {
+        if (kind == AimKind::Dash) {
+            audio_.play(Sfx::UiMove, 0.85f);
+            snapCameraNext_ = true;
+        } else {
+            audio_.play(Sfx::Shoot, 0.9f);
+        }
+    } else {
+        audio_.play(Sfx::Error, 0.7f);
+    }
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+}
+
+void App::doSignatureAbility() {
+    int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
+    int prevSector = game.sector;
+    const bool wasTargeting = game.targeting;
+    bool ok = game.signatureAbility();
+    if (ok) {
+        if (game.targeting && !wasTargeting) {
+            audio_.play(Sfx::UiClick, 0.6f);
+        } else {
+            switch (game.shuttleIdx) {
+                case SH_BATH: audio_.play(Sfx::Confirm, 0.85f); break;
+                case SH_NAUTILUS: audio_.play(Sfx::UiMove, 0.8f); break;
+                case SH_SYMBIONT: audio_.play(Sfx::Heal, 0.9f); break;
+                default: audio_.play(Sfx::Shock, 0.8f); break;
+            }
+        }
+    } else {
+        audio_.play(Sfx::Error, 0.7f);
+    }
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+}
+
+void App::doUltimate() {
+    int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
+    int prevSector = game.sector;
+    const bool wasTargeting = game.targeting;
+    bool ok = game.ultimateAbility();
+    if (ok) {
+        if (game.targeting && !wasTargeting) {
+            audio_.play(Sfx::UiClick, 0.6f);
+        } else {
+            switch (game.shuttleIdx) {
+                case SH_SYMBIONT: audio_.play(Sfx::Heal, 1.0f); break;
+                case SH_DRAGONFLY: audio_.play(Sfx::Shoot, 1.0f); break;
+                default: audio_.play(Sfx::Shock, 1.0f); break;
+            }
+        }
+    } else {
+        audio_.play(Sfx::Error, 0.7f);
+    }
     afterGameAction(prevHp, prevTrit, prevKills, prevSector);
 }
 
@@ -729,8 +810,9 @@ void App::afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSe
 // Actions, screens and run lifecycle
 // ---------------------------------------------------------------------------
 
-void App::setHubToast(const std::string& text) {
+void App::setHubToast(const std::string& text, Color color) {
     hubToast_ = text;
+    hubToastColor_ = color;
     hubToastTime_ = 2.6f;
 }
 
@@ -754,7 +836,8 @@ void App::setScreen(Screen s) {
     hubToast_.clear();
     if (s == Screen::Menu) menuIndex_ = 0;
     if (s == Screen::Shuttle)
-        shuttleSelected_ = clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
+        shuttleSelected_ = clampShuttleSelection(profile_, profile_.lastShuttle);
+    if (s == Screen::Hub) hubShuttle_ = clampShuttleSelection(profile_, profile_.lastShuttle);
     if (s == Screen::Play) snapCameraNext_ = true;
     if (s == Screen::Help) {
         helpScroll_ = 0.0f;
@@ -786,7 +869,11 @@ void App::closeOverlay() {
 void App::applyRichProfile() {
     profile_ = Profile{};
     profile_.bank = 165;
-    profile_.upgrades = {2, 2, 2, 1, 1};
+    profile_.upgrades[SH_BATH] = {2, 2, 2, 1, 1, 1, 1};
+    profile_.upgrades[SH_DRAGONFLY] = {1, 1, 1, 0, 0, 1, 0};
+    profile_.upgrades[SH_NAUTILUS] = {0, 1, 1, 0, 1, 0, 0};
+    profile_.upgrades[SH_SYMBIONT] = {1, 0, 1, 1, 0, 0, 0};
+    profile_.upgrades[SH_GEYSER] = {0, 1, 0, 0, 0, 0, 0};
     for (int i = 0; i < 16; ++i) profile_.lore[static_cast<size_t>(i)] = i < 10;
     for (int i : {E_MEDUSA, E_CRAB, E_MINNOW, E_LURKFIN, E_PROWLER, E_RAY, E_BORER, E_CTENO, E_SHADE, E_SCORPION})
         profile_.bestiary[static_cast<size_t>(i)] = true;
@@ -811,6 +898,15 @@ bool App::endingAvailable(int endingIdx) const {
 }
 
 bool App::startNewRun() {
+    if (!shuttleUnlocked(profile_, shuttleSelected_)) {
+        const int count = static_cast<int>(shuttleDefs().size());
+        const int safe = clampInt(shuttleSelected_, 0, count - 1);
+        audio_.play(Sfx::Error, 0.7f);
+        setHubToast(fmt("%s закрыт: %s.", shuttleDefs()[static_cast<size_t>(safe)].name.c_str(),
+                        shuttleDefs()[static_cast<size_t>(safe)].unlockDesc.c_str()),
+                    pal::Amber);
+        return false;
+    }
     GameMode missionMode = GameMode::Campaign;
     int fee = 0;
     if (contractIndex_ >= 0) {
@@ -818,7 +914,7 @@ bool App::startNewRun() {
         if (contractIndex_ >= static_cast<int>(defs.size()) || !contractUnlocked(profile_, contractIndex_) ||
             activeEventAt(eventSecondsOfDay()) != EVENT_TRANSPORT) {
             audio_.play(Sfx::Error, 0.7f);
-            setHubToast("Контракт недоступен.");
+            setHubToast("Контракт недоступен.", pal::Amber);
             return false;
         }
         const ContractDef& def = defs[static_cast<size_t>(contractIndex_)];
@@ -826,7 +922,7 @@ bool App::startNewRun() {
         fee = def.fee;
         if (profile_.bank < fee) {
             audio_.play(Sfx::Error, 0.7f);
-            setHubToast(fmt("Недостаточно трития для фрахта: нужно %d, на складе %d.", fee, profile_.bank));
+            setHubToast(fmt("Недостаточно трития для фрахта: нужно %d, на складе %d.", fee, profile_.bank), pal::Amber);
             return false;
         }
     }
@@ -857,6 +953,8 @@ void App::chooseEnding(int endingIdx) {
 }
 
 void App::finishRun(SummaryKind kind, int endingIdx) {
+    std::array<bool, SHUTTLE_COUNT> wasUnlocked{};
+    for (int s = 0; s < SHUTTLE_COUNT; ++s) wasUnlocked[static_cast<size_t>(s)] = shuttleUnlocked(profile_, s);
     int carried = game.carriedTritium;
     int percent = 0;
     int ending = -1;
@@ -1008,6 +1106,11 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
         if (endingsBefore < 3 && endingsOpen == 3) sd.note += " Открыт контракт «БЕЗДНА».";
         finishSfx = Sfx::Confirm;
     }
+    for (int s = 0; s < SHUTTLE_COUNT; ++s) {
+        if (!wasUnlocked[static_cast<size_t>(s)] && shuttleUnlocked(profile_, s)) {
+            sd.note += fmt(" Открыт новый челнок: %s.", shuttleDefs()[static_cast<size_t>(s)].name.c_str());
+        }
+    }
     int banked = carried * percent / 100;
     sd.banked = banked;
     sd.bankPercent = percent;
@@ -1024,34 +1127,61 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
 }
 
 void App::dispatchAction(int action) {
-    if (action >= ACT_SHUTTLE_PICK && action < ACT_SHUTTLE_PICK + 5) {
+    if (action >= ACT_SHUTTLE_PICK && action < ACT_SHUTTLE_PICK + SHUTTLE_COUNT) {
         if (screen_ == Screen::Shuttle) {
-            shuttleSelected_ = action - ACT_SHUTTLE_PICK;
+            const int picked = action - ACT_SHUTTLE_PICK;
+            if (!shuttleUnlocked(profile_, picked)) {
+                const ShuttleDef& def = shuttleDefs()[static_cast<size_t>(picked)];
+                audio_.play(Sfx::Error, 0.7f);
+                setHubToast(fmt("%s закрыт: %s (%s).", def.name.c_str(), def.unlockDesc.c_str(),
+                                shuttleUnlockProgressText(profile_, picked).c_str()),
+                            pal::Amber);
+            } else {
+                shuttleSelected_ = picked;
+                audio_.play(Sfx::UiMove);
+            }
+        }
+        return;
+    }
+    if (action >= ACT_HUB_SHUTTLE && action < ACT_HUB_SHUTTLE + SHUTTLE_COUNT) {
+        if (screen_ == Screen::Hub) {
+            hubShuttle_ = action - ACT_HUB_SHUTTLE;
             audio_.play(Sfx::UiMove);
         }
         return;
     }
     if (action >= ACT_HUB_UPGRADE && action < ACT_HUB_UPGRADE + U_COUNT) {
         if (screen_ != Screen::Hub) return;
+        const int sh = clampInt(hubShuttle_, 0, static_cast<int>(shuttleDefs().size()) - 1);
+        const ShuttleDef& selectedDef = shuttleDefs()[static_cast<size_t>(sh)];
+        if (!shuttleUnlocked(profile_, sh)) {
+            audio_.play(Sfx::Error, 0.7f);
+            setHubToast(fmt("%s закрыт: %s (%s).", selectedDef.name.c_str(), selectedDef.unlockDesc.c_str(),
+                            shuttleUnlockProgressText(profile_, sh).c_str()),
+                        pal::Amber);
+            return;
+        }
         int id = action - ACT_HUB_UPGRADE;
         const UpgradeDef& def = upgradeDefs()[static_cast<size_t>(id)];
-        int lvl = profile_.upgrades[static_cast<size_t>(id)];
+        int lvl = profile_.upgrades[static_cast<size_t>(sh)][static_cast<size_t>(id)];
         int cost = upgradeCost(id, lvl);
         if (lvl >= def.maxLevel) {
             audio_.play(Sfx::Error, 0.7f);
-            setHubToast("Этот модуль уже улучшен до предела.");
+            setHubToast(fmt("%s · %s уже улучшен до предела.", selectedDef.name.c_str(), def.name.c_str()),
+                        pal::Amber);
             return;
         }
         if (profile_.bank < cost) {
             audio_.play(Sfx::Error, 0.7f);
-            setHubToast(fmt("Недостаточно трития: нужно %d, на складе %d.", cost, profile_.bank));
+            setHubToast(fmt("Недостаточно трития: нужно %d, на складе %d.", cost, profile_.bank), pal::Amber);
             return;
         }
         profile_.bank -= cost;
-        profile_.upgrades[static_cast<size_t>(id)]++;
+        profile_.upgrades[static_cast<size_t>(sh)][static_cast<size_t>(id)]++;
         if (!options_.noSave) saveProfile(profile_, savePath_);
         audio_.play(Sfx::Confirm, 0.9f);
-        setHubToast(fmt("%s улучшен: уровень %d / %d.", def.name.c_str(), lvl + 1, def.maxLevel));
+        setHubToast(fmt("%s · %s: уровень %d / %d.", selectedDef.name.c_str(), def.name.c_str(), lvl + 1,
+                        def.maxLevel));
         return;
     }
     // The list shows 16 lore entries or E_COUNT bestiary entries. Do not use a wide range here:
@@ -1076,24 +1206,26 @@ void App::dispatchAction(int action) {
             const ContractDef& def = contractDefs()[static_cast<size_t>(idx)];
             if (activeEventAt(eventSecondsOfDay()) != EVENT_TRANSPORT) {
                 audio_.play(Sfx::Error, 0.7f);
-                setHubToast("Транспортный конвой уже покинул док.");
+                setHubToast("Транспортный конвой уже покинул док.", pal::Amber);
                 return;
             }
             if (!contractUnlocked(profile_, idx)) {
                 audio_.play(Sfx::Error, 0.7f);
                 setHubToast(fmt("Контракт закрыт: %s (концовок открыто: %d / %d).", def.requirement.c_str(),
-                                endingsUnlockedCount(profile_), def.needEndings));
+                                endingsUnlockedCount(profile_), def.needEndings),
+                            pal::Amber);
                 return;
             }
             if (profile_.bank < def.fee) {
                 audio_.play(Sfx::Error, 0.7f);
-                setHubToast(fmt("Недостаточно трития для фрахта: нужно %d, на складе %d.", def.fee, profile_.bank));
+                setHubToast(fmt("Недостаточно трития для фрахта: нужно %d, на складе %d.", def.fee, profile_.bank),
+                            pal::Amber);
                 return;
             }
             audio_.play(Sfx::UiClick);
             contractIndex_ = idx;
             shuttleReturn_ = Screen::Contracts;
-            shuttleSelected_ = clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
+            shuttleSelected_ = clampShuttleSelection(profile_, profile_.lastShuttle);
             setScreen(Screen::Shuttle);
         }
         return;
@@ -1139,7 +1271,9 @@ void App::dispatchAction(int action) {
                 audio_.play(Sfx::UiClick);
                 contractIndex_ = -1;
                 shuttleReturn_ = Screen::Hub;
-                shuttleSelected_ = clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
+                const int hubPick = clampInt(hubShuttle_, 0, static_cast<int>(shuttleDefs().size()) - 1);
+                if (shuttleUnlocked(profile_, hubPick)) profile_.lastShuttle = hubPick;
+                shuttleSelected_ = clampShuttleSelection(profile_, profile_.lastShuttle);
                 setScreen(Screen::Shuttle);
             }
             break;
@@ -1224,6 +1358,12 @@ void App::dispatchAction(int action) {
             audio_.play(Sfx::UiClick);
             overlay_ = Overlay::None;
             updateAudioMode();
+            break;
+        case ACT_PLAY_ABILITY:
+            if (screen_ == Screen::Play && overlay_ == Overlay::None && !game.targeting) doSignatureAbility();
+            break;
+        case ACT_PLAY_ULTIMATE:
+            if (screen_ == Screen::Play && overlay_ == Overlay::None && !game.targeting) doUltimate();
             break;
         case ACT_PAUSE_ASCENT:
             overlay_ = Overlay::None;

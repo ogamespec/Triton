@@ -7,7 +7,8 @@ namespace triton {
 
 struct Profile {
     int bank = 0;
-    std::array<int, U_COUNT> upgrades{};
+    // Upgrades are bought separately for every shuttle (shuttle id, upgrade id).
+    std::array<std::array<int, U_COUNT>, SHUTTLE_COUNT> upgrades{};
     std::array<bool, 16> lore{};
     std::array<bool, E_COUNT> bestiary{};
     int runs = 0;
@@ -33,5 +34,9 @@ int loreUnlockedCount(const Profile& profile);
 int endingsUnlockedCount(const Profile& profile);
 bool abyssUnlocked(const Profile& profile);
 bool contractUnlocked(const Profile& profile, int contractId);
+bool shuttleUnlocked(const Profile& profile, int shuttleId);
+std::string shuttleUnlockProgressText(const Profile& profile, int shuttleId);
+int clampShuttleSelection(const Profile& profile, int preferred);
+int totalShuttleUpgrades(const Profile& profile, int shuttleId);
 
 }  // namespace triton

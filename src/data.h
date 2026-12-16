@@ -10,6 +10,16 @@ enum class LayoutKind : uint8_t { Rooms, Caves, Tunnels };
 enum class WallStyle : uint8_t { Rock, Volcanic, Ruins, Coral, Crystal, Ship, Core };
 enum class GameMode : int { Campaign = 0, Abyss, LavaReefs, CoreDefense };
 
+constexpr int SHUTTLE_COUNT = 5;
+
+enum ShuttleId : int {
+    SH_BATH = 0,
+    SH_DRAGONFLY,
+    SH_NAUTILUS,
+    SH_SYMBIONT,
+    SH_GEYSER
+};
+
 struct Palette {
     Color floorA, floorB, floorHi;
     Color wallA, wallB, wallHi;
@@ -109,6 +119,8 @@ struct LoreDef {
     std::string text;
 };
 
+enum class ShuttleUnlock : uint8_t { Always, Sector, Lore, DivesCompleted, Endings };
+
 struct ShuttleDef {
     std::string name;
     std::string role;
@@ -116,7 +128,18 @@ struct ShuttleDef {
     std::string bonus1;
     std::string bonus2;
     std::string bonus3;
+    std::string abilityName;
+    std::string abilityDesc;
+    std::string ultimateName;
+    std::string ultimateDesc;
+    std::string unlockDesc;
+    ShuttleUnlock unlockKind = ShuttleUnlock::Always;
+    int unlockValue = 0;
+    Color accent = pal::Cyan;
     SpriteId shipSprite{};
+    int abilityCost = 2;
+    int abilityCd = 4;
+    int ultimateCost = 4;
     int hpDelta = 0;
     int energyDelta = 0;
     int dmgDelta = 0;
@@ -131,7 +154,7 @@ struct ShuttleDef {
     int extraCell = 0;
 };
 
-enum UpgradeId : int { U_HULL = 0, U_HARPOON, U_REACTOR, U_SALVAGE, U_SCANNER, U_COUNT };
+enum UpgradeId : int { U_HULL = 0, U_HARPOON, U_REACTOR, U_SALVAGE, U_SCANNER, U_ABILITY, U_ULTIMATE, U_COUNT };
 
 struct UpgradeDef {
     std::string name;

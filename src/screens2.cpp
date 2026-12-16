@@ -317,6 +317,9 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
         if (e.poison > 0) {
             gfx_.circle(cx - 12.0f, tileTop + 6.0f, 2.5f, pal::Green);
         }
+        if (e.burn > 0) {
+            gfx_.circle(cx + 12.0f, tileTop + 6.0f, 2.5f, pal::Orange);
+        }
         if (e.hp < e.maxHp && !e.boss) {
             float bw = 26.0f;
             float bx = cx - bw * 0.5f;
@@ -327,10 +330,12 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
         }
     }
 
-    // Player drone.
+    // Player shuttle (the sprite matches the hull selected for this dive).
     {
         float px = game.player.x - camX, py = game.player.y - camY;
         if (px > -1.0f && py > -1.0f && px < VIEW_COLS && py < VIEW_ROWS) {
+            const ShuttleDef& shuttle = game.currentShuttle();
+            const Color accent = shuttle.accent;
             float cx = ox + px * TILE + TILE * 0.5f;
             float cy = oy + py * TILE + TILE * 0.5f;
             float tileBottom = oy + py * TILE + TILE;
@@ -339,9 +344,21 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
             if (game.player.hitFlash > 0.0f)
                 tint = mixColor(pal::White, pal::Red, clampF(game.player.hitFlash / 0.26f, 0.0f, 1.0f));
             gfx_.circle(cx, tileBottom - 8.0f, 10.0f, rgba(2, 6, 11, 125));
-            gfx_.glow(cx, cy, 58.0f, withAlpha(pal::Cyan, 82), 0.86f + 0.14f * std::sin(time_ * 2.0f));
-            gfx_.ring(cx, cy + 12.0f, 15.0f, withAlpha(pal::Cyan, 60 + static_cast<int>(25.0f * std::sin(time_ * 2.6f))), 1.0f);
-            gfx_.spriteAnchored(SpriteId::Player, cx, tileBottom - 1.0f + bob, 1.0f, tint);
+            gfx_.glow(cx, cy, 60.0f, withAlpha(accent, game.player.stealthTurns > 0 ? 45 : 88),
+                      0.86f + 0.14f * std::sin(time_ * 2.0f));
+            if (game.player.shield > 0) {
+                float pulse = 0.5f + 0.5f * std::sin(time_ * 4.0f);
+                gfx_.glow(cx, cy, 52.0f, withAlpha(pal::CyanBright, 45 + static_cast<int>(25.0f * pulse)), 0.9f);
+                gfx_.ring(cx, cy + 10.0f, 19.0f + 1.5f * pulse, withAlpha(pal::CyanBright, 185), 2.0f);
+            }
+            if (game.player.symbiosisTurns > 0) {
+                float pulse = 0.5f + 0.5f * std::sin(time_ * 3.2f);
+                gfx_.ring(cx, cy + 10.0f, 21.0f + 2.0f * pulse, withAlpha(pal::Green, 150), 1.5f);
+            }
+            gfx_.ring(cx, cy + 12.0f, 17.0f,
+                      withAlpha(accent, 60 + static_cast<int>(25.0f * std::sin(time_ * 2.6f))), 1.0f);
+            int alpha = game.player.stealthTurns > 0 ? 165 : 255;
+            gfx_.spriteAnchored(shuttle.shipSprite, cx, tileBottom - 1.0f + bob, 0.8f, tint, alpha);
         }
     }
 
@@ -370,19 +387,52 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
 
     // Aiming preview.
     if (game.targeting) {
+        const AimKind aim = game.aimKind;
+        const int range = std::max(1, game.aimRange());
+        const Color aimCol = aim == AimKind::Dash      ? game.currentShuttle().accent
+                             : aim == AimKind::ThermalLance ? pal::Orange
+                             : aim == AimKind::VoidHarpoon  ? pal::Violet
+                                                            : pal::Yellow;
         float ptx = game.player.x - camX, pty = game.player.y - camY;
-        gfx_.rectOutline(Rect{ox + ptx * TILE + 1.0f, oy + pty * TILE + 1.0f, TILE - 2.0f, TILE - 2.0f}, pal::Yellow,
-                         2.0f);
+        gfx_.rectOutline(Rect{ox + ptx * TILE + 1.0f, oy + pty * TILE + 1.0f, TILE - 2.0f, TILE - 2.0f}, aimCol, 2.0f);
         Rect mapArea{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
+        int ttx = -1, tty = -1;
         if (mapArea.contains(mouseX_, mouseY_)) {
-            int ttx = static_cast<int>(std::floor(camX + (mouseX_ - PLAY_MAP_X) / TILE));
-            int tty = static_cast<int>(std::floor(camY + (mouseY_ - PLAY_MAP_Y) / TILE));
-            if (lv.inside(ttx, tty)) {
+            ttx = static_cast<int>(std::floor(camX + (mouseX_ - PLAY_MAP_X) / TILE));
+            tty = static_cast<int>(std::floor(camY + (mouseY_ - PLAY_MAP_Y) / TILE));
+            if (!lv.inside(ttx, tty)) ttx = tty = -1;
+        }
+        if (aim == AimKind::Dash) {
+            for (int dy = -range; dy <= range; ++dy) {
+                for (int dx = -range; dx <= range; ++dx) {
+                    if (std::max(std::abs(dx), std::abs(dy)) > range) continue;
+                    int x = game.player.x + dx, y = game.player.y + dy;
+                    if (!game.canDashTo(x, y)) continue;
+                    float sx = x - camX, sy = y - camY;
+                    if (sx < -1.0f || sy < -1.0f || sx >= VIEW_COLS || sy >= VIEW_ROWS) continue;
+                    Rect cell{ox + sx * TILE + 3.0f, oy + sy * TILE + 3.0f, TILE - 6.0f, TILE - 6.0f};
+                    gfx_.fillRect(cell, withAlpha(aimCol, 18));
+                    gfx_.rectOutline(cell, withAlpha(aimCol, 105), 1.0f);
+                }
+            }
+            if (ttx >= 0) {
+                bool ok = game.canDashTo(ttx, tty);
+                Color pc = ok ? pal::Green : pal::Red;
+                float sx = ttx - camX, sy = tty - camY;
+                if (sx >= -1.0f && sy >= -1.0f && sx < VIEW_COLS && sy < VIEW_ROWS) {
+                    Rect cell{ox + sx * TILE + 1.0f, oy + sy * TILE + 1.0f, TILE - 2.0f, TILE - 2.0f};
+                    gfx_.fillRect(cell, withAlpha(pc, 44));
+                    gfx_.rectOutline(cell, pc, 2.0f);
+                }
+            }
+        } else if (ttx >= 0) {
+            {
                 auto pts = linePointsApp2(game.player.x, game.player.y, ttx, tty);
                 std::vector<Vec2i> path;
                 bool hit = false;
                 int steps = 0;
-                for (size_t i = 1; i < pts.size() && steps < game.player.range; ++i) {
+                const bool pierce = aim == AimKind::ThermalLance || aim == AimKind::VoidHarpoon;
+                for (size_t i = 1; i < pts.size() && steps < range; ++i) {
                     int cx = pts[i].x, cy = pts[i].y;
                     if (!lv.inside(cx, cy)) break;
                     if (lv.opaque(cx, cy)) break;
@@ -390,10 +440,10 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
                     path.push_back({cx, cy});
                     if (game.enemyAt(cx, cy) != nullptr) {
                         hit = true;
-                        break;
+                        if (!pierce) break;
                     }
                 }
-                Color pc = hit ? pal::Red : pal::Yellow;
+                Color pc = aim == AimKind::Harpoon ? (hit ? pal::Red : pal::Yellow) : aimCol;
                 for (size_t i = 0; i < path.size(); ++i) {
                     float sx = path[i].x - camX, sy = path[i].y - camY;
                     if (sx < -1.0f || sy < -1.0f || sx >= VIEW_COLS || sy >= VIEW_ROWS) continue;
@@ -617,8 +667,19 @@ void App::drawPlay() {
         std::string prompt;
         Color pcol = pal::CyanBright;
         if (game.targeting) {
-            prompt = "ГАРПУН: ЛКМ ПО ЦЕЛИ · КЛАВИШИ НАПРАВЛЕНИЯ · ESC — ОТМЕНА";
-            pcol = pal::Yellow;
+            if (game.aimKind == AimKind::Dash) {
+                prompt = "РЫВОК: ЛКМ ПО КЛЕТКЕ · КЛАВИШИ НАПРАВЛЕНИЯ · ESC — ОТМЕНА";
+                pcol = game.currentShuttle().accent;
+            } else if (game.aimKind == AimKind::ThermalLance) {
+                prompt = "ТЕРМОЗАЛП: ЛКМ ПО НАПРАВЛЕНИЮ · КЛАВИШИ · ESC — ОТМЕНА";
+                pcol = pal::Orange;
+            } else if (game.aimKind == AimKind::VoidHarpoon) {
+                prompt = "ГАРПУН ПУСТОТЫ: ЛКМ ПО ЛИНИИ · КЛАВИШИ · ESC — ОТМЕНА";
+                pcol = pal::Violet;
+            } else {
+                prompt = "ГАРПУН: ЛКМ ПО ЦЕЛИ · КЛАВИШИ НАПРАВЛЕНИЯ · ESC — ОТМЕНА";
+                pcol = pal::Yellow;
+            }
         } else if (game.isDefense() && turretPlacement_ >= 0) {
             prompt = "ТУРЕЛЬ: ЛКМ ПО КЛЕТКЕ У ЯДРА · ESC — ОТМЕНА";
             pcol = pal::Amber;
@@ -689,23 +750,79 @@ void App::drawPlay() {
         gfx_.text(FontId::Pixel, 16, sxp + sw, 158.0f, md.color, md.name, TextAlign::Right);
     }
 
-    drawMiniMap(Rect{946, 178, 304, 168}, false);
+    drawMiniMap(Rect{946, 174, 304, 124}, false);
 
-    gfx_.text(FontId::Pixel, 22, sxp, 354.0f, pal::Cyan, "ЦЕЛЬ");
+    // Shuttle-specific abilities: [Q] signature and [X] ultimate.
+    const ShuttleDef& shuttle = game.currentShuttle();
+    const Rect abilityRowQ{946, 302, 304, 24};
+    const Rect abilityRowX{946, 327, 304, 24};
+    const Rect ultBar{946, 353, 304, 6};
+    const int qCost = game.abilityEnergyCost();
+    const int xCost = game.ultimateEnergyCost();
+    const int ultNeed = game.ultimateChargeNeed();
+    const bool qReady = game.player.abilityCd <= 0 && game.player.energy >= qCost;
+    const bool ultCharged = game.player.ultCharge >= ultNeed;
+    const bool xReady = ultCharged && game.player.energy >= xCost;
+    if (gfx_.mouseIn(abilityRowQ))
+        gfx_.fillRect(abilityRowQ, withAlpha(shuttle.accent, 26));
+    if (gfx_.mouseIn(abilityRowX))
+        gfx_.fillRect(abilityRowX, withAlpha(shuttle.accent, 26));
+    gfx_.text(FontId::Pixel, 17, sxp, abilityRowQ.y + 2, qReady ? shuttle.accent : pal::TextDim,
+              fmt("[Q] %s", shuttle.abilityName.c_str()));
+    {
+        std::string statusQ;
+        Color qStatusCol = pal::CyanBright;
+        if (game.player.abilityCd > 0) {
+            statusQ = fmt("КД %d", game.player.abilityCd);
+            qStatusCol = pal::Amber;
+        } else {
+            statusQ = fmt("%d ЭН", qCost);
+            qStatusCol = game.player.energy >= qCost ? pal::CyanBright : pal::Red;
+        }
+        gfx_.text(FontId::Pixel, 15, sxp + sw, abilityRowQ.y + 4, qStatusCol, statusQ, TextAlign::Right);
+    }
+    gfx_.text(FontId::Pixel, 17, sxp, abilityRowX.y + 2,
+              xReady ? shuttle.accent : (ultCharged ? pal::Text : pal::TextDim),
+              fmt("[X] %s", shuttle.ultimateName.c_str()));
+    {
+        std::string statusX;
+        Color xStatusCol = pal::Amber;
+        if (!ultCharged) {
+            statusX = fmt("%d%%", clampInt(game.player.ultCharge * 100 / std::max(1, ultNeed), 0, 100));
+        } else if (game.player.energy < xCost) {
+            statusX = fmt("%d ЭН", xCost);
+            xStatusCol = pal::Red;
+        } else {
+            statusX = "ГОТОВ";
+            xStatusCol = pal::CyanBright;
+        }
+        gfx_.text(FontId::Pixel, 15, sxp + sw, abilityRowX.y + 4, xStatusCol, statusX, TextAlign::Right);
+    }
+    gfx_.fillRect(ultBar, rgba(8, 28, 38, 255));
+    float ultRatio = std::clamp(static_cast<float>(game.player.ultCharge) / static_cast<float>(std::max(1, ultNeed)),
+                                0.0f, 1.0f);
+    if (xReady) gfx_.glow(ultBar.cx(), ultBar.cy(), 150.0f, withAlpha(shuttle.accent, 45), 1.0f);
+    gfx_.fillRect(Rect{ultBar.x, ultBar.y, ultBar.w * ultRatio, ultBar.h},
+                  ultCharged ? (xReady ? shuttle.accent : pal::Amber) : mixColor(pal::Border, shuttle.accent, 0.55f));
+    gfx_.rectOutline(ultBar, ultCharged ? withAlpha(shuttle.accent, 220) : pal::Border, 1.0f);
+    gfx_.hitRegion(abilityRowQ, ACT_PLAY_ABILITY, true);
+    gfx_.hitRegion(abilityRowX, ACT_PLAY_ULTIMATE, true);
+
+    gfx_.text(FontId::Pixel, 22, sxp, 365.0f, pal::Cyan, "ЦЕЛЬ");
     std::string goal;
     if (game.mode == GameMode::LavaReefs) {
-        goal = "Уходите вправо от лавы. Всплытие из паузы — 70% груза.";
+        goal = "Уходите вправо от лавы. Всплытие — 70% груза.";
     } else if (game.mode == GameMode::CoreDefense) {
         goal = "Бур — шаг в стену. Тритий — на турели [4/5].";
     } else if (lv.finalSector) {
-        goal = game.bossAlive() ? "Уничтожьте Пожирателя Глубин и активируйте Сердце Тритона (E)."
+        goal = game.bossAlive() ? "Победите Пожирателя и активируйте Сердце (E)."
                                 : "Сердце Тритона открыто. Активируйте его (E).";
     } else {
-        goal = "Найдите разлом погружения и спуститесь глубже (E).";
+        goal = "Найдите разлом и спуститесь глубже (E).";
     }
-    gfx_.textWrapped(FontId::Regular, 16, sxp, 379.0f, sw, pal::Text, goal, 3.0f);
+    gfx_.textWrapped(FontId::Regular, 15, sxp, 386.0f, sw, pal::Text, goal, 1.5f);
     auto cdText = [](int cd) { return cd > 0 ? fmt("%d", cd) : std::string("ГОТОВ"); };
-    gfx_.text(FontId::Pixel, 17, sxp, 424.0f, pal::TextDim,
+    gfx_.text(FontId::Pixel, 16, sxp, 428.0f, pal::TextDim,
               fmt("СОНАР: %s   РАЗРЯД: %s", cdText(game.player.sonarCd).c_str(), cdText(game.player.shockCd).c_str()));
     if (defense) {
         const auto& tdefs = turretDefs();
@@ -714,13 +831,13 @@ void App::drawPlay() {
             const TurretDef& td = tdefs[static_cast<size_t>(i)];
             Color tc = turretPlacement_ == i ? pal::Yellow
                                              : (game.carriedTritium >= td.cost ? td.color : pal::TextMuted);
-            gfx_.text(FontId::Pixel, 16, sxp + i * 156.0f, 444.0f, tc,
+            gfx_.text(FontId::Pixel, 16, sxp + i * 156.0f, 446.0f, tc,
                       fmt("[%d] %s %d", i + 4, shortNames[i], td.cost));
         }
     }
 
     // Log panel.
-    Rect logPanel{946, defense ? 468.0f : 446.0f, 304, defense ? 224.0f : 246.0f};
+    Rect logPanel{946, defense ? 466.0f : 446.0f, 304, defense ? 226.0f : 246.0f};
     gfx_.fillRect(logPanel, rgba(3, 12, 19, 238));
     gfx_.rectOutline(logPanel, pal::Border, 1.0f);
     gfx_.text(FontId::Pixel, 20, logPanel.x + 12, logPanel.y + 8, pal::Cyan, "ЖУРНАЛ");
@@ -760,9 +877,10 @@ void App::drawPlay() {
     gfx_.panel(bb, rgba(5, 17, 25, 235), pal::Border, false);
     gfx_.fillRect(Rect{bb.x, bb.y, 4, bb.h}, pal::Teal);
     std::vector<std::pair<std::string, Color>> hint1 = {
-        {"WASD / СТРЕЛКИ", pal::CyanBright}, {" — ШАГ · ", pal::TextDim}, {"YUBN / NUMPAD", pal::CyanBright},
-        {" — ДИАГОНАЛЬ · ", pal::TextDim}, {"F", pal::CyanBright}, {" — ГАРПУН · ", pal::TextDim},
-        {"G", pal::CyanBright}, {" — СОНАР · ", pal::TextDim}, {"R", pal::CyanBright}, {" — РАЗРЯД", pal::TextDim},
+        {"WASD / СТРЕЛКИ", pal::CyanBright}, {" — ШАГ · ", pal::TextDim}, {"F", pal::CyanBright},
+        {" — ГАРПУН · ", pal::TextDim}, {"G", pal::CyanBright}, {" — СОНАР · ", pal::TextDim},
+        {"R", pal::CyanBright}, {" — РАЗРЯД · ", pal::TextDim}, {"Q", pal::CyanBright},
+        {" — УМЕНИЕ · ", pal::TextDim}, {"X", pal::CyanBright}, {" — УЛЬТИМАТИВ", pal::TextDim},
     };
     std::vector<std::pair<std::string, Color>> hint2;
     if (defense) {
@@ -854,10 +972,31 @@ void App::drawPlay() {
         gfx_.text(FontId::Pixel, 17, stX, 46.0f, color, text);
         stX += gfx_.textWidth(FontId::Pixel, 17, text) + 14.0f;
     };
+    if (game.player.shield > 0) statusChip(fmt("ЩИТ %d", game.player.shield), pal::CyanBright);
+    if (game.player.stealthTurns > 0) statusChip(fmt("ТЕНЬ %d", game.player.stealthTurns), pal::Violet);
+    if (game.player.symbiosisTurns > 0) statusChip(fmt("СИМБИОЗ %d", game.player.symbiosisTurns), pal::Green);
     if (game.player.poison > 0) statusChip(fmt("ЯД %d", game.player.poison), pal::Green);
     if (game.player.fear > 0) statusChip(fmt("СТРАХ %d", game.player.fear), pal::Magenta);
     if (game.player.blind > 0) statusChip(fmt("ТЕМНОТА %d", game.player.blind), pal::Violet);
     if (game.player.sonarTurns > 0) statusChip(fmt("СОНАР %d", game.player.sonarTurns), pal::Cyan);
+
+    // Ability tooltips are drawn over the sidebar when the pointer is on [Q] or [X].
+    if (overlay_ == Overlay::None && !game.targeting) {
+        if (abilityRowQ.contains(mouseX_, mouseY_)) {
+            hoverActive_ = true;
+            hoverTitle_ = fmt("[Q] %s · ур. %d / 3", shuttle.abilityName.c_str(), game.shuttleAbilityRank());
+            hoverBody_ = shuttle.abilityDesc;
+            hoverX_ = mouseX_;
+            hoverY_ = mouseY_;
+        } else if (abilityRowX.contains(mouseX_, mouseY_)) {
+            hoverActive_ = true;
+            hoverTitle_ = fmt("[X] %s · ур. %d / 3", shuttle.ultimateName.c_str(), game.shuttleUltRank());
+            hoverBody_ = shuttle.ultimateDesc;
+            hoverBody_ += fmt("\nЗаряд: %d / %d.", game.player.ultCharge, ultNeed);
+            hoverX_ = mouseX_;
+            hoverY_ = mouseY_;
+        }
+    }
 
     // Hurt flash over the whole screen.
     if (game.damageFlash > 0.0f) {
@@ -965,9 +1104,9 @@ void App::drawPauseOverlay() {
     gfx_.fillRect(Rect{p.x + 34, p.y + 108, p.w - 68, 1}, withAlpha(pal::Border, 200));
     static const char* lines[] = {
         "F — ГАРПУН · G — СОНАР · R — РАЗРЯД",
+        "Q — УМЕНИЕ ЧЕЛНКА · X — УЛЬТИМАТИВ",
         "E — ДЕЙСТВИЕ · 1–3 — МОДУЛИ · SPACE — ЖДАТЬ",
         "M — КАРТА СЕКТОРА",
-        "ГИБЕЛЬ СОХРАНЯЕТ ЛИШЬ ЧАСТЬ ТРИТИЯ.",
         "A — ЭКСТРЕННОЕ ВСПЛЫТИЕ (70% ГРУЗА).",
     };
     float ly = p.y + 124;
