@@ -190,6 +190,8 @@ struct EventDef {
     std::string company;
     std::string tagline;
     std::string desc;
+    int startSecondsOfDay = 20 * 3600;  // local time, seconds since midnight
+    int durationSeconds = 30 * 60;
 };
 
 struct TurretDef {
@@ -203,9 +205,7 @@ struct TurretDef {
     Color color = pal::Cyan;
 };
 
-constexpr int EVENT_CYCLE_DIVES = 5;
-constexpr int EVENT_FIRST_ACTIVE_DIVE = 1;
-constexpr int EVENT_LAST_ACTIVE_DIVE = 3;
+constexpr int EVENT_TRANSPORT = 0;
 
 const std::vector<EnemyDef>& enemyDefs();
 const EnemyDef& enemyDef(int id);
@@ -222,9 +222,12 @@ const std::vector<ContractDef>& contractDefs();
 const std::vector<EventDef>& eventDefs();
 const std::vector<TurretDef>& turretDefs();
 
-bool eventActiveAt(int runs);
-int eventDivesUntilArrival(int runs);
-int eventWindowRemaining(int runs);
+int currentLocalSecondsOfDay();
+bool eventActiveAt(int eventId, int secondsOfDay);
+int activeEventAt(int secondsOfDay);
+int eventSecondsLeft(int eventId, int secondsOfDay);
+int eventSecondsUntilStart(int eventId, int secondsOfDay);
+bool eventScheduleValid();
 
 int upgradeCost(int upgradeId, int currentLevel);
 const ModifierDef& modDef(int id);

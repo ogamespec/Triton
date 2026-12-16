@@ -669,17 +669,24 @@ int runSelfTestMode(const std::string& reportPath) {
     // --- Transport event and contracts -------------------------------------
     t.report << "\n[5] Транспортный конвой и контракты\n";
     {
-        t.check(!eventActiveAt(0), "Событие: в начале конвоя нет");
-        t.check(eventActiveAt(1) && eventActiveAt(2) && eventActiveAt(3),
-                "Событие: конвой стоит в доке три погружения");
-        t.check(!eventActiveAt(4) && !eventActiveAt(5), "Событие: затем конвой уходит на два погружения");
-        t.check(eventActiveAt(6), "Событие: конвой возвращается по циклу");
-        t.check(eventActiveAt(11) && eventWindowRemaining(11) == 3,
-                "Событие: профиль с 11 погружениями застаёт конвой в доке");
-        t.check(eventDivesUntilArrival(0) == 1 && eventDivesUntilArrival(4) == 2,
-                "Событие: отсчёт до следующего прибытия корректен");
-        t.check(eventWindowRemaining(1) == 3 && eventWindowRemaining(3) == 1 && eventWindowRemaining(4) == 0,
-                "Событие: остаток окна корректен");
+        const EventDef& ev = eventDefs()[0];
+        const int day = 24 * 3600;
+        const int start = ((ev.startSecondsOfDay % day) + day) % day;
+        const int duration = ev.durationSeconds;
+        t.check(duration == 30 * 60, "Событие: конвой приходит на полчаса");
+        t.check(!eventActiveAt(0, (start + day - 60) % day), "Событие: за минуту до окна конвой не активен");
+        t.check(eventActiveAt(0, start), "Событие: окно начинается по расписанию");
+        t.check(eventActiveAt(0, start + duration / 2), "Событие: середина окна активна");
+        t.check(!eventActiveAt(0, start + duration), "Событие: окно заканчивается по расписанию");
+        t.check(activeEventAt(start + 60) == 0, "Событие: в окне ровно одно активное событие");
+        t.check(activeEventAt((start + duration + 60) % day) == -1, "Событие: вне окна активных событий нет");
+        t.check(eventSecondsLeft(0, start + 600) == duration - 600, "Событие: обратный отсчёт до конца корректен");
+        t.check(eventSecondsUntilStart(0, (start + day - 3600) % day) == 3600,
+                "Событие: обратный отсчёт до начала корректен");
+        t.check(eventSecondsUntilStart(0, start) == 0, "Событие: отсчёт до старта во время окна равен нулю");
+        t.check(eventScheduleValid(), "Событие: окна событий не пересекаются");
+        const int localNow = currentLocalSecondsOfDay();
+        t.check(localNow >= 0 && localNow < day, "Событие: локальные часы возвращают время суток");
 
         Profile p;
         for (int i = 0; i < CONTRACT_COUNT; ++i)
@@ -1056,6 +1063,22 @@ int runSelfTestMode(const std::string& reportPath) {
         app.dispatchAction(ACT_HELP_BACK);
         t.check(app.screen_ == Screen::Hub, "Руководство: ACT_HELP_BACK возвращает в док");
 
+        // Help: the laws column scrolls with the mouse wheel and resets on entry.
+        app.setScreen(Screen::Help);
+        app.helpMaxScroll_ = 300.0f;
+        app.helpScroll_ = 100.0f;
+        SDL_Event wheel{};
+        wheel.type = SDL_EVENT_MOUSE_WHEEL;
+        wheel.wheel.y = -2.0f;
+        app.handleEvent(wheel);
+        t.check(app.helpScroll_ == 212.0f, "Руководство: колесо прокручивает правую панель");
+        wheel.wheel.y = 10.0f;
+        app.handleEvent(wheel);
+        t.check(app.helpScroll_ == 0.0f, "Руководство: прокрутка не выходит за верхнюю границу");
+        app.helpScroll_ = 123.0f;
+        app.setScreen(Screen::Help);
+        t.check(app.helpScroll_ == 0.0f, "Руководство: повторный вход сбрасывает прокрутку");
+
         // Pause / map / lore overlays.
         app.screen_ = Screen::Play;
         app.overlay_ = Overlay::Pause;
@@ -1101,16 +1124,21 @@ int runSelfTestMode(const std::string& reportPath) {
         app.dispatchAction(ACT_ARCHIVE_BACK);
         t.check(app.screen_ == Screen::Menu, "Архив: ACT_ARCHIVE_BACK возвращает в меню");
 
-        // Transport event, contract board and starting contracts.
+        // Event panel on the main menu, contract board and starting contracts.
+        const int eventStart = eventDefs()[0].startSecondsOfDay;
+        const int eventDuration = eventDefs()[0].durationSeconds;
+        const int day = 24 * 3600;
         App ev;
         ev.options_.noSave = true;
-        ev.screen_ = Screen::Hub;
         ev.profile_ = Profile{};
-        ev.dispatchAction(ACT_HUB_EVENT);
-        t.check(ev.screen_ == Screen::Hub && !ev.hubToast_.empty(), "Событие: без конвоя вход закрыт");
-        ev.profile_.runs = 1;
-        ev.dispatchAction(ACT_HUB_EVENT);
-        t.check(ev.screen_ == Screen::Contracts, "Событие: при конвое открывается доска контрактов");
+        ev.screen_ = Screen::Menu;
+        ev.eventSecondsOverride_ = (eventStart + day - 3600) % day;
+        ev.dispatchAction(ACT_MENU_EVENT);
+        t.check(ev.screen_ == Screen::Menu, "Событие: вне окна кнопка события не открывает контракты");
+        ev.eventSecondsOverride_ = eventStart + 300;
+        ev.dispatchAction(ACT_MENU_EVENT);
+        t.check(ev.screen_ == Screen::Contracts && ev.contractsReturn_ == Screen::Menu,
+                "Событие: кнопка на главной открывает доску контрактов");
         ev.dispatchAction(ACT_CONTRACTS_ACCEPT + 1);
         t.check(ev.screen_ == Screen::Contracts && ev.contractIndex_ == -1 && !ev.hubToast_.empty(),
                 "Контракт: без концовки «Лавовые рифы» закрыты");
@@ -1126,11 +1154,21 @@ int runSelfTestMode(const std::string& reportPath) {
         ev.dispatchAction(ACT_SHUTTLE_BACK);
         t.check(ev.screen_ == Screen::Contracts && ev.contractIndex_ == -1, "Контракт: назад возвращает к доске");
         ev.dispatchAction(ACT_CONTRACTS_BACK);
-        t.check(ev.screen_ == Screen::Hub, "Контракты: ACT_CONTRACTS_BACK возвращает в док");
-        ev.profile_.runs = 1;
+        t.check(ev.screen_ == Screen::Menu, "Контракты: возврат на главное меню");
+
+        // Event window can close while the board is open.
+        ev.eventSecondsOverride_ = eventStart + 300;
+        ev.screen_ = Screen::Menu;
+        ev.dispatchAction(ACT_MENU_EVENT);
+        ev.eventSecondsOverride_ = (eventStart + eventDuration + 60) % day;
+        ev.dispatchAction(ACT_CONTRACTS_ACCEPT + 1);
+        t.check(ev.screen_ == Screen::Contracts && ev.contractIndex_ == -1,
+                "Контракт: после окончания события подписать нельзя");
+
+        // Back to an active window and the Abyss contract.
+        ev.eventSecondsOverride_ = eventStart + 600;
         ev.profile_.endingsMask = 7;
         ev.profile_.bank = 300;
-        ev.dispatchAction(ACT_HUB_EVENT);
         ev.dispatchAction(ACT_CONTRACTS_ACCEPT + 0);
         t.check(ev.screen_ == Screen::Shuttle && ev.contractIndex_ == 0,
                 "Контракт: Бездна доступна после трёх концовок");
@@ -1155,11 +1193,11 @@ int runSelfTestMode(const std::string& reportPath) {
         App lv;
         lv.options_.noSave = true;
         lv.profile_ = Profile{};
-        lv.profile_.runs = 1;
         lv.profile_.endingsMask = 1;
         lv.profile_.bank = 300;
-        lv.screen_ = Screen::Hub;
-        lv.dispatchAction(ACT_HUB_EVENT);
+        lv.eventSecondsOverride_ = eventStart + 600;
+        lv.screen_ = Screen::Menu;
+        lv.dispatchAction(ACT_MENU_EVENT);
         lv.dispatchAction(ACT_CONTRACTS_ACCEPT + 1);
         t.check(lv.screen_ == Screen::Shuttle && lv.contractIndex_ == 1, "Лавовые рифы: контракт выбран");
         lv.shuttleSelected_ = 0;
@@ -1183,11 +1221,11 @@ int runSelfTestMode(const std::string& reportPath) {
         App cd;
         cd.options_.noSave = true;
         cd.profile_ = Profile{};
-        cd.profile_.runs = 1;
         cd.profile_.endingsMask = 1;
         cd.profile_.bank = 300;
-        cd.screen_ = Screen::Hub;
-        cd.dispatchAction(ACT_HUB_EVENT);
+        cd.eventSecondsOverride_ = eventStart + 600;
+        cd.screen_ = Screen::Menu;
+        cd.dispatchAction(ACT_MENU_EVENT);
         cd.dispatchAction(ACT_CONTRACTS_ACCEPT + 2);
         cd.shuttleSelected_ = 0;
         cd.dispatchAction(ACT_SHUTTLE_START);
@@ -1330,6 +1368,7 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.options_.noSave = true;
     app.profile_ = Profile{};
     app.applyRichProfile();
+    app.eventSecondsOverride_ = 12 * 3600;  // convoy is away for the title-screen shot
     app.mouseX_ = app.mouseY_ = -1000.0f;
     app.time_ = 3.2f;
 
@@ -1459,20 +1498,19 @@ void runScreenshotTour(App& app, const std::string& directory) {
     shot(app, directory, "13_ending");
 
     // Post-game: temporary transport event, contracts and the new modes.
+    app.eventSecondsOverride_ = eventDefs()[0].startSecondsOfDay + 300;
     app.profile_.endingsMask = 7;
     app.profile_.wins = 3;
-    app.profile_.runs = 11;  // active transport window
     app.profile_.bank = 500;
     app.profile_.abyssBest = 23;
     app.profile_.lavaBest = 317;
     app.profile_.coreBest = 12;
     app.contractIndex_ = -1;
-    app.setScreen(Screen::Hub);
+    app.setScreen(Screen::Menu);
     app.time_ = 6.4f;
-    shot(app, directory, "14_event_hub");
+    shot(app, directory, "14_event_menu");
 
-    app.contractPage_ = 0;
-    app.setScreen(Screen::Contracts);
+    app.dispatchAction(ACT_MENU_EVENT);
     app.time_ = 6.5f;
     shot(app, directory, "15_contracts");
 

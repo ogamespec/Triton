@@ -44,6 +44,7 @@ enum Action : int {
     ACT_MENU_ARCHIVE,
     ACT_MENU_HELP,
     ACT_MENU_QUIT,
+    ACT_MENU_EVENT,
 
     ACT_SHUTTLE_PICK = 10,  // + 0..4
     ACT_SHUTTLE_START = 20,
@@ -52,7 +53,6 @@ enum Action : int {
     ACT_HUB_DIVE = 30,
     ACT_HUB_ARCHIVE,
     ACT_HUB_MENU,
-    ACT_HUB_EVENT,
     ACT_HUB_UPGRADE = 40,  // + 0..4
 
     ACT_ARCHIVE_BACK = 50,
@@ -126,6 +126,7 @@ public:
     bool shouldQuit() const { return quitRequested_ || quitAfterInit_; }
 
     Screen screen() const { return screen_; }
+    int eventSecondsOfDay() const;
 
     // State (kept public so the built-in screenshot tour and tests can drive the app).
     AppOptions options_;
@@ -145,6 +146,8 @@ public:
     int contractIndex_ = -1;
     int contractPage_ = 0;
     Screen shuttleReturn_ = Screen::Hub;
+    Screen contractsReturn_ = Screen::Menu;
+    int eventSecondsOverride_ = -1;
     int turretPlacement_ = -1;
     int archiveTab_ = 0;
     int archiveSelected_ = 0;
@@ -154,6 +157,8 @@ public:
 
     float hubToastTime_ = 0.0f;
     std::string hubToast_;
+    float helpScroll_ = 0.0f;
+    float helpMaxScroll_ = 0.0f;
     float time_ = 0.0f;
     float dt_ = 0.05f;
     float mouseX_ = -1000.0f, mouseY_ = -1000.0f;

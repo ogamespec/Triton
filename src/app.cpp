@@ -56,6 +56,11 @@ int dirFromScancode(int sc, int& dx, int& dy) {
 App::App() = default;
 App::~App() { cleanup(); }
 
+int App::eventSecondsOfDay() const {
+    if (eventSecondsOverride_ >= 0) return eventSecondsOverride_ % (24 * 3600);
+    return currentLocalSecondsOfDay();
+}
+
 bool App::init(int argc, char** argv) {
     options_ = AppOptions{};
     for (int i = 1; i < argc; ++i) {
@@ -308,6 +313,12 @@ bool App::handleEvent(const SDL_Event& ev) {
         updateMouseFromWindow(ev.motion.x, ev.motion.y);
         return true;
     }
+    if (ev.type == SDL_EVENT_MOUSE_WHEEL) {
+        if (screen_ == Screen::Help) {
+            helpScroll_ = clampF(helpScroll_ - ev.wheel.y * 56.0f, 0.0f, helpMaxScroll_);
+        }
+        return true;
+    }
     if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) {
         updateMouseFromWindow(ev.button.x, ev.button.y);
         // In aiming mode a click on the map fires the harpoon.
@@ -352,8 +363,15 @@ bool App::handleEvent(const SDL_Event& ev) {
         return true;
     }
     if (ev.type == SDL_EVENT_KEY_DOWN) {
-        if (ev.key.repeat) return true;
         int sc = ev.key.scancode;
+        if (ev.key.repeat) {
+            if (screen_ == Screen::Help &&
+                (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_PAGEUP ||
+                 sc == SDL_SCANCODE_PAGEDOWN)) {
+                handleKey(ev.key.key, sc);
+            }
+            return true;
+        }
         if (sc == SDL_SCANCODE_F10) {
             audio_.toggleMute();
             return true;
@@ -418,6 +436,8 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
                 audio_.play(Sfx::UiMove);
             } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE) {
                 activateMenu(menuIndex_);
+            } else if (sc == SDL_SCANCODE_B) {
+                dispatchAction(ACT_MENU_EVENT);
             }
             break;
         }
@@ -441,7 +461,6 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
             if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE)
                 dispatchAction(ACT_HUB_DIVE);
             else if (sc == SDL_SCANCODE_A) dispatchAction(ACT_HUB_ARCHIVE);
-            else if (sc == SDL_SCANCODE_B) dispatchAction(ACT_HUB_EVENT);
             else if (sc == SDL_SCANCODE_ESCAPE) dispatchAction(ACT_HUB_MENU);
             else if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_5)
                 dispatchAction(ACT_HUB_UPGRADE + (sc - SDL_SCANCODE_1));
@@ -470,8 +489,21 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
         }
         case Screen::Help: {
             if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_SPACE ||
-                sc == SDL_SCANCODE_KP_ENTER)
+                sc == SDL_SCANCODE_KP_ENTER) {
                 dispatchAction(ACT_HELP_BACK);
+            } else if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) {
+                helpScroll_ = clampF(helpScroll_ - 40.0f, 0.0f, helpMaxScroll_);
+            } else if (sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_S) {
+                helpScroll_ = clampF(helpScroll_ + 40.0f, 0.0f, helpMaxScroll_);
+            } else if (sc == SDL_SCANCODE_PAGEUP) {
+                helpScroll_ = clampF(helpScroll_ - 200.0f, 0.0f, helpMaxScroll_);
+            } else if (sc == SDL_SCANCODE_PAGEDOWN) {
+                helpScroll_ = clampF(helpScroll_ + 200.0f, 0.0f, helpMaxScroll_);
+            } else if (sc == SDL_SCANCODE_HOME) {
+                helpScroll_ = 0.0f;
+            } else if (sc == SDL_SCANCODE_END) {
+                helpScroll_ = helpMaxScroll_;
+            }
             break;
         }
         case Screen::Contracts: {
@@ -724,6 +756,10 @@ void App::setScreen(Screen s) {
     if (s == Screen::Shuttle)
         shuttleSelected_ = clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
     if (s == Screen::Play) snapCameraNext_ = true;
+    if (s == Screen::Help) {
+        helpScroll_ = 0.0f;
+        helpMaxScroll_ = 0.0f;
+    }
     if (s != Screen::Play) turretPlacement_ = -1;
     buttons_.clear();
     updateAudioMode();
@@ -780,7 +816,7 @@ bool App::startNewRun() {
     if (contractIndex_ >= 0) {
         const auto& defs = contractDefs();
         if (contractIndex_ >= static_cast<int>(defs.size()) || !contractUnlocked(profile_, contractIndex_) ||
-            !eventActiveAt(profile_.runs)) {
+            activeEventAt(eventSecondsOfDay()) != EVENT_TRANSPORT) {
             audio_.play(Sfx::Error, 0.7f);
             setHubToast("Контракт недоступен.");
             return false;
@@ -1038,7 +1074,7 @@ void App::dispatchAction(int action) {
         if (screen_ == Screen::Contracts) {
             int idx = action - ACT_CONTRACTS_ACCEPT;
             const ContractDef& def = contractDefs()[static_cast<size_t>(idx)];
-            if (!eventActiveAt(profile_.runs)) {
+            if (activeEventAt(eventSecondsOfDay()) != EVENT_TRANSPORT) {
                 audio_.play(Sfx::Error, 0.7f);
                 setHubToast("Транспортный конвой уже покинул док.");
                 return;
@@ -1119,15 +1155,14 @@ void App::dispatchAction(int action) {
                 setScreen(Screen::Menu);
             }
             break;
-        case ACT_HUB_EVENT:
-            if (screen_ == Screen::Hub) {
-                if (!eventActiveAt(profile_.runs)) {
+        case ACT_MENU_EVENT:
+            if (screen_ == Screen::Menu) {
+                if (activeEventAt(eventSecondsOfDay()) != EVENT_TRANSPORT) {
                     audio_.play(Sfx::Error, 0.7f);
-                    setHubToast(fmt("Транспортный конвой вернётся через %d погружений.",
-                                    eventDivesUntilArrival(profile_.runs)));
                 } else {
                     audio_.play(Sfx::UiClick);
                     contractPage_ = 0;
+                    contractsReturn_ = Screen::Menu;
                     setScreen(Screen::Contracts);
                 }
             }
@@ -1135,7 +1170,7 @@ void App::dispatchAction(int action) {
         case ACT_CONTRACTS_BACK:
             if (screen_ == Screen::Contracts) {
                 audio_.play(Sfx::UiClick);
-                setScreen(Screen::Hub);
+                setScreen(contractsReturn_);
             }
             break;
         case ACT_CONTRACTS_PREV:

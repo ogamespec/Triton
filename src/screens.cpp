@@ -24,11 +24,21 @@ int bestiaryCount(const Profile& p) {
     return n;
 }
 
-std::string divesWord(int n) {
-    int m10 = n % 10, m100 = n % 100;
-    if (m10 == 1 && m100 != 11) return "ПОГРУЖЕНИЕ";
-    if (m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14)) return "ПОГРУЖЕНИЯ";
-    return "ПОГРУЖЕНИЙ";
+std::string clockTimeText(int secondsOfDay) {
+    int sec = ((secondsOfDay % (24 * 3600)) + 24 * 3600) % (24 * 3600);
+    return fmt("%02d:%02d", sec / 3600, (sec / 60) % 60);
+}
+
+std::string countdownText(int seconds) {
+    int sec = std::max(0, seconds);
+    return fmt("%02d:%02d:%02d", sec / 3600, (sec / 60) % 60, sec % 60);
+}
+
+std::string eventTimeRangeText(const EventDef& ev) {
+    int start = ((ev.startSecondsOfDay % (24 * 3600)) + 24 * 3600) % (24 * 3600);
+    int end = (start + std::max(0, ev.durationSeconds)) % (24 * 3600);
+    return fmt("ЕЖЕДНЕВНО %s-%s ПО МЕСТНОМУ ВРЕМЕНИ", clockTimeText(start).c_str(),
+               clockTimeText(end).c_str());
 }
 
 std::string contractRecordText(const Profile& p, GameMode mode) {
@@ -178,7 +188,7 @@ void App::drawKeyValue(const std::string& key, const std::string& value, float x
 // ---------------------------------------------------------------------------
 
 void App::drawMenu() {
-    const bool convoyActive = eventActiveAt(profile_.runs);
+    const bool convoyActive = activeEventAt(eventSecondsOfDay()) == EVENT_TRANSPORT;
     SDL_Texture* menuBg = (convoyActive && gfx_.transportBg()) ? gfx_.transportBg() : gfx_.titleBg();
     gfx_.drawBackground(menuBg, convoyActive ? 0.18f : 0.14f);
     gfx_.gradientRect(Rect{0, 0, 790, SCREEN_H}, rgba(2, 7, 13, 246), rgba(2, 7, 13, 0), true);
@@ -229,6 +239,45 @@ void App::drawMenu() {
     for (int i = 0; i < 4; ++i) {
         gfx_.button(Rect{64, 448 + i * 57, 452, 49}, labels[i], actions[i], ButtonStyle::Menu, true, 24,
                     menuIndex_ == i);
+    }
+
+    // Event board: all scheduled events are shown in the top-right corner.
+    {
+        const auto& evs = eventDefs();
+        const int count = static_cast<int>(evs.size());
+        const int now = eventSecondsOfDay();
+        if (count > 0) {
+            const float rowH = count <= 3 ? 94.0f : 74.0f;
+            const float gap = 8.0f;
+            const float panelH = 38.0f + count * rowH + (count - 1) * gap + 10.0f;
+            Rect panel{820, 84, 404, panelH};
+            gfx_.panel(panel, rgba(4, 15, 23, 234), pal::Border, true);
+            gfx_.text(FontId::Pixel, 21, panel.x + 16, panel.y + 9, pal::Cyan, "СОБЫТИЯ");
+            for (int i = 0; i < count; ++i) {
+                const EventDef& ev = evs[static_cast<size_t>(i)];
+                Rect row{panel.x + 12, panel.y + 38.0f + i * (rowH + gap), panel.w - 24, rowH};
+                const bool active = eventActiveAt(i, now);
+                if (active) gfx_.glow(row.cx(), row.cy(), row.w * 0.55f, withAlpha(pal::Cyan, 22), 1.0f);
+                gfx_.panel(row, active ? rgba(9, 36, 46, 238) : rgba(4, 14, 22, 228),
+                           active ? pal::CyanBright : pal::Border, true);
+                if (active) gfx_.fillRect(Rect{row.x, row.y, 3, row.h}, pal::CyanBright);
+                const bool compact = rowH < 80.0f;
+                gfx_.text(FontId::Pixel, compact ? 16 : 18, row.x + 12, row.y + (compact ? 3.0f : 8.0f),
+                          active ? pal::CyanBright : pal::TextDim, ev.name);
+                gfx_.text(FontId::Pixel, compact ? 12 : 14, row.x + 12, row.y + (compact ? 21.0f : 30.0f),
+                          pal::TextDim, ev.company);
+                const int left = active ? eventSecondsLeft(i, now) : eventSecondsUntilStart(i, now);
+                const std::string timer = active ? fmt("ОСТАЛОСЬ %s", countdownText(left).c_str())
+                                                 : fmt("ЧЕРЕЗ %s", countdownText(left).c_str());
+                gfx_.text(FontId::Pixel, compact ? 16 : 19, row.x + 12, row.y + (compact ? 38.0f : 50.0f),
+                          active ? pal::Amber : pal::Text, timer);
+                gfx_.text(FontId::Pixel, compact ? 11 : 13, row.x + 12, row.y + (compact ? 56.0f : 74.0f),
+                          pal::TextMuted, eventTimeRangeText(ev));
+                gfx_.button(Rect{row.right() - 136, row.y + (compact ? 4.0f : 8.0f), 124, compact ? 28.0f : 32.0f},
+                            active ? "ОТКРЫТЬ [B]" : "ОЖИДАНИЕ", ACT_MENU_EVENT, ButtonStyle::Primary, active,
+                            compact ? 14 : 16);
+            }
+        }
     }
 
     // Programme summary card.
@@ -346,6 +395,13 @@ void App::drawShuttle() {
                        : fmt("ВЫБРАН: %s // СЕКТОР 01 ЖДЁТ",
                              shuttles[static_cast<size_t>(shuttleSelected_)].name.c_str()),
               TextAlign::Right);
+    if (hubToastTime_ > 0.0f && !hubToast_.empty()) {
+        float tw = gfx_.textWidth(FontId::Pixel, 21, hubToast_) + 36.0f;
+        Rect tr{640 - tw * 0.5f, 120, tw, 34};
+        gfx_.fillRect(tr, rgba(8, 38, 46, 245));
+        gfx_.rectOutline(tr, pal::BorderHi, 1.0f);
+        gfx_.text(FontId::Pixel, 21, tr.cx(), tr.y + 6, pal::CyanBright, hubToast_, TextAlign::Center, true);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -476,33 +532,13 @@ void App::drawHub() {
     gfx_.button(Rect{824, 496, 408, 54}, "НОВОЕ ПОГРУЖЕНИЕ [Enter]", ACT_HUB_DIVE, ButtonStyle::Primary, true, 22);
     gfx_.button(Rect{824, 558, 197, 44}, "АРХИВ [A]", ACT_HUB_ARCHIVE, ButtonStyle::Ghost, true, 19);
     gfx_.button(Rect{1035, 558, 197, 44}, "В МЕНЮ [Esc]", ACT_HUB_MENU, ButtonStyle::Ghost, true, 19);
-    gfx_.text(FontId::Pixel, 16, 1232, 612, pal::TextMuted, "B — КОНТРАКТЫ · F10 — ЗВУК · F11 — ЭКРАН", TextAlign::Right);
+    gfx_.text(FontId::Pixel, 16, 1232, 612, pal::TextMuted, "F10 — ЗВУК · F11 — ПОЛНЫЙ ЭКРАН", TextAlign::Right);
 
-    // Temporary transport company event. Contracts are offered while the convoy is in dock.
-    {
-        const bool active = eventActiveAt(profile_.runs);
-        Rect card{824, 630, 408, 66};
-        const bool hover = gfx_.mouseIn(card);
-        gfx_.panel(card, active ? rgba(5, 18, 27, 238) : rgba(5, 18, 27, 220),
-                   active ? (hover ? pal::CyanBright : pal::BorderHi) : pal::Border, true);
-        if (active) gfx_.fillRect(Rect{card.x, card.y, 3, card.h}, hover ? pal::CyanBright : pal::Cyan);
-        gfx_.text(FontId::Pixel, 18, card.x + 14, card.y + 6, active ? pal::CyanBright : pal::TextDim,
-                  "СОБЫТИЕ: КОНВОЙ [B]");
-        if (active) {
-            int remaining = eventWindowRemaining(profile_.runs);
-            gfx_.text(FontId::Pixel, 15, card.right() - 14, card.y + 8, pal::Amber,
-                      fmt("В ДОКЕ · ЕЩЁ %d %s", remaining, divesWord(remaining).c_str()), TextAlign::Right);
-            gfx_.textWrapped(FontId::Regular, 14, card.x + 14, card.y + 28, card.w - 28, pal::TextDim,
-                             "Компания берёт тритий за фрахт и выдаёт контракты.", 1.5f);
-        } else {
-            int wait = eventDivesUntilArrival(profile_.runs);
-            gfx_.text(FontId::Pixel, 15, card.right() - 14, card.y + 8, pal::TextMuted,
-                      fmt("ВЕРНЁТСЯ ЧЕРЕЗ %d %s", wait, divesWord(wait).c_str()), TextAlign::Right);
-            gfx_.textWrapped(FontId::Regular, 14, card.x + 14, card.y + 28, card.w - 28, pal::TextDim,
-                             "Транспортный конвой покинул док. Контракты временно недоступны.", 1.5f);
-        }
-        gfx_.hitRegion(card, ACT_HUB_EVENT, true);
-    }
+    Rect tip{824, 630, 408, 66};
+    gfx_.panel(tip, rgba(5, 18, 27, 224), pal::Border, false);
+    gfx_.text(FontId::Pixel, 18, tip.x + 14, tip.y + 7, pal::Cyan, "СОВЕТ");
+    gfx_.textWrapped(FontId::Regular, 15, tip.x + 14, tip.y + 28, tip.w - 28, pal::TextDim,
+                     "Сонар (G) подсвечивает врагов сквозь стены и отключает механических стражей на два хода.", 2.0f);
 
     if (hubToastTime_ > 0.0f && !hubToast_.empty()) {
         float tw = gfx_.textWidth(FontId::Pixel, 21, hubToast_) + 36.0f;
@@ -521,6 +557,8 @@ void App::drawContracts() {
     const auto& defs = contractDefs();
     const auto& evs = eventDefs();
     const EventDef* ev = evs.empty() ? nullptr : &evs[0];
+    const int now = eventSecondsOfDay();
+    const bool live = activeEventAt(now) == EVENT_TRANSPORT;
 
     gfx_.drawBackground(gfx_.transportBg(), 0.28f);
     gfx_.gradientRect(Rect{0, 0, SCREEN_W, 150}, rgba(2, 7, 13, 232), rgba(2, 7, 13, 40), false);
@@ -535,9 +573,11 @@ void App::drawContracts() {
 
     gfx_.text(FontId::Bold, 50, 1232, 10, pal::CyanBright, fmt("%d", profile_.bank), TextAlign::Right, true);
     gfx_.text(FontId::Pixel, 17, 1232, 64, pal::TextDim, "ТРИТИЙ НА СКЛАДЕ", TextAlign::Right);
-    const int remaining = eventWindowRemaining(profile_.runs);
-    gfx_.text(FontId::Pixel, 18, 1232, 92, pal::Amber,
-              fmt("ОКНО КОНВОЯ: ЕЩЁ %d %s", remaining, divesWord(remaining).c_str()), TextAlign::Right);
+    gfx_.text(FontId::Pixel, 18, 1232, 92, live ? pal::Amber : pal::TextDim,
+              live ? fmt("ОСТАЛОСЬ %s", countdownText(eventSecondsLeft(EVENT_TRANSPORT, now)).c_str())
+                   : fmt("СЛЕДУЮЩЕЕ ПРИБЫТИЕ ЧЕРЕЗ %s",
+                         countdownText(eventSecondsUntilStart(EVENT_TRANSPORT, now)).c_str()),
+              TextAlign::Right);
     gfx_.text(FontId::Pixel, 15, 1232, 116, pal::TextMuted, "ФРАХТ СПИСЫВАЕТСЯ ПРИ СТАРТЕ", TextAlign::Right);
     gfx_.fillRect(Rect{48, 148, 1184, 1}, withAlpha(pal::Border, 200));
 
@@ -598,9 +638,10 @@ void App::drawContracts() {
         gfx_.text(FontId::Pixel, 15, card.x + 16, card.y + card.h - 82, pal::TextMuted,
                   "ФРАХТ СПИСЫВАЕТСЯ ПРИ СТАРТЕ");
 
-        const bool canStart = unlocked && enough;
+        const bool canStart = live && unlocked && enough;
         std::string buttonLabel;
-        if (!unlocked) buttonLabel = "ЗАКРЫТО";
+        if (!live) buttonLabel = "КОНВОЙ УШЁЛ";
+        else if (!unlocked) buttonLabel = "ЗАКРЫТО";
         else if (!enough) buttonLabel = fmt("НУЖНО %d ТРИТИЯ", def.fee);
         else buttonLabel = fmt("ПОДПИСАТЬ [%d]", slot + 1);
         gfx_.button(Rect{card.x + 16, card.y + card.h - 58, card.w - 32, 42}, buttonLabel,
@@ -786,16 +827,48 @@ void App::drawHelp() {
         "Сонар (G) подсвечивает врагов сквозь стены на несколько ходов и отключает механических стражей.",
         "На девятом секторе Пожиратель Глубин охраняет Сердце Тритона. Победите его и сделайте выбор.",
         "Улучшения в доке «Каллисто-II» покупаются за вынесенный тритий и остаются навсегда.",
-        "После всех трёх концовок открывается Бездна: биомы повторяются бесконечно, каждый круг опаснее, а рекорд "
-        "глубины хранится в профиле.",
-        "Транспортный конвой на время приходит в док и выдаёт контракты: Бездна, Лавовые рифы (уход от лавы) и "
-        "Защита Ядра (бур, турели, волны).",
+        "«Бездна» — контракт транспортного конвоя, доступный после всех трёх концовок: биомы повторяются бесконечно, "
+        "каждый круг опаснее, а рекорд глубины хранится в профиле.",
+        "Транспортный конвой приходит в док ежедневно на полчаса. Его событие и таймеры — на главной справа вверху; "
+        "контракты: Бездна, Лавовые рифы, Защита Ядра.",
     };
-    float ry = 186.0f;
+    const Rect rulesView{660, 176, 536, 438};
+    const float rulesTextX = 684.0f;
+    const float rulesTextW = 500.0f;
+    const float rulesTop = rulesView.y + 8.0f;
+    const float rulesBottom = rulesView.bottom() - 6.0f;
+    float contentH = 0.0f;
     for (const char* r : rules) {
-        gfx_.fillRect(Rect{668, ry + 6, 5, 5}, pal::Cyan);
-        float h = gfx_.textWrapped(FontId::Regular, 16, 684, ry, 500, pal::Text, r, 4.0f);
+        contentH += gfx_.wrappedHeight(FontId::Regular, 16, r, rulesTextW, 4.0f) + 8.0f;
+    }
+    helpMaxScroll_ = std::max(0.0f, contentH - (rulesBottom - rulesTop));
+    helpScroll_ = clampF(helpScroll_, 0.0f, helpMaxScroll_);
+
+    gfx_.panel(rulesView, rgba(3, 12, 19, 135), withAlpha(pal::Border, 150), false);
+    gfx_.pushClip(rulesView);
+    float ry = rulesTop - helpScroll_;
+    for (const char* r : rules) {
+        float h = gfx_.wrappedHeight(FontId::Regular, 16, r, rulesTextW, 4.0f);
+        if (ry + h >= rulesView.y && ry <= rulesBottom) {
+            gfx_.fillRect(Rect{668, ry + 6, 5, 5}, pal::Cyan);
+            gfx_.textWrapped(FontId::Regular, 16, rulesTextX, ry, rulesTextW, pal::Text, r, 4.0f);
+        }
         ry += h + 8.0f;
+        if (ry > rulesBottom + 4.0f) break;
+    }
+    gfx_.popClip();
+
+    if (helpMaxScroll_ > 0.5f) {
+        const float trackX = rulesView.right() - 10.0f;
+        const float trackY = rulesView.y + 6.0f;
+        const float trackH = rulesView.h - 12.0f;
+        gfx_.fillRect(Rect{trackX, trackY, 4.0f, trackH}, rgba(15, 42, 54, 210));
+        const float visibleH = rulesBottom - rulesTop;
+        const float thumbH = std::max(26.0f, trackH * visibleH / std::max(1.0f, contentH));
+        const float thumbY = trackY + (trackH - thumbH) * (helpScroll_ / helpMaxScroll_);
+        gfx_.fillRect(Rect{trackX, thumbY, 4.0f, thumbH}, pal::Cyan);
+        gfx_.text(FontId::Pixel, 15, rulesView.right(), 646.0f, pal::TextMuted,
+                  "КОЛЕСО / PgUp PgDn — ПРОКРУТКА", TextAlign::Right);
     }
 
     gfx_.button(Rect{SCREEN_W * 0.5f - 140, 632, 280, 42}, "ПОНЯТНО [Esc]", ACT_HELP_BACK, ButtonStyle::Primary, true,

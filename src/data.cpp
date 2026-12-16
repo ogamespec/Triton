@@ -2,6 +2,8 @@
 
 #include "sprites.h"
 
+#include <ctime>
+
 namespace triton {
 
 namespace {
@@ -743,7 +745,7 @@ const std::vector<ContractDef>& contractDefs() {
                     .objective = "Спускайтесь глубже, бейте рекорд и всплывайте с грузом.",
                     .requirement = "Открыть все три концовки",
                     .mode = GameMode::Abyss,
-                    .fee = 60,
+                    .fee = 300,
                     .needEndings = 3,
                     .color = pal::Violet},
         ContractDef{.name = "ЛАВОВЫЕ РИФЫ",
@@ -753,7 +755,7 @@ const std::vector<ContractDef>& contractDefs() {
                     .objective = "Уходите от лавы, собирайте тритий и продержитесь как можно дольше.",
                     .requirement = "Открыть хотя бы одну концовку",
                     .mode = GameMode::LavaReefs,
-                    .fee = 45,
+                    .fee = 200,
                     .needEndings = 1,
                     .color = pal::Orange},
         ContractDef{.name = "ЗАЩИТА ЯДРА",
@@ -763,7 +765,7 @@ const std::vector<ContractDef>& contractDefs() {
                     .objective = "Покупайте турели, отбивайте волны фауны и не дайте разрушить Ядро.",
                     .requirement = "Открыть хотя бы одну концовку",
                     .mode = GameMode::CoreDefense,
-                    .fee = 70,
+                    .fee = 250,
                     .needEndings = 1,
                     .color = pal::CyanBright},
     };
@@ -776,7 +778,9 @@ const std::vector<EventDef>& eventDefs() {
                  .company = "ТК «ГЛУБИННЫЙ ФРАХТ»",
                  .tagline = "ВРЕМЕННОЕ СОБЫТИЕ",
                  .desc = "Грузовой конвой компании «Глубинный фрахт» вошёл в док. Компания принимает тритий в "
-                         "оплату фрахта и выдаёт контракты на глубинные операции."},
+                         "оплату фрахта и выдаёт контракты на глубинные операции.",
+                 .startSecondsOfDay = 20 * 3600,
+                 .durationSeconds = 30 * 60},
     };
     return defs;
 }
@@ -803,22 +807,74 @@ const std::vector<TurretDef>& turretDefs() {
     return defs;
 }
 
-bool eventActiveAt(int runs) {
-    int m = ((runs % EVENT_CYCLE_DIVES) + EVENT_CYCLE_DIVES) % EVENT_CYCLE_DIVES;
-    return m >= EVENT_FIRST_ACTIVE_DIVE && m <= EVENT_LAST_ACTIVE_DIVE;
+int currentLocalSecondsOfDay() {
+    std::time_t now = std::time(nullptr);
+    std::tm tm{};
+#ifdef _WIN32
+    if (localtime_s(&tm, &now) != 0) return 0;
+#else
+    if (!localtime_r(&now, &tm)) return 0;
+#endif
+    return tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec;
 }
 
-int eventDivesUntilArrival(int runs) {
-    int m = ((runs % EVENT_CYCLE_DIVES) + EVENT_CYCLE_DIVES) % EVENT_CYCLE_DIVES;
-    if (m >= EVENT_FIRST_ACTIVE_DIVE && m <= EVENT_LAST_ACTIVE_DIVE) return 0;
-    if (m == 0) return 1;
-    return EVENT_CYCLE_DIVES - m + EVENT_FIRST_ACTIVE_DIVE;
+bool eventActiveAt(int eventId, int secondsOfDay) {
+    const auto& defs = eventDefs();
+    if (eventId < 0 || eventId >= static_cast<int>(defs.size())) return false;
+    const EventDef& def = defs[static_cast<size_t>(eventId)];
+    const int day = 24 * 3600;
+    int duration = clampInt(def.durationSeconds, 0, day);
+    if (duration <= 0) return false;
+    int start = ((def.startSecondsOfDay % day) + day) % day;
+    int sec = ((secondsOfDay % day) + day) % day;
+    int rel = (sec - start + day) % day;
+    return rel < duration;
 }
 
-int eventWindowRemaining(int runs) {
-    int m = ((runs % EVENT_CYCLE_DIVES) + EVENT_CYCLE_DIVES) % EVENT_CYCLE_DIVES;
-    if (m < EVENT_FIRST_ACTIVE_DIVE || m > EVENT_LAST_ACTIVE_DIVE) return 0;
-    return EVENT_LAST_ACTIVE_DIVE - m + 1;
+int activeEventAt(int secondsOfDay) {
+    for (int i = 0; i < static_cast<int>(eventDefs().size()); ++i) {
+        if (eventActiveAt(i, secondsOfDay)) return i;
+    }
+    return -1;
+}
+
+int eventSecondsLeft(int eventId, int secondsOfDay) {
+    if (!eventActiveAt(eventId, secondsOfDay)) return 0;
+    const EventDef& def = eventDefs()[static_cast<size_t>(eventId)];
+    const int day = 24 * 3600;
+    int duration = clampInt(def.durationSeconds, 0, day);
+    int start = ((def.startSecondsOfDay % day) + day) % day;
+    int sec = ((secondsOfDay % day) + day) % day;
+    int rel = (sec - start + day) % day;
+    return std::max(0, duration - rel);
+}
+
+int eventSecondsUntilStart(int eventId, int secondsOfDay) {
+    const auto& defs = eventDefs();
+    if (eventId < 0 || eventId >= static_cast<int>(defs.size())) return 0;
+    if (eventActiveAt(eventId, secondsOfDay)) return 0;
+    const EventDef& def = defs[static_cast<size_t>(eventId)];
+    const int day = 24 * 3600;
+    int start = ((def.startSecondsOfDay % day) + day) % day;
+    int sec = ((secondsOfDay % day) + day) % day;
+    int delta = (start - sec + day) % day;
+    return delta == 0 ? day : delta;
+}
+
+bool eventScheduleValid() {
+    const int day = 24 * 3600;
+    for (int i = 0; i < static_cast<int>(eventDefs().size()); ++i) {
+        if (eventDefs()[static_cast<size_t>(i)].durationSeconds <= 0 ||
+            eventDefs()[static_cast<size_t>(i)].durationSeconds > day)
+            return false;
+    }
+    for (int sec = 0; sec < day; sec += 30) {
+        int active = 0;
+        for (int i = 0; i < static_cast<int>(eventDefs().size()); ++i)
+            if (eventActiveAt(i, sec)) ++active;
+        if (active > 1) return false;
+    }
+    return true;
 }
 
 int upgradeCost(int upgradeId, int currentLevel) {
