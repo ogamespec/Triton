@@ -99,7 +99,18 @@
 - Git и доступ в Интернет при первой настройке (CMake скачает SDL 3.4.22 через FetchContent). Если SDL3 уже установлен
   и находится через `find_package(SDL3)`, используется он.
 
-### Через CMake-пресеты (рекомендуется)
+### Скрипт build.cmd (рекомендуется)
+
+В корне репозитория есть готовый скрипт — сам находит CMake из поставки VS2026 (vswhere), настраивает
+и собирает проект:
+
+```bat
+build.cmd            сборка Release (по умолчанию)
+build.cmd debug      сборка Debug
+build.cmd clean      удалить каталог build
+```
+
+### Через CMake-пресеты
 
 Из терминала разработчика VS2026 или из обычной консоли (указав путь к `cmake.exe` из VS2026):
 
@@ -158,6 +169,7 @@ cmake --build build --config Release
 ```
 CMakeLists.txt          конфигурация сборки, FetchContent SDL3, копирование assets
 CMakePresets.json       пресеты VS2026 / Release / Debug
+build.cmd               скрипт сборки (release/debug/clean)
 assets/
   fonts/                Play (Regular/Bold), Handjet + тексты лицензий SIL OFL
   images/               title_bg.bmp и station_bg.bmp (подготовлены из арта design/)
