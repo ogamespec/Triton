@@ -48,6 +48,7 @@ set(TRITON_SOURCES
     src/level.cpp
     src/game.cpp
     src/audio.cpp
+    src/music.cpp
     src/save.cpp
     src/selftest.cpp
 )

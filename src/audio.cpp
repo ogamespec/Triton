@@ -28,8 +28,9 @@ bool Audio::init() {
     }
     SDL_ResumeAudioStreamDevice(stream_);
     ready_ = true;
-    t_ = 0.0;
-    for (double& p : ph_) p = 0.0;
+    rngState_ = 0x1234567u;
+    music_.reset();
+    music_.setMode(mode_);
     return true;
 }
 
@@ -40,6 +41,7 @@ void Audio::shutdown() {
     }
     ready_ = false;
     voices_.clear();
+    music_.reset();
 }
 
 void Audio::setMuted(bool muted) {
@@ -142,53 +144,10 @@ void Audio::play(Sfx sfx, float gain) {
 }
 
 void Audio::renderChunk(float* out, int frames) {
-    float targetMenu = mode_ == MusicMode::Menu ? 1.0f : 0.0f;
-    float targetStation = mode_ == MusicMode::Station ? 1.0f : 0.0f;
-    float targetDive = mode_ == MusicMode::Dive ? 1.0f : 0.0f;
+    music_.render(out, frames);
     const double dt = 1.0 / SAMPLE_RATE;
     for (int i = 0; i < frames; ++i) {
-        double t = t_ + i * dt;
         float sL = 0.0f, sR = 0.0f;
-        float nL = noise(), nR = noise();
-        noiseLpL_ += (nL - noiseLpL_) * 0.018f;
-        noiseLpR_ += (nR - noiseLpR_) * 0.018f;
-        mixMenu_ += (targetMenu - mixMenu_) * 0.00005f;
-        mixStation_ += (targetStation - mixStation_) * 0.00005f;
-        mixDive_ += (targetDive - mixDive_) * 0.00005f;
-
-        // --- ambient beds ---
-        if (mixMenu_ > 0.0005f) {
-            double a = std::sin(2.0 * kPi * 55.0 * t) * 0.36;
-            double b = std::sin(2.0 * kPi * 82.5 * t + 0.6 * std::sin(2.0 * kPi * 0.07 * t)) * 0.22;
-            double c = std::sin(2.0 * kPi * 110.0 * t + 0.3) * 0.10 * (0.6 + 0.4 * std::sin(2.0 * kPi * 0.11 * t));
-            double hi = std::sin(2.0 * kPi * 440.0 * t + 0.5 * std::sin(2.0 * kPi * 0.05 * t)) * 0.035 *
-                        (0.5 + 0.5 * std::sin(2.0 * kPi * 0.13 * t));
-            double pad = (a + b + c + hi + noiseLpL_ * 0.20) * 0.16;
-            sL += static_cast<float>(pad * mixMenu_);
-            sR += static_cast<float>((pad + hi * 0.25) * mixMenu_);
-        }
-        if (mixStation_ > 0.0005f) {
-            double hum = std::sin(2.0 * kPi * 60.0 * t) * 0.32 + std::sin(2.0 * kPi * 120.0 * t) * 0.15 +
-                         std::sin(2.0 * kPi * 180.0 * t + 0.4) * 0.06;
-            double wobble = 0.8 + 0.2 * std::sin(2.0 * kPi * 0.31 * t);
-            double machine = std::sin(2.0 * kPi * 318.0 * t) * 0.02 * std::sin(2.0 * kPi * 0.07 * t);
-            double pad = (hum * wobble + machine + noiseLpL_ * 0.18) * 0.13;
-            sL += static_cast<float>(pad * mixStation_);
-            sR += static_cast<float>((pad * 0.9 + noiseLpR_ * 0.012) * mixStation_);
-        }
-        if (mixDive_ > 0.0005f) {
-            double swell = 0.65 + 0.35 * std::sin(2.0 * kPi * 0.045 * t);
-            double sub = std::sin(2.0 * kPi * 41.2 * t) * 0.42;
-            double mid = std::sin(2.0 * kPi * 61.7 * t + 0.4 * std::sin(2.0 * kPi * 0.03 * t)) * 0.22;
-            double fifth = std::sin(2.0 * kPi * 92.5 * t + 0.2) * 0.09 * swell;
-            // Eerie gliding "song" that slowly rises and falls.
-            double glide = 246.0 + 28.0 * std::sin(2.0 * kPi * 0.037 * t);
-            double song = std::sin(2.0 * kPi * glide * t + 0.7 * std::sin(2.0 * kPi * 0.06 * t)) * 0.028 *
-                          std::max(0.0, std::sin(2.0 * kPi * 0.017 * t));
-            double pad = (sub + mid + fifth + song + noiseLpL_ * 0.22) * 0.14;
-            sL += static_cast<float>(pad * mixDive_);
-            sR += static_cast<float>((pad + song * 0.4 + noiseLpR_ * 0.012) * mixDive_);
-        }
 
         // --- sound effect voices ---
         for (Voice& v : voices_) {
@@ -218,10 +177,9 @@ void Audio::renderChunk(float* out, int frames) {
             sR += sample * (1.0f + v.pan * 0.5f);
             v.t += static_cast<float>(dt);
         }
-        out[i * 2] = std::clamp(sL * 0.62f, -1.0f, 1.0f);
-        out[i * 2 + 1] = std::clamp(sR * 0.62f, -1.0f, 1.0f);
+        out[i * 2] = std::clamp((out[i * 2] + sL) * 0.62f, -1.0f, 1.0f);
+        out[i * 2 + 1] = std::clamp((out[i * 2 + 1] + sR) * 0.62f, -1.0f, 1.0f);
     }
-    t_ += frames * dt;
     voices_.erase(std::remove_if(voices_.begin(), voices_.end(), [](const Voice& v) { return !v.active; }),
                   voices_.end());
 }
