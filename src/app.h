@@ -11,6 +11,12 @@ namespace triton {
 
 constexpr int VIEW_COLS = 28;
 constexpr int VIEW_ROWS = 17;
+// The camera only starts scrolling once the player leaves this invisible box
+// around the centre of the view (in tiles, measured from the view centre).
+constexpr float CAMERA_DEADZONE_X = 4.0f;
+constexpr float CAMERA_DEADZONE_Y = 3.0f;
+// Exponential follow rate for the smooth (frame-rate independent) camera lerp.
+constexpr float CAMERA_FOLLOW_RATE = 13.0f;
 constexpr float PLAY_FRAME_X = 16.0f;
 constexpr float PLAY_FRAME_Y = 76.0f;
 constexpr float PLAY_FRAME_W = 904.0f;
@@ -158,6 +164,7 @@ public:
 
     // Camera.
     float cameraX_ = 0.0f, cameraY_ = 0.0f;
+    float cameraTargetX_ = 0.0f, cameraTargetY_ = 0.0f;
     bool snapCameraNext_ = true;
 
     // UI helpers and actions.
@@ -172,6 +179,9 @@ public:
     void openArchive(Screen from);
     void closeOverlay();
     void snapCamera();
+    void updateCameraTarget();
+    float clampedCameraX() const;
+    float clampedCameraY() const;
     void setHubToast(const std::string& text);
     void doMove(int dx, int dy);
     void doFireHarpoon(int tx, int ty);
@@ -212,7 +222,7 @@ private:
     void drawHintsLine(float x, float y, float w,
                        const std::vector<std::pair<std::string, Color>>& segments, int fontSize);
     void drawMiniMap(const Rect& area, bool detailed);
-    void drawPlayMap(int camX, int camY, float shakeX, float shakeY);
+    void drawPlayMap(float camX, float camY, float shakeX, float shakeY);
     void drawTooltip();
     void drawKeyValue(const std::string& key, const std::string& value, float x, float y, Color valueColor);
     SDL_Texture* cursorTex_ = nullptr;

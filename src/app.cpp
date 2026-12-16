@@ -314,10 +314,8 @@ bool App::handleEvent(const SDL_Event& ev) {
         if (screen_ == Screen::Play && overlay_ == Overlay::None && game.targeting) {
             Rect mapArea{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
             if (mapArea.contains(mouseX_, mouseY_) && game.level.w > 0) {
-                int camX = static_cast<int>(std::lround(cameraX_));
-                int camY = static_cast<int>(std::lround(cameraY_));
-                int tx = camX + static_cast<int>(std::floor((mouseX_ - PLAY_MAP_X) / TILE));
-                int ty = camY + static_cast<int>(std::floor((mouseY_ - PLAY_MAP_Y) / TILE));
+                int tx = static_cast<int>(std::floor(clampedCameraX() + (mouseX_ - PLAY_MAP_X) / TILE));
+                int ty = static_cast<int>(std::floor(clampedCameraY() + (mouseY_ - PLAY_MAP_Y) / TILE));
                 if (game.level.inside(tx, ty)) doFireHarpoon(tx, ty);
                 return true;
             }
@@ -962,13 +960,41 @@ void App::dispatchAction(int action) {
 
 void App::snapCamera() {
     if (game.level.w <= 0) return;
-    float tx = static_cast<float>(game.player.x - VIEW_COLS / 2);
-    float ty = static_cast<float>(game.player.y - VIEW_ROWS / 2);
-    tx = clampF(tx, 0.0f, static_cast<float>(std::max(0, game.level.w - VIEW_COLS)));
-    ty = clampF(ty, 0.0f, static_cast<float>(std::max(0, game.level.h - VIEW_ROWS)));
-    cameraX_ = tx;
-    cameraY_ = ty;
+    // Centre the player's tile in the view, then clamp to the map bounds.
+    cameraTargetX_ = clampF(game.player.x + 0.5f - VIEW_COLS * 0.5f, 0.0f,
+                            static_cast<float>(std::max(0, game.level.w - VIEW_COLS)));
+    cameraTargetY_ = clampF(game.player.y + 0.5f - VIEW_ROWS * 0.5f, 0.0f,
+                            static_cast<float>(std::max(0, game.level.h - VIEW_ROWS)));
+    cameraX_ = cameraTargetX_;
+    cameraY_ = cameraTargetY_;
     snapCameraNext_ = false;
+}
+
+// Moves the camera target only when the player leaves the dead zone, so small
+// steps inside the centre of the view do not scroll the map at all.
+void App::updateCameraTarget() {
+    const float maxX = static_cast<float>(std::max(0, game.level.w - VIEW_COLS));
+    const float maxY = static_cast<float>(std::max(0, game.level.h - VIEW_ROWS));
+    const float halfW = VIEW_COLS * 0.5f;
+    const float halfH = VIEW_ROWS * 0.5f;
+    const float px = game.player.x + 0.5f;
+    const float py = game.player.y + 0.5f;
+    const float centerX = cameraTargetX_ + halfW;
+    const float centerY = cameraTargetY_ + halfH;
+    if (px < centerX - CAMERA_DEADZONE_X) cameraTargetX_ = px - halfW + CAMERA_DEADZONE_X;
+    else if (px > centerX + CAMERA_DEADZONE_X) cameraTargetX_ = px - halfW - CAMERA_DEADZONE_X;
+    if (py < centerY - CAMERA_DEADZONE_Y) cameraTargetY_ = py - halfH + CAMERA_DEADZONE_Y;
+    else if (py > centerY + CAMERA_DEADZONE_Y) cameraTargetY_ = py - halfH - CAMERA_DEADZONE_Y;
+    cameraTargetX_ = clampF(cameraTargetX_, 0.0f, maxX);
+    cameraTargetY_ = clampF(cameraTargetY_, 0.0f, maxY);
+}
+
+float App::clampedCameraX() const {
+    return clampF(cameraX_, 0.0f, static_cast<float>(std::max(0, game.level.w - VIEW_COLS)));
+}
+
+float App::clampedCameraY() const {
+    return clampF(cameraY_, 0.0f, static_cast<float>(std::max(0, game.level.h - VIEW_ROWS)));
 }
 
 // ---------------------------------------------------------------------------
@@ -987,18 +1013,17 @@ void App::update() {
     if (hubToastTime_ > 0.0f) hubToastTime_ = std::max(0.0f, hubToastTime_ - dt);
     if (screen_ == Screen::Play && game.level.w > 0) {
         game.update(dt);
-        float tx = static_cast<float>(game.player.x - VIEW_COLS / 2);
-        float ty = static_cast<float>(game.player.y - VIEW_ROWS / 2);
-        tx = clampF(tx, 0.0f, static_cast<float>(std::max(0, game.level.w - VIEW_COLS)));
-        ty = clampF(ty, 0.0f, static_cast<float>(std::max(0, game.level.h - VIEW_ROWS)));
         if (snapCameraNext_) {
-            cameraX_ = tx;
-            cameraY_ = ty;
-            snapCameraNext_ = false;
+            snapCamera();
         } else {
-            float k = std::min(1.0f, dt * 13.0f);
-            cameraX_ += (tx - cameraX_) * k;
-            cameraY_ += (ty - cameraY_) * k;
+            updateCameraTarget();
+            // Frame-rate independent exponential smoothing; the rendered camera
+            // is sub-tile, so the map glides instead of jumping one tile at a time.
+            const float k = 1.0f - std::exp(-CAMERA_FOLLOW_RATE * dt);
+            cameraX_ += (cameraTargetX_ - cameraX_) * k;
+            cameraY_ += (cameraTargetY_ - cameraY_) * k;
+            if (std::abs(cameraTargetX_ - cameraX_) < 0.001f) cameraX_ = cameraTargetX_;
+            if (std::abs(cameraTargetY_ - cameraY_) < 0.001f) cameraY_ = cameraTargetY_;
         }
     }
     updateMouseFromState();

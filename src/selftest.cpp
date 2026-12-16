@@ -619,8 +619,42 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(app.screen_ == Screen::Menu, "Архив: ACT_ARCHIVE_BACK возвращает в меню");
     }
 
+    // --- Camera dead zone and smoothing -----------------------------------
+    t.report << "\n[6] Камера\n";
+    {
+        App app;
+        app.options_.noSave = true;
+        app.profile_ = Profile{};
+        app.game.newRun(app.profile_, 0, 20261215ULL);
+        app.setScreen(Screen::Play);
+        app.game.player.x = app.game.level.w / 2 - 1;
+        app.game.player.y = app.game.level.h / 2 - 1;
+        app.snapCamera();
+        const float targetX = app.cameraTargetX_;
+        const int startX = app.game.player.x;
+        t.check(std::abs(app.cameraX_ - targetX) < 0.001f, "Камера: снимок центрирует вид на игроке");
+
+        // Steps inside the dead zone must not move the camera target at all.
+        app.game.player.x = startX + static_cast<int>(CAMERA_DEADZONE_X);
+        app.updateCameraTarget();
+        t.check(app.cameraTargetX_ == targetX, "Камера: шаги внутри мёртвой зоны не скроллят карту");
+
+        // One step past the dead zone edge starts the scroll.
+        app.game.player.x = startX + static_cast<int>(CAMERA_DEADZONE_X) + 1;
+        app.updateCameraTarget();
+        t.check(std::abs(app.cameraTargetX_ - (targetX + 1.0f)) < 0.001f,
+                "Камера: выход за мёртвую зону сдвигает цель на одну клетку");
+
+        // The rendered camera eases towards the new target instead of jumping.
+        app.cameraX_ = targetX;
+        app.perfLast_ = SDL_GetPerformanceCounter() - SDL_GetPerformanceFrequency() / 10;
+        app.update();
+        t.check(app.cameraX_ > targetX && app.cameraX_ < targetX + 1.0f,
+                "Камера: сглаживание двигает вид плавно, без мгновенного скачка");
+    }
+
     // --- Balance / bot diagnostics ----------------------------------------
-    t.report << "\n[6] Автопилот (диагностика баланса)\n";
+    t.report << "\n[7] Автопилот (диагностика баланса)\n";
     {
         Profile maxed;
         maxed.upgrades = {5, 5, 4, 4, 2};

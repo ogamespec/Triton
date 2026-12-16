@@ -73,21 +73,26 @@ std::vector<Vec2i> linePointsApp2(int x0, int y0, int x1, int y1) {
 // Map rendering for the play screen
 // ---------------------------------------------------------------------------
 
-void App::drawPlayMap(int camX, int camY, float shakeX, float shakeY) {
+void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
     hoverActive_ = false;
     Level& lv = game.level;
     if (lv.w <= 0) return;
     const int biome = lv.biomeId;
     const Palette& bp = biomeDef(biome).palette;
     const float ox = PLAY_MAP_X + shakeX, oy = PLAY_MAP_Y + shakeY;
+    // The camera is continuous: the world is drawn with a sub-tile offset and
+    // one extra column/row so partially visible tiles on the far edge are drawn.
+    const int camTileX = static_cast<int>(std::floor(camX));
+    const int camTileY = static_cast<int>(std::floor(camY));
     const float pcx = game.player.x + 0.5f, pcy = game.player.y + 0.5f;
     const float fov = static_cast<float>(std::max(1, game.effectiveFov()));
 
     // Floor, walls, water, acid and vents.
-    for (int sy = 0; sy < VIEW_ROWS; ++sy) {
-        for (int sx = 0; sx < VIEW_COLS; ++sx) {
-            int tx = camX + sx, ty = camY + sy;
-            Rect dst{ox + sx * TILE, oy + sy * TILE, static_cast<float>(TILE), static_cast<float>(TILE)};
+    for (int sy = 0; sy <= VIEW_ROWS; ++sy) {
+        for (int sx = 0; sx <= VIEW_COLS; ++sx) {
+            int tx = camTileX + sx, ty = camTileY + sy;
+            Rect dst{ox + (tx - camX) * TILE, oy + (ty - camY) * TILE, static_cast<float>(TILE),
+                     static_cast<float>(TILE)};
             if (!lv.inside(tx, ty)) {
                 gfx_.tile(biome, TileKind::Void, dst, 0.9f);
                 continue;
@@ -116,18 +121,18 @@ void App::drawPlayMap(int camX, int camY, float shakeX, float shakeY) {
         }
     }
     // Terrain glow and pickups / fixtures.
-    for (int sy = 0; sy < VIEW_ROWS; ++sy) {
-        for (int sx = 0; sx < VIEW_COLS; ++sx) {
-            int tx = camX + sx, ty = camY + sy;
+    for (int sy = 0; sy <= VIEW_ROWS; ++sy) {
+        for (int sx = 0; sx <= VIEW_COLS; ++sx) {
+            int tx = camTileX + sx, ty = camTileY + sy;
             if (!lv.inside(tx, ty)) continue;
             const Tile& t = lv.at(tx, ty);
             bool vis = t.visible();
             bool son = t.sonar() && !vis;
             bool lit = vis || son;
             if (!t.known() && !lit) continue;
-            float cx = ox + sx * TILE + TILE * 0.5f;
-            float cy = oy + sy * TILE + TILE * 0.5f;
-            float tileBottom = oy + sy * TILE + TILE;
+            float cx = ox + (tx - camX) * TILE + TILE * 0.5f;
+            float cy = oy + (ty - camY) * TILE + TILE * 0.5f;
+            float tileBottom = oy + (ty - camY) * TILE + TILE;
             if (lit) {
                 if (t.type == TileType::Acid) {
                     gfx_.glow(cx, cy, 24.0f, withAlpha(bp.acidB, 95), 0.62f);
@@ -163,7 +168,7 @@ void App::drawPlayMap(int camX, int camY, float shakeX, float shakeY) {
     // Disguised mimics look exactly like a tritium deposit.
     for (const Enemy& e : game.enemies) {
         if (e.hp <= 0 || !e.disguised) continue;
-        if (e.x < camX || e.y < camY || e.x >= camX + VIEW_COLS || e.y >= camY + VIEW_ROWS) continue;
+        if (e.x < camTileX || e.y < camTileY || e.x > camTileX + VIEW_COLS || e.y > camTileY + VIEW_ROWS) continue;
         const Tile& et = lv.at(e.x, e.y);
         bool vis = et.visible();
         bool shown = vis || (et.known() && !et.sonar());
@@ -187,7 +192,7 @@ void App::drawPlayMap(int camX, int camY, float shakeX, float shakeY) {
     for (const Enemy& e : game.enemies) {
         if (e.hp <= 0 || e.disguised) continue;
         if (!game.isEnemyVisible(e)) continue;
-        if (e.x < camX || e.y < camY || e.x >= camX + VIEW_COLS || e.y >= camY + VIEW_ROWS) continue;
+        if (e.x < camTileX || e.y < camTileY || e.x > camTileX + VIEW_COLS || e.y > camTileY + VIEW_ROWS) continue;
         bool xray = !lv.at(e.x, e.y).visible();
         float cx = ox + (e.x - camX) * TILE + TILE * 0.5f;
         float cy = oy + (e.y - camY) * TILE + TILE * 0.5f;
@@ -227,8 +232,8 @@ void App::drawPlayMap(int camX, int camY, float shakeX, float shakeY) {
 
     // Player drone.
     {
-        int px = game.player.x - camX, py = game.player.y - camY;
-        if (px >= 0 && py >= 0 && px < VIEW_COLS && py < VIEW_ROWS) {
+        float px = game.player.x - camX, py = game.player.y - camY;
+        if (px > -1.0f && py > -1.0f && px < VIEW_COLS && py < VIEW_ROWS) {
             float cx = ox + px * TILE + TILE * 0.5f;
             float cy = oy + py * TILE + TILE * 0.5f;
             float tileBottom = oy + py * TILE + TILE;
@@ -268,13 +273,13 @@ void App::drawPlayMap(int camX, int camY, float shakeX, float shakeY) {
 
     // Aiming preview.
     if (game.targeting) {
-        int ptx = game.player.x - camX, pty = game.player.y - camY;
+        float ptx = game.player.x - camX, pty = game.player.y - camY;
         gfx_.rectOutline(Rect{ox + ptx * TILE + 1.0f, oy + pty * TILE + 1.0f, TILE - 2.0f, TILE - 2.0f}, pal::Yellow,
                          2.0f);
         Rect mapArea{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
         if (mapArea.contains(mouseX_, mouseY_)) {
-            int ttx = camX + static_cast<int>(std::floor((mouseX_ - PLAY_MAP_X) / TILE));
-            int tty = camY + static_cast<int>(std::floor((mouseY_ - PLAY_MAP_Y) / TILE));
+            int ttx = static_cast<int>(std::floor(camX + (mouseX_ - PLAY_MAP_X) / TILE));
+            int tty = static_cast<int>(std::floor(camY + (mouseY_ - PLAY_MAP_Y) / TILE));
             if (lv.inside(ttx, tty)) {
                 auto pts = linePointsApp2(game.player.x, game.player.y, ttx, tty);
                 std::vector<Vec2i> path;
@@ -293,8 +298,8 @@ void App::drawPlayMap(int camX, int camY, float shakeX, float shakeY) {
                 }
                 Color pc = hit ? pal::Red : pal::Yellow;
                 for (size_t i = 0; i < path.size(); ++i) {
-                    int sx = path[i].x - camX, sy = path[i].y - camY;
-                    if (sx < 0 || sy < 0 || sx >= VIEW_COLS || sy >= VIEW_ROWS) continue;
+                    float sx = path[i].x - camX, sy = path[i].y - camY;
+                    if (sx < -1.0f || sy < -1.0f || sx >= VIEW_COLS || sy >= VIEW_ROWS) continue;
                     Rect cell{ox + sx * TILE + 2.0f, oy + sy * TILE + 2.0f, TILE - 4.0f, TILE - 4.0f};
                     gfx_.fillRect(cell, withAlpha(pc, i + 1 == path.size() ? 44 : 20));
                     gfx_.rectOutline(cell, i + 1 == path.size() ? pc : withAlpha(pc, 150), i + 1 == path.size() ? 2.0f : 1.0f);
@@ -311,8 +316,8 @@ void App::drawPlayMap(int camX, int camY, float shakeX, float shakeY) {
     if (overlay_ == Overlay::None && !game.targeting) {
         Rect mapArea{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
         if (mapArea.contains(mouseX_, mouseY_)) {
-            int htx = camX + static_cast<int>(std::floor((mouseX_ - PLAY_MAP_X) / TILE));
-            int hty = camY + static_cast<int>(std::floor((mouseY_ - PLAY_MAP_Y) / TILE));
+            int htx = static_cast<int>(std::floor(camX + (mouseX_ - PLAY_MAP_X) / TILE));
+            int hty = static_cast<int>(std::floor(camY + (mouseY_ - PLAY_MAP_Y) / TILE));
             if (lv.inside(htx, hty)) {
                 const Tile& t = lv.at(htx, hty);
                 if (t.known() || t.visible()) {
@@ -423,8 +428,8 @@ void App::drawPlay() {
 
     gfx_.fillRect(Rect{0, 0, SCREEN_W, SCREEN_H}, rgba(3, 9, 16, 255));
 
-    int camX = clampInt(static_cast<int>(std::lround(cameraX_)), 0, std::max(0, lv.w - VIEW_COLS));
-    int camY = clampInt(static_cast<int>(std::lround(cameraY_)), 0, std::max(0, lv.h - VIEW_ROWS));
+    float camX = clampedCameraX();
+    float camY = clampedCameraY();
     float shakeX = 0.0f, shakeY = 0.0f;
     if (game.shakeTime > 0.0f) {
         float amp = std::min(5.0f, game.shakeTime * 46.0f);
