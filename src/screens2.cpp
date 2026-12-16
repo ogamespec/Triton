@@ -42,6 +42,8 @@ TileKind tileKindFor2(const Tile& t) {
         case TileType::Water: return TileKind::Water;
         case TileType::Acid: return TileKind::Acid;
         case TileType::Vent: return TileKind::Vent;
+        case TileType::Lava:
+            return static_cast<TileKind>(static_cast<int>(TileKind::Lava0) + (t.variant % 4));
         default: return TileKind::Void;
     }
 }
@@ -96,6 +98,18 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
     const int camTileY = static_cast<int>(std::floor(camY));
     const float pcx = game.player.x + 0.5f, pcy = game.player.y + 0.5f;
     const float fov = static_cast<float>(std::max(1, game.effectiveFov()));
+    auto lavaNoise = [](int x, int y) {
+        uint32_t h = static_cast<uint32_t>(x) * 374761393u + static_cast<uint32_t>(y) * 668265263u;
+        h = (h ^ (h >> 13)) * 1274126177u;
+        h ^= h >> 16;
+        return static_cast<float>(h & 0xffffu) / 65535.0f;
+    };
+    auto lavaHeat = [&](const Tile& t, int tx, int ty) {
+        // Freshly filled columns are white-hot; older lava cools into dark crust.
+        int age = std::max(0, game.lavaFront - t.amount);
+        float base = clampF(1.0f - 0.15f * static_cast<float>(age), 0.12f, 1.0f);
+        return clampF(base + (lavaNoise(tx, ty) - 0.5f) * 0.16f, 0.10f, 1.0f);
+    };
 
     // Floor, walls, water, acid and vents.
     for (int sy = 0; sy <= VIEW_ROWS; ++sy) {
@@ -122,7 +136,19 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
             } else if (son) {
                 bright = 0.86f;
             }
-            gfx_.tile(biome, tileKindFor2(t), dst, bright);
+            float heat = 0.0f;
+            float tileBright = bright;
+            if (t.type == TileType::Lava) {
+                heat = lavaHeat(t, tx, ty);
+                tileBright = clampF(bright * (0.34f + 0.66f * heat), 0.0f, 1.0f);
+            }
+            gfx_.tile(biome, tileKindFor2(t), dst, tileBright);
+            if (t.type == TileType::Lava) {
+                if (heat < 0.72f)
+                    gfx_.fillRect(dst, rgba(10, 4, 6, static_cast<int>((0.72f - heat) * 230.0f)));
+                else if (heat > 0.78f)
+                    gfx_.fillRect(dst, rgba(255, 132, 36, static_cast<int>((heat - 0.78f) * 100.0f)));
+            }
             if (son) {
                 int a = 25 + static_cast<int>(9.0f * std::sin(time_ * 3.2f + tx * 0.8f + ty * 0.6f));
                 gfx_.fillRect(dst, rgba(55, 210, 230, std::clamp(a, 0, 255)));
@@ -146,6 +172,31 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
             if (lit) {
                 if (t.type == TileType::Acid) {
                     gfx_.glow(cx, cy, 24.0f, withAlpha(bp.acidB, 95), 0.62f);
+                } else if (t.type == TileType::Lava) {
+                    float heat = lavaHeat(t, tx, ty);
+                    float pulse = 0.5f + 0.5f * std::sin(time_ * (2.4f + 2.2f * heat) + tx * 0.63f + ty * 0.41f);
+                    Color hot = mixColor(rgba(160, 34, 10), rgba(255, 138, 34), heat);
+                    int ga = static_cast<int>(55.0f + 95.0f * heat + 25.0f * pulse * heat);
+                    gfx_.glow(cx, cy, 27.0f + 10.0f * heat + 4.0f * pulse, withAlpha(hot, ga), 0.9f);
+                    if (heat > 0.45f) {
+                        gfx_.glow(cx, cy, 10.0f + 5.0f * heat,
+                                  rgba(255, 212, 96,
+                                       static_cast<int>((heat - 0.45f) * 160.0f * (0.6f + 0.4f * pulse))),
+                                  0.8f);
+                    }
+                    if (heat > 0.50f) {
+                        int bubbles = 1 + static_cast<int>(heat * 2.0f);
+                        for (int k = 0; k < bubbles; ++k) {
+                            float phase = lavaNoise(tx * 7 + k, ty * 11 + k);
+                            float speed = 0.35f + 0.35f * lavaNoise(tx + k * 3, ty * 5 + k);
+                            float u = std::fmod(time_ * speed + phase, 1.0f);
+                            float bx = cx - 10.0f + 20.0f * lavaNoise(tx * 3 + k, ty + k * 2);
+                            float by = cy + 10.0f - u * 22.0f;
+                            int ba = static_cast<int>(220.0f * (0.35f + 0.65f * heat) * (1.0f - u * 0.55f));
+                            gfx_.circle(bx + std::sin(time_ * 2.1f + k + tx) * 2.0f, by, 1.2f + 0.8f * heat,
+                                        rgba(255, 190, 70, std::clamp(ba, 0, 255)));
+                        }
+                    }
                 } else if (t.type == TileType::Vent) {
                     if (game.ventCountdown <= 1) {
                         // Eruption is imminent: hot pulse, warning ring and rising embers.
@@ -191,6 +242,24 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
             }
             gfx_.spriteAnchored(sid, cx, tileBottom - 2.0f + bob, scale, tint, alpha);
         }
+    }
+
+    // Defense turrets stand on the chamber floor around the Core.
+    for (const Turret& turret : game.turrets) {
+        if (turret.x < camTileX - 1 || turret.y < camTileY - 1 || turret.x > camTileX + VIEW_COLS + 1 ||
+            turret.y > camTileY + VIEW_ROWS + 1)
+            continue;
+        const auto& defs = turretDefs();
+        if (turret.type < 0 || turret.type >= static_cast<int>(defs.size())) continue;
+        const TurretDef& td = defs[static_cast<size_t>(turret.type)];
+        float cx = ox + (turret.x - camX) * TILE + TILE * 0.5f;
+        float cy = oy + (turret.y - camY) * TILE + TILE * 0.5f;
+        float pulse = 0.8f + 0.2f * std::sin(time_ * 2.5f + turret.x * 0.7f + turret.y * 0.4f);
+        gfx_.glow(cx, cy, 36.0f, withAlpha(td.color, 84), pulse);
+        gfx_.circle(cx, cy + 8.0f, 12.0f, rgba(3, 10, 16, 232));
+        gfx_.ring(cx, cy + 8.0f, 12.0f, withAlpha(td.color, 225), 2.0f);
+        gfx_.ring(cx, cy + 8.0f, 7.0f, withAlpha(td.color, 100), 1.0f);
+        gfx_.sprite(turret.type == 0 ? SpriteId::IconHarpoon : SpriteId::IconEnergy, cx - 14.4f, cy - 16.0f, 1.8f);
     }
 
     // Disguised mimics look exactly like a tritium deposit.
@@ -340,8 +409,36 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
         }
     }
 
+    // Turret placement preview (Core Defense).
+    if (overlay_ == Overlay::None && game.isDefense() && turretPlacement_ >= 0) {
+        const int R = DEFENSE_TURRET_RADIUS;
+        Rect zone{ox + (game.coreX - R - camX) * TILE, oy + (game.coreY - R - camY) * TILE,
+                  static_cast<float>((2 * R + 1) * TILE), static_cast<float>((2 * R + 1) * TILE)};
+        gfx_.rectOutline(zone, withAlpha(pal::Cyan, 85), 1.0f);
+        Rect mapArea{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
+        if (mapArea.contains(mouseX_, mouseY_)) {
+            int htx = static_cast<int>(std::floor(camX + (mouseX_ - PLAY_MAP_X) / TILE));
+            int hty = static_cast<int>(std::floor(camY + (mouseY_ - PLAY_MAP_Y) / TILE));
+            if (lv.inside(htx, hty)) {
+                bool ok = game.canPlaceTurret(turretPlacement_, htx, hty, nullptr);
+                Color c = ok ? pal::Green : pal::Red;
+                float cellX = ox + (htx - camX) * TILE;
+                float cellY = oy + (hty - camY) * TILE;
+                Rect cell{cellX + 1.0f, cellY + 1.0f, TILE - 2.0f, TILE - 2.0f};
+                gfx_.fillRect(cell, withAlpha(c, 55));
+                gfx_.rectOutline(cell, c, 2.0f);
+                if (ok) {
+                    float cx = cellX + TILE * 0.5f, cy = cellY + TILE * 0.5f;
+                    gfx_.glow(cx, cy, 30.0f, withAlpha(pal::Cyan, 70), 1.0f);
+                    gfx_.sprite(turretPlacement_ == 0 ? SpriteId::IconHarpoon : SpriteId::IconEnergy,
+                                cx - 14.4f, cy - 16.0f, 1.8f, Color{255, 255, 255, 255}, 210);
+                }
+            }
+        }
+    }
+
     // Hover tooltip payload.
-    if (overlay_ == Overlay::None && !game.targeting) {
+    if (overlay_ == Overlay::None && !game.targeting && turretPlacement_ < 0) {
         Rect mapArea{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
         if (mapArea.contains(mouseX_, mouseY_)) {
             int htx = static_cast<int>(std::floor(camX + (mouseX_ - PLAY_MAP_X) / TILE));
@@ -376,8 +473,16 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
                                 hoverBody_ = "Нажмите E, чтобы спуститься в следующий сектор.";
                                 break;
                             case ObjType::Core:
-                                hoverTitle_ = "Сердце Тритона";
-                                hoverBody_ = "Победите Пожирателя Глубин и нажмите E, чтобы сделать финальный выбор.";
+                                if (game.isDefense()) {
+                                    hoverTitle_ = "Ядро Тритона";
+                                    hoverBody_ = fmt("Защищайте Ядро. Прочность: %d / %d. Бурите породу и ставьте "
+                                                     "турели рядом.",
+                                                     game.coreHp, game.coreMaxHp);
+                                } else {
+                                    hoverTitle_ = "Сердце Тритона";
+                                    hoverBody_ = "Победите Пожирателя Глубин и нажмите E, чтобы сделать финальный "
+                                                 "выбор.";
+                                }
                                 break;
                             case ObjType::Repair:
                                 hoverTitle_ = "Ремкомплект";
@@ -514,6 +619,9 @@ void App::drawPlay() {
         if (game.targeting) {
             prompt = "ГАРПУН: ЛКМ ПО ЦЕЛИ · КЛАВИШИ НАПРАВЛЕНИЯ · ESC — ОТМЕНА";
             pcol = pal::Yellow;
+        } else if (game.isDefense() && turretPlacement_ >= 0) {
+            prompt = "ТУРЕЛЬ: ЛКМ ПО КЛЕТКЕ У ЯДРА · ESC — ОТМЕНА";
+            pcol = pal::Amber;
         } else if (pt.obj == ObjType::Exit) {
             prompt = "E — ПОГРУЗИТЬСЯ В СЛЕДУЮЩИЙ СЕКТОР";
         } else if (pt.obj == ObjType::Terminal) {
@@ -543,21 +651,53 @@ void App::drawPlay() {
     gfx_.panel(side, rgba(5, 18, 27, 238), pal::Border, true);
     const float sxp = 946.0f, sw = 304.0f;
 
-    gfx_.text(FontId::Pixel, 23, sxp, 84.0f, pal::Cyan,
-              game.abyss ? fmt("СЕКТОР %02d · БЕЗДНА", game.sector) : fmt("СЕКТОР %02d / 09", game.sector));
-    gfx_.textWrapped(FontId::Bold, 19, sxp, 110.0f, sw, pal::White, bio.chapter, 2.0f);
+    const bool defense = game.mode == GameMode::CoreDefense;
+    std::string modeHeader;
+    std::string modeLine;
+    std::string metaLine;
+    std::string metaRight;
+    Color modeLineColor = pal::White;
+    if (game.mode == GameMode::Campaign) {
+        modeHeader = fmt("СЕКТОР %02d / 09", game.sector);
+        modeLine = bio.chapter;
+        metaLine = bio.depthLabel;
+        metaRight = modDef(lv.modifierId).name;
+    } else if (game.mode == GameMode::Abyss) {
+        modeHeader = fmt("СЕКТОР %02d · БЕЗДНА", game.sector);
+        modeLine = bio.chapter;
+        metaLine = "ГЛУБИНА " + groupedMetres(12000 + (game.sector - 1) * 1200);
+        metaRight = modDef(lv.modifierId).name;
+    } else if (game.mode == GameMode::LavaReefs) {
+        modeHeader = "ЛАВОВЫЕ РИФЫ";
+        modeLine = fmt("ЛАВА ЧЕРЕЗ %d ХОДОВ", game.lavaCountdown);
+        modeLineColor = pal::Orange;
+        metaLine = fmt("ХОДОВ: %d · РЕКОРД: %d", game.turnsTaken, profile_.lavaBest);
+    } else {
+        modeHeader = "ЗАЩИТА ЯДРА";
+        modeLine = fmt("ЯДРО: %d / %d", game.coreHp, game.coreMaxHp);
+        modeLineColor = game.coreHp * 3 < game.coreMaxHp ? pal::Red : pal::Green;
+        metaLine = game.waveActive
+                       ? fmt("ВОЛНА %d · ВРАГОВ: %d", game.wave, static_cast<int>(game.enemies.size()))
+                       : fmt("СЛЕД. ВОЛНА ЧЕРЕЗ %d ХОДОВ", game.waveTimer);
+    }
+    gfx_.text(FontId::Pixel, 23, sxp, 84.0f, pal::Cyan, modeHeader);
+    gfx_.textWrapped(FontId::Bold, 19, sxp, 110.0f, sw, modeLineColor, modeLine, 2.0f);
     gfx_.textWrapped(FontId::Pixel, 21, sxp, 134.0f, sw, pal::CyanBright, lv.name, 1.0f);
-    const std::string depthLabel =
-        game.abyss ? "ГЛУБИНА " + groupedMetres(12000 + (game.sector - 1) * 1200) : bio.depthLabel;
-    gfx_.text(FontId::Pixel, 16, sxp, 158.0f, pal::TextDim, depthLabel);
-    const ModifierDef& md = modDef(lv.modifierId);
-    gfx_.text(FontId::Pixel, 16, sxp + sw, 158.0f, md.color, md.name, TextAlign::Right);
+    gfx_.text(FontId::Pixel, 16, sxp, 158.0f, pal::TextDim, metaLine);
+    if (!metaRight.empty()) {
+        const ModifierDef& md = modDef(lv.modifierId);
+        gfx_.text(FontId::Pixel, 16, sxp + sw, 158.0f, md.color, md.name, TextAlign::Right);
+    }
 
     drawMiniMap(Rect{946, 178, 304, 168}, false);
 
     gfx_.text(FontId::Pixel, 22, sxp, 354.0f, pal::Cyan, "ЦЕЛЬ");
     std::string goal;
-    if (lv.finalSector) {
+    if (game.mode == GameMode::LavaReefs) {
+        goal = "Уходите вправо от лавы. Всплытие из паузы — 70% груза.";
+    } else if (game.mode == GameMode::CoreDefense) {
+        goal = "Бур — шаг в стену. Тритий — на турели [4/5].";
+    } else if (lv.finalSector) {
         goal = game.bossAlive() ? "Уничтожьте Пожирателя Глубин и активируйте Сердце Тритона (E)."
                                 : "Сердце Тритона открыто. Активируйте его (E).";
     } else {
@@ -567,9 +707,20 @@ void App::drawPlay() {
     auto cdText = [](int cd) { return cd > 0 ? fmt("%d", cd) : std::string("ГОТОВ"); };
     gfx_.text(FontId::Pixel, 17, sxp, 424.0f, pal::TextDim,
               fmt("СОНАР: %s   РАЗРЯД: %s", cdText(game.player.sonarCd).c_str(), cdText(game.player.shockCd).c_str()));
+    if (defense) {
+        const auto& tdefs = turretDefs();
+        static const char* shortNames[] = {"ГАРПУН", "ДУГА"};
+        for (int i = 0; i < 2 && i < static_cast<int>(tdefs.size()); ++i) {
+            const TurretDef& td = tdefs[static_cast<size_t>(i)];
+            Color tc = turretPlacement_ == i ? pal::Yellow
+                                             : (game.carriedTritium >= td.cost ? td.color : pal::TextMuted);
+            gfx_.text(FontId::Pixel, 16, sxp + i * 156.0f, 444.0f, tc,
+                      fmt("[%d] %s %d", i + 4, shortNames[i], td.cost));
+        }
+    }
 
     // Log panel.
-    Rect logPanel{946, 446, 304, 246};
+    Rect logPanel{946, defense ? 468.0f : 446.0f, 304, defense ? 224.0f : 246.0f};
     gfx_.fillRect(logPanel, rgba(3, 12, 19, 238));
     gfx_.rectOutline(logPanel, pal::Border, 1.0f);
     gfx_.text(FontId::Pixel, 20, logPanel.x + 12, logPanel.y + 8, pal::Cyan, "ЖУРНАЛ");
@@ -613,11 +764,18 @@ void App::drawPlay() {
         {" — ДИАГОНАЛЬ · ", pal::TextDim}, {"F", pal::CyanBright}, {" — ГАРПУН · ", pal::TextDim},
         {"G", pal::CyanBright}, {" — СОНАР · ", pal::TextDim}, {"R", pal::CyanBright}, {" — РАЗРЯД", pal::TextDim},
     };
-    std::vector<std::pair<std::string, Color>> hint2 = {
-        {"E", pal::CyanBright}, {" — ДЕЙСТВИЕ · ", pal::TextDim}, {"1 / 2 / 3", pal::CyanBright},
-        {" — МОДУЛИ · ", pal::TextDim}, {"SPACE", pal::CyanBright}, {" — ЖДАТЬ · ", pal::TextDim},
-        {"M", pal::CyanBright}, {" — КАРТА · ", pal::TextDim}, {"ESC", pal::CyanBright}, {" — ПАУЗА", pal::TextDim},
-    };
+    std::vector<std::pair<std::string, Color>> hint2;
+    if (defense) {
+        hint2 = {{"4 / 5", pal::CyanBright}, {" — ТУРЕЛИ · ", pal::TextDim}, {"1 / 2 / 3", pal::CyanBright},
+                 {" — МОДУЛИ · ", pal::TextDim}, {"E", pal::CyanBright}, {" — ДЕЙСТВИЕ · ", pal::TextDim},
+                 {"M", pal::CyanBright}, {" — КАРТА · ", pal::TextDim}, {"ESC", pal::CyanBright},
+                 {" — ПАУЗА", pal::TextDim}};
+    } else {
+        hint2 = {{"E", pal::CyanBright}, {" — ДЕЙСТВИЕ · ", pal::TextDim}, {"1 / 2 / 3", pal::CyanBright},
+                 {" — МОДУЛИ · ", pal::TextDim}, {"SPACE", pal::CyanBright}, {" — ЖДАТЬ · ", pal::TextDim},
+                 {"M", pal::CyanBright}, {" — КАРТА · ", pal::TextDim}, {"ESC", pal::CyanBright},
+                 {" — ПАУЗА", pal::TextDim}};
+    }
     drawHintsLine(bb.x + 18, bb.y + 8, bb.w - 36, hint1, 19);
     drawHintsLine(bb.x + 18, bb.y + 33, bb.w - 36, hint2, 19);
 
@@ -632,8 +790,15 @@ void App::drawPlay() {
         while (fs > 11 && gfx_.textWidth(f, fs, s) > maxW) --fs;
         return fs;
     };
-    std::string secLine = game.abyss ? fmt("СЕКТОР %02d · БЕЗДНА · %s", game.sector, bio.chapter.c_str())
-                                     : fmt("СЕКТОР %02d / 09 · %s", game.sector, bio.chapter.c_str());
+    std::string secLine;
+    if (game.mode == GameMode::Campaign)
+        secLine = fmt("СЕКТОР %02d / 09 · %s", game.sector, bio.chapter.c_str());
+    else if (game.mode == GameMode::Abyss)
+        secLine = fmt("СЕКТОР %02d · БЕЗДНА · %s", game.sector, bio.chapter.c_str());
+    else if (game.mode == GameMode::LavaReefs)
+        secLine = fmt("ЛАВОВЫЕ РИФЫ · ХОД %d", game.turnsTaken);
+    else
+        secLine = game.wave > 0 ? fmt("ЗАЩИТА ЯДРА · ВОЛНА %d", game.wave) : "ЗАЩИТА ЯДРА · ПОДГОТОВКА";
     gfx_.text(FontId::Pixel, fitFont(FontId::Pixel, 22, 362.0f, secLine), 16, 7.0f, pal::Cyan, secLine,
               TextAlign::Left, true);
     gfx_.text(FontId::Bold, fitFont(FontId::Bold, 18, 362.0f, lv.name), 16, 34.0f, pal::Text, lv.name,
@@ -708,7 +873,9 @@ void App::drawPlay() {
 // ---------------------------------------------------------------------------
 
 void App::drawSummary() {
-    gfx_.drawBackground(gfx_.titleBg(), 0.58f);
+    SDL_Texture* bg = gfx_.titleBg();
+    if (summary_.mode == GameMode::LavaReefs && gfx_.lavaBg()) bg = gfx_.lavaBg();
+    gfx_.drawBackground(bg, 0.58f);
     gfx_.backdrop(0.2f);
     drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.45f, 0.8f);
     gfx_.vignette(0.4f);
@@ -716,7 +883,9 @@ void App::drawSummary() {
     Rect p{166, 42, 948, 636};
     gfx_.glow(p.cx(), p.cy(), 480.0f, withAlpha(summary_.color, 26), 1.0f);
     gfx_.panel(p, rgba(4, 15, 23, 244), pal::BorderHi, true);
-    gfx_.text(FontId::Pixel, 20, p.x + 34, p.y + 20, pal::TextDim, "ПРОТОКОЛ ПОГРУЖЕНИЯ // ЗАВЕРШЁН");
+    gfx_.text(FontId::Pixel, 20, p.x + 34, p.y + 20, pal::TextDim,
+              summary_.mode == GameMode::Campaign ? "ПРОТОКОЛ ПОГРУЖЕНИЯ // ЗАВЕРШЁН"
+                                                 : "ПРОТОКОЛ КОНТРАКТА // ЗАВЕРШЁН");
     gfx_.text(FontId::Bold, 54, p.x + 32, p.y + 42, summary_.color, summary_.title, TextAlign::Left, true);
     gfx_.text(FontId::Pixel, 26, p.x + 34, p.y + 108, pal::Amber, summary_.subtitle, TextAlign::Left, true);
     gfx_.fillRect(Rect{p.x + 32, p.y + 144, p.w - 64, 1}, withAlpha(pal::Border, 210));
@@ -734,19 +903,40 @@ void App::drawSummary() {
     struct StatBox {
         std::string label;
         std::string value;
-    } boxes[6] = {
-        {"СЕКТОР", fmt("%02d / 09", summary_.sector)},
-        {"ТРИТИЙ В ТРЮМЕ", fmt("%d", summary_.carried)},
-        {"ВЫНЕСЕНО НА БАЗУ", fmt("%d (%d%%)", summary_.banked, summary_.bankPercent)},
-        {"ХОДОВ", fmt("%d", summary_.turns)},
-        {"ПОВЕРЖЕНО ВРАГОВ", fmt("%d", summary_.kills)},
-        {"ХРОНИК ОТКРЫТО", fmt("%d", summary_.loreFound)},
     };
-    if (summary_.abyss) {
-        boxes[0].label = "СЕКТОР БЕЗДНЫ";
-        boxes[0].value = fmt("%02d", summary_.sector);
-        boxes[5].label = "РЕКОРД БЕЗДНЫ";
-        boxes[5].value = fmt("%02d", summary_.abyssBest);
+    StatBox boxes[6];
+    auto setBox = [&](int i, const std::string& label, const std::string& value) {
+        boxes[i].label = label;
+        boxes[i].value = value;
+    };
+    if (summary_.mode == GameMode::Abyss) {
+        setBox(0, "СЕКТОР БЕЗДНЫ", fmt("%02d", summary_.sector));
+        setBox(1, "ТРИТИЙ В ТРЮМЕ", fmt("%d", summary_.carried));
+        setBox(2, "ВЫНЕСЕНО НА БАЗУ", fmt("%d (%d%%)", summary_.banked, summary_.bankPercent));
+        setBox(3, "ХОДОВ", fmt("%d", summary_.turns));
+        setBox(4, "ПОВЕРЖЕНО ВРАГОВ", fmt("%d", summary_.kills));
+        setBox(5, "РЕКОРД БЕЗДНЫ", fmt("%02d", summary_.record));
+    } else if (summary_.mode == GameMode::LavaReefs) {
+        setBox(0, "ХОДОВ ВЫЖИТО", fmt("%d", summary_.turns));
+        setBox(1, "ТРИТИЙ В ТРЮМЕ", fmt("%d", summary_.carried));
+        setBox(2, "ВЫНЕСЕНО НА БАЗУ", fmt("%d (%d%%)", summary_.banked, summary_.bankPercent));
+        setBox(3, "ПОВЕРЖЕНО ВРАГОВ", fmt("%d", summary_.kills));
+        setBox(4, "ХРОНИК ОТКРЫТО", fmt("%d", summary_.loreFound));
+        setBox(5, "РЕКОРД РИФОВ", fmt("%d", summary_.record));
+    } else if (summary_.mode == GameMode::CoreDefense) {
+        setBox(0, "ВОЛН ОТБИТО", fmt("%d", summary_.waves));
+        setBox(1, "ТРИТИЙ В ТРЮМЕ", fmt("%d", summary_.carried));
+        setBox(2, "ВЫНЕСЕНО НА БАЗУ", fmt("%d (%d%%)", summary_.banked, summary_.bankPercent));
+        setBox(3, "ХОДОВ", fmt("%d", summary_.turns));
+        setBox(4, "ПОВЕРЖЕНО ВРАГОВ", fmt("%d", summary_.kills));
+        setBox(5, "РЕКОРД ВОЛН", fmt("%d", summary_.record));
+    } else {
+        setBox(0, "СЕКТОР", fmt("%02d / 09", summary_.sector));
+        setBox(1, "ТРИТИЙ В ТРЮМЕ", fmt("%d", summary_.carried));
+        setBox(2, "ВЫНЕСЕНО НА БАЗУ", fmt("%d (%d%%)", summary_.banked, summary_.bankPercent));
+        setBox(3, "ХОДОВ", fmt("%d", summary_.turns));
+        setBox(4, "ПОВЕРЖЕНО ВРАГОВ", fmt("%d", summary_.kills));
+        setBox(5, "ХРОНИК ОТКРЫТО", fmt("%d", summary_.loreFound));
     }
     for (int i = 0; i < 6; ++i) {
         int col = i % 3, row = i / 3;
@@ -794,8 +984,13 @@ void App::drawPauseOverlay() {
                   game.carriedTritium),
               TextAlign::Center);
     gfx_.text(FontId::Pixel, 16, p.cx(), p.y + 434, pal::TextMuted,
-              game.abyss ? "Экстренное всплытие сохранит 70% груза, но оборвёт спуск."
-                         : "Экстренное всплытие — безопасный выход, но Ядро Тритона останется недостижимым.",
+              game.mode == GameMode::Abyss
+                  ? "Экстренное всплытие сохранит 70% груза, но оборвёт спуск."
+                  : (game.mode == GameMode::LavaReefs
+                         ? "Экстренное всплытие сохранит 70% груза и завершит контракт."
+                         : (game.mode == GameMode::CoreDefense
+                                ? "Экстренное всплытие сохранит 70% груза и оборвёт оборону Ядра."
+                                : "Экстренное всплытие — безопасный выход, но Ядро Тритона останется недостижимым.")),
               TextAlign::Center);
 }
 
@@ -807,9 +1002,14 @@ void App::drawMapOverlay() {
     Level& lv = game.level;
     gfx_.text(FontId::Bold, 38, p.x + 32, p.y + 16, pal::White, "КАРТА СЕКТОРА", TextAlign::Left, true);
     gfx_.text(FontId::Pixel, 21, p.x + 34, p.y + 62, pal::Cyan,
-              game.abyss ? fmt("СЕКТОР %02d · %s · БЕЗДНА", game.sector, lv.name.c_str())
-                         : fmt("СЕКТОР %02d · %s · %s", game.sector, lv.name.c_str(),
-                               biomeDef(lv.biomeId).depthLabel.c_str()));
+              game.mode == GameMode::Abyss
+                  ? fmt("СЕКТОР %02d · %s · БЕЗДНА", game.sector, lv.name.c_str())
+                  : (game.mode == GameMode::LavaReefs
+                         ? fmt("ЛАВОВЫЕ РИФЫ · %s", lv.name.c_str())
+                         : (game.mode == GameMode::CoreDefense
+                                ? fmt("ЗАЩИТА ЯДРА · %s", lv.name.c_str())
+                                : fmt("СЕКТОР %02d · %s · %s", game.sector, lv.name.c_str(),
+                                      biomeDef(lv.biomeId).depthLabel.c_str()))));
     gfx_.text(FontId::Pixel, 19, p.x + p.w - 32, p.y + 64, pal::TextDim,
               fmt("ЗЕРНО %08X · %s", lv.seed, modDef(lv.modifierId).name.c_str()), TextAlign::Right);
     gfx_.fillRect(Rect{p.x + 32, p.y + 94, p.w - 64, 1}, withAlpha(pal::Border, 200));

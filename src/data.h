@@ -8,6 +8,7 @@ enum class SpriteId : int;
 
 enum class LayoutKind : uint8_t { Rooms, Caves, Tunnels };
 enum class WallStyle : uint8_t { Rock, Volcanic, Ruins, Coral, Crystal, Ship, Core };
+enum class GameMode : int { Campaign = 0, Abyss, LavaReefs, CoreDefense };
 
 struct Palette {
     Color floorA, floorB, floorHi;
@@ -170,6 +171,42 @@ struct EndingDef {
     Color color = pal::Cyan;
 };
 
+enum ContractId : int { CONTRACT_ABYSS = 0, CONTRACT_LAVA, CONTRACT_CORE, CONTRACT_COUNT };
+
+struct ContractDef {
+    std::string name;
+    std::string role;
+    std::string desc;
+    std::string objective;
+    std::string requirement;
+    GameMode mode = GameMode::Abyss;
+    int fee = 0;
+    int needEndings = 3;
+    Color color = pal::Cyan;
+};
+
+struct EventDef {
+    std::string name;
+    std::string company;
+    std::string tagline;
+    std::string desc;
+};
+
+struct TurretDef {
+    std::string name;
+    std::string desc;
+    int cost = 10;
+    int range = 6;
+    int damage = 6;
+    int cooldown = 1;
+    float splash = 0.0f;
+    Color color = pal::Cyan;
+};
+
+constexpr int EVENT_CYCLE_DIVES = 5;
+constexpr int EVENT_FIRST_ACTIVE_DIVE = 1;
+constexpr int EVENT_LAST_ACTIVE_DIVE = 3;
+
 const std::vector<EnemyDef>& enemyDefs();
 const EnemyDef& enemyDef(int id);
 
@@ -181,6 +218,13 @@ const std::vector<ShuttleDef>& shuttleDefs();
 const std::vector<UpgradeDef>& upgradeDefs();
 const std::vector<ModifierDef>& modDefs();
 const std::array<EndingDef, 3>& endingDefs();
+const std::vector<ContractDef>& contractDefs();
+const std::vector<EventDef>& eventDefs();
+const std::vector<TurretDef>& turretDefs();
+
+bool eventActiveAt(int runs);
+int eventDivesUntilArrival(int runs);
+int eventWindowRemaining(int runs);
 
 int upgradeCost(int upgradeId, int currentLevel);
 const ModifierDef& modDef(int id);

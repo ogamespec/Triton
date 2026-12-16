@@ -88,6 +88,7 @@ struct TileArtSet {
     PixelArt water;
     PixelArt acid;
     PixelArt vent;
+    PixelArt lava[4];
     PixelArt voidTile;
 };
 

@@ -105,6 +105,8 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
         vignetteTex_ = artToTexture(v, true);
         titleBg_ = loadBmpTexture(joinPath(assetDir_, "images/title_bg.bmp"));
         stationBg_ = loadBmpTexture(joinPath(assetDir_, "images/station_bg.bmp"));
+        transportBg_ = loadBmpTexture(joinPath(assetDir_, "images/transport_bg.bmp"));
+        lavaBg_ = loadBmpTexture(joinPath(assetDir_, "images/lava_bg.bmp"));
         if (!titleBg_ || !stationBg_) {
             SDL_Log("TRITON: background textures missing (title=%p station=%p)", (void*)titleBg_,
                     (void*)stationBg_);
@@ -137,6 +139,10 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
         bt.acid = artToTexture(set.acid, false);
         bt.vent = artToTexture(set.vent, false);
         bt.voidTile = artToTexture(set.voidTile, false);
+        for (int i = 0; i < 4; ++i) {
+            bt.lava[i] = artToTexture(set.lava[i], false);
+            if (bt.lava[i]) SDL_SetTextureScaleMode(bt.lava[i], SDL_SCALEMODE_NEAREST);
+        }
         for (SDL_Texture* t : {bt.water, bt.acid, bt.vent, bt.voidTile}) {
             if (t) SDL_SetTextureScaleMode(t, SDL_SCALEMODE_NEAREST);
         }
@@ -156,6 +162,8 @@ void Gfx::shutdown() {
     vignetteTex_ = nullptr;
     titleBg_ = nullptr;
     stationBg_ = nullptr;
+    transportBg_ = nullptr;
+    lavaBg_ = nullptr;
     ren_ = nullptr;
 }
 
@@ -441,6 +449,7 @@ void Gfx::tile(int biome, TileKind kind, const Rect& dst, float brightness, int 
     else if (k == 8) tex = bt.water;
     else if (k == 9) tex = bt.acid;
     else if (k == 10) tex = bt.vent;
+    else if (k >= 12 && k <= 15) tex = bt.lava[k - 12];
     else tex = bt.voidTile;
     if (!tex) return;
     int v = static_cast<int>(std::clamp(brightness, 0.0f, 1.0f) * 255.0f);

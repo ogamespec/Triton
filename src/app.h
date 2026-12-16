@@ -34,7 +34,7 @@ constexpr float PLAY_BOTTOM_Y = 636.0f;
 constexpr float PLAY_BOTTOM_W = 904.0f;
 constexpr float PLAY_BOTTOM_H = 68.0f;
 
-enum class Screen : int { Menu = 0, Shuttle, Hub, Play, Archive, Help, Summary };
+enum class Screen : int { Menu = 0, Shuttle, Hub, Play, Archive, Help, Summary, Contracts };
 enum class Overlay : int { None = 0, Pause, Map, Lore, Choice };
 enum class SummaryKind : int { Death = 0, Ascent, EndingDestroy, EndingControl, EndingSignal };
 
@@ -52,7 +52,7 @@ enum Action : int {
     ACT_HUB_DIVE = 30,
     ACT_HUB_ARCHIVE,
     ACT_HUB_MENU,
-    ACT_HUB_ABYSS,
+    ACT_HUB_EVENT,
     ACT_HUB_UPGRADE = 40,  // + 0..4
 
     ACT_ARCHIVE_BACK = 50,
@@ -68,7 +68,11 @@ enum Action : int {
     ACT_LORE_CLOSE = 96,
     ACT_CHOICE = 100,  // + 0..2
     ACT_CHOICE_CANCEL = 104,
-    ACT_SUMMARY_CONTINUE = 110
+    ACT_SUMMARY_CONTINUE = 110,
+    ACT_CONTRACTS_BACK = 120,
+    ACT_CONTRACTS_ACCEPT = 121,  // + contract index
+    ACT_CONTRACTS_PREV = 300,
+    ACT_CONTRACTS_NEXT = 301
 };
 
 static_assert(ACT_SHUTTLE_PICK + 5 <= ACT_SHUTTLE_START, "Action range collision: shuttle pick");
@@ -91,8 +95,9 @@ struct SummaryData {
     int turns = 0;
     int kills = 0;
     int loreFound = 0;
-    bool abyss = false;
-    int abyssBest = 0;
+    GameMode mode = GameMode::Campaign;
+    int record = 0;
+    int waves = 0;
 };
 
 struct AppOptions {
@@ -137,7 +142,10 @@ public:
 
     int menuIndex_ = 0;
     int shuttleSelected_ = 0;
-    bool abyssSelect_ = false;
+    int contractIndex_ = -1;
+    int contractPage_ = 0;
+    Screen shuttleReturn_ = Screen::Hub;
+    int turretPlacement_ = -1;
     int archiveTab_ = 0;
     int archiveSelected_ = 0;
     int loreModalIndex_ = -1;
@@ -175,7 +183,7 @@ public:
     void setScreen(Screen s);
     void applyRichProfile();
     void dispatchAction(int action);
-    void startNewRun();
+    bool startNewRun();
     void finishRun(SummaryKind kind, int endingIdx = -1);
     void afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSector);
     bool endingAvailable(int endingIdx) const;
@@ -218,6 +226,7 @@ private:
     void drawHelp();
     void drawPlay();
     void drawSummary();
+    void drawContracts();
     void drawPauseOverlay();
     void drawMapOverlay();
     void drawLoreOverlay();

@@ -253,6 +253,16 @@ int runSelfTestMode(const std::string& reportPath) {
     t.check(upgradeDefs().size() == U_COUNT, "Пять модулей улучшения");
     t.check(modDefs().size() == MOD_COUNT, "Семь модификаторов сектора");
     t.check(endingDefs().size() == 3, "Три финальных выбора");
+    t.check(contractDefs().size() == 3, "Три контракта транспортной компании");
+    t.check(!eventDefs().empty(), "Есть описание временного события");
+    t.check(turretDefs().size() >= 2, "Есть два типа турелей для «Защиты Ядра»");
+    for (const ContractDef& c : contractDefs()) {
+        t.check(!c.name.empty() && !c.desc.empty() && !c.objective.empty() && c.fee >= 0,
+                "Контракт «" + c.name + "» заполнен");
+    }
+    for (const TurretDef& d : turretDefs()) {
+        t.check(d.cost > 0 && d.damage > 0 && d.range > 0, "Турель «" + d.name + "» имеет параметры");
+    }
     for (int i = 0; i < E_COUNT; ++i) {
         const EnemyDef& d = enemyDefs()[static_cast<size_t>(i)];
         t.check(!d.name.empty() && !d.desc.empty() && d.hp > 0, "Враг " + std::to_string(i) + " имеет описание и здоровье");
@@ -607,8 +617,8 @@ int runSelfTestMode(const std::string& reportPath) {
         prof.endingsMask = 7;
         prof.upgrades = {5, 5, 4, 4, 2};
         Game g;
-        g.newRun(prof, 0, 0xAB1555ULL, true);
-        t.check(g.abyss && g.sector == 1, "Бездна: старт с первого сектора");
+        g.newRun(prof, 0, 0xAB1555ULL, GameMode::Abyss);
+        t.check(g.mode == GameMode::Abyss && g.sector == 1, "Бездна: старт с первого сектора");
         t.check(g.level.biomeId == 0 && !g.level.finalSector &&
                     g.level.at(g.level.exitX, g.level.exitY).obj == ObjType::Exit,
                 "Бездна: первый сектор обычный, с разломом вместо Ядра");
@@ -656,8 +666,333 @@ int runSelfTestMode(const std::string& reportPath) {
                 "Бездна: генератор не ставит Ядро на девятом биоме");
     }
 
+    // --- Transport event and contracts -------------------------------------
+    t.report << "\n[5] Транспортный конвой и контракты\n";
+    {
+        t.check(!eventActiveAt(0), "Событие: в начале конвоя нет");
+        t.check(eventActiveAt(1) && eventActiveAt(2) && eventActiveAt(3),
+                "Событие: конвой стоит в доке три погружения");
+        t.check(!eventActiveAt(4) && !eventActiveAt(5), "Событие: затем конвой уходит на два погружения");
+        t.check(eventActiveAt(6), "Событие: конвой возвращается по циклу");
+        t.check(eventActiveAt(11) && eventWindowRemaining(11) == 3,
+                "Событие: профиль с 11 погружениями застаёт конвой в доке");
+        t.check(eventDivesUntilArrival(0) == 1 && eventDivesUntilArrival(4) == 2,
+                "Событие: отсчёт до следующего прибытия корректен");
+        t.check(eventWindowRemaining(1) == 3 && eventWindowRemaining(3) == 1 && eventWindowRemaining(4) == 0,
+                "Событие: остаток окна корректен");
+
+        Profile p;
+        for (int i = 0; i < CONTRACT_COUNT; ++i)
+            t.check(!contractUnlocked(p, i), "Контракт " + std::to_string(i) + " закрыт без концовок");
+        p.endingsMask = 1;
+        t.check(!contractUnlocked(p, 0), "Бездна закрыта после одной концовки");
+        t.check(contractUnlocked(p, 1) && contractUnlocked(p, 2),
+                "Лавовые рифы и Защита Ядра доступны после первой концовки");
+        p.endingsMask = 3;
+        t.check(!contractUnlocked(p, 0), "Бездна закрыта после двух концовок");
+        p.endingsMask = 7;
+        t.check(contractUnlocked(p, 0), "Бездна открывается после трёх концовок");
+        t.check(contractDefs().size() == CONTRACT_COUNT, "Число контрактов соответствует перечислению");
+        t.check(contractDefs()[0].mode == GameMode::Abyss && contractDefs()[1].mode == GameMode::LavaReefs &&
+                    contractDefs()[2].mode == GameMode::CoreDefense,
+                "Контракты ссылаются на нужные режимы");
+        t.check(contractDefs()[0].needEndings == 3 && contractDefs()[1].needEndings == 1 &&
+                    contractDefs()[2].needEndings == 1,
+                "Требования контрактов заданы данными");
+    }
+
+    // --- Lava Reefs --------------------------------------------------------
+    t.report << "\n[6] Лавовые рифы\n";
+    {
+        LevelBuildResult built = buildLavaReefsLevel(0x1A7AULL);
+        Level& lv = built.level;
+        t.check(lv.w >= 100 && lv.h >= 40, "Лавовые рифы: карта большого размера");
+        t.check(lv.inside(lv.startX, lv.startY) && lv.at(lv.startX, lv.startY).walkable(),
+                "Лавовые рифы: старт проходим");
+        std::vector<int> dist = computeDistances(lv, lv.startX, lv.startY);
+        t.check(dist[static_cast<size_t>(lv.idx(lv.w - 2, lv.h / 2))] < INF,
+                "Лавовые рифы: полоса уходит за правый край");
+        bool bandOpen = true;
+        for (int x = 1; x < lv.w; ++x)
+            if (!lv.at(x, lv.h / 2).walkable()) bandOpen = false;
+        t.check(bandOpen, "Лавовые рифы: центральная полоса свободна");
+        int nodes = 0;
+        for (const Tile& tile : lv.tiles)
+            if (tile.obj == ObjType::Tritium) ++nodes;
+        t.check(nodes >= 10, "Лавовые рифы: на карте есть залежи трития");
+        const int oldW = lv.w;
+        RNG extRng(0x9988ULL);
+        extendLavaReefsLevel(lv, extRng, 40);
+        t.check(lv.w == oldW + 40, "Лавовые рифы: карта расширяется вправо");
+        std::vector<int> dist2 = computeDistances(lv, lv.startX, lv.startY);
+        t.check(dist2[static_cast<size_t>(lv.idx(lv.w - 2, lv.h / 2))] < INF,
+                "Лавовые рифы: новая часть достижима");
+        int newNodes = 0;
+        for (int y = 0; y < lv.h; ++y)
+            for (int x = oldW; x < lv.w; ++x)
+                if (lv.at(x, y).obj == ObjType::Tritium) ++newNodes;
+        t.check(newNodes > 0, "Лавовые рифы: в новой части есть тритий");
+        Tile lavaTile;
+        lavaTile.type = TileType::Lava;
+        t.check(!lavaTile.walkable(), "Лава непроходима для игрока и врагов");
+
+        Profile prof;
+        prof.endingsMask = 7;
+        prof.upgrades = {5, 5, 4, 4, 2};
+        Game g;
+        g.newRun(prof, 0, 0x1A7AULL, GameMode::LavaReefs);
+        t.check(g.mode == GameMode::LavaReefs && g.isLava(), "Лавовые рифы: игровой режим запускается");
+        t.check(prof.lavaRuns == 1, "Лавовые рифы: счётчик спусков увеличивается");
+        t.check(g.lavaFront == LAVA_INITIAL_FRONT, "Лавовые рифы: на старте задан фронт лавы");
+        int minEdge = 1000000, maxEdge = -1, lavaTiles = 0;
+        for (int y = 1; y < g.level.h - 1; ++y) {
+            int edge = 0;
+            for (int x = 1; x < g.level.w; ++x) {
+                if (g.level.at(x, y).type == TileType::Lava) {
+                    edge = x + 1;
+                    ++lavaTiles;
+                }
+            }
+            if (edge > 0) {
+                minEdge = std::min(minEdge, edge);
+                maxEdge = std::max(maxEdge, edge);
+            }
+        }
+        t.check(lavaTiles > 0, "Лавовые рифы: на старте слева уже лава");
+        t.check(maxEdge - minEdge >= 2, "Лавовые рифы: край лавы неровный");
+        t.check(g.level.at(g.player.x, g.player.y).type != TileType::Lava,
+                "Лавовые рифы: старт безопасен");
+        g.enemies.clear();
+        g.lavaSpawnTimer = 100000;
+        const int front = g.lavaFront;
+        g.lavaCountdown = 1;
+        const int turnsBefore = g.turnsTaken;
+        const int lavaBefore = lavaTiles;
+        g.endTurn();
+        t.check(g.lavaFront == front + 1, "Лавовые рифы: лава наступает по таймеру");
+        t.check(g.lavaCountdown == g.lavaAdvancePeriod(), "Лавовые рифы: таймер лавы сбрасывается");
+        t.check(g.turnsTaken == turnsBefore + 1, "Лавовые рифы: ход засчитывается");
+        int lavaAfter = 0;
+        for (const Tile& tile : g.level.tiles) {
+            if (tile.type == TileType::Lava) ++lavaAfter;
+        }
+        t.check(lavaAfter > lavaBefore, "Лавовые рифы: лава расширяет фронт и очищает клетки от предметов");
+        t.check(prof.lavaBest >= g.turnsTaken, "Лавовые рифы: рекорд ходов обновляется");
+        g.enemies.clear();
+        for (int y = 1; y < g.level.h - 1; ++y) {
+            for (int x = 1; x < g.level.w; ++x) {
+                if (g.level.at(x, y).type == TileType::Lava) {
+                    g.player.x = x;
+                    g.player.y = y;
+                }
+            }
+        }
+        t.check(g.level.at(g.player.x, g.player.y).type == TileType::Lava,
+                "Лавовые рифы: клетка игрока в лаве для проверки урона");
+        g.lavaCountdown = 100;
+        g.player.hp = g.player.maxHp;
+        const int hpBefore = g.player.hp;
+        g.endTurn();
+        t.check(g.player.hp < hpBefore, "Лавовые рифы: лава обжигает игрока");
+        g.enemies.clear();
+        g.lavaSpawnTimer = 100000;
+        g.player.hp = g.player.maxHp;
+        const int widthBefore = g.level.w;
+        g.player.x = g.level.w - 20;
+        g.player.y = g.level.h / 2;
+        g.lavaCountdown = 100;
+        g.endTurn();
+        t.check(g.level.w == widthBefore + 40, "Лавовые рифы: карта продлевается у правого края");
+    }
+
+    // --- Core Defense ------------------------------------------------------
+    t.report << "\n[7] Защита Ядра\n";
+    {
+        LevelBuildResult built = buildCoreDefenseLevel(0xC0DEF00DULL);
+        Level& lv = built.level;
+        t.check(lv.w >= 60 && lv.h >= 40, "Защита Ядра: гигантская карта");
+        t.check(lv.inside(lv.exitX, lv.exitY) && lv.at(lv.exitX, lv.exitY).obj == ObjType::Core,
+                "Защита Ядра: Ядро находится на карте");
+        t.check(lv.inside(lv.startX, lv.startY) && lv.at(lv.startX, lv.startY).walkable(),
+                "Защита Ядра: точка высадки проходима");
+        t.check(std::max(std::abs(lv.startX - lv.exitX), std::abs(lv.startY - lv.exitY)) <= 3,
+                "Защита Ядра: высадка рядом с Ядром");
+        std::vector<int> dist = computeDistances(lv, lv.exitX, lv.exitY);
+        t.check(dist[static_cast<size_t>(lv.idx(lv.startX, lv.startY))] < INF,
+                "Защита Ядра: старт достижим от Ядра");
+        int isolatedNodes = 0, totalNodes = 0;
+        for (int y = 0; y < lv.h; ++y)
+            for (int x = 0; x < lv.w; ++x)
+                if (lv.at(x, y).obj == ObjType::Tritium) {
+                    ++totalNodes;
+                    if (dist[static_cast<size_t>(lv.idx(x, y))] >= INF) ++isolatedNodes;
+                }
+        t.check(totalNodes >= 10, "Защита Ядра: в пещерах достаточно трития");
+        t.check(isolatedNodes >= 6, "Защита Ядра: пещеры изолированы породой");
+        bool farFloor = false;
+        for (int y = 0; y < lv.h && !farFloor; ++y)
+            for (int x = 0; x < lv.w && !farFloor; ++x) {
+                if (dist[static_cast<size_t>(lv.idx(x, y))] >= INF) continue;
+                if (lv.at(x, y).type != TileType::Floor) continue;
+                if (std::max(std::abs(x - lv.exitX), std::abs(y - lv.exitY)) >= 11) farFloor = true;
+            }
+        t.check(farFloor, "Защита Ядра: есть дальние проходы для волн");
+
+        Profile prof;
+        prof.endingsMask = 7;
+        prof.upgrades = {5, 5, 4, 4, 2};
+        Game g;
+        g.newRun(prof, 0, 0xC0DEF00DULL, GameMode::CoreDefense);
+        t.check(g.mode == GameMode::CoreDefense && g.isDefense(), "Защита Ядра: режим запускается");
+        t.check(prof.coreRuns == 1, "Защита Ядра: счётчик запусков увеличивается");
+        t.check(g.coreHp == DEFENSE_CORE_HP && g.coreMaxHp == DEFENSE_CORE_HP && g.coreX == g.level.exitX &&
+                    g.coreY == g.level.exitY,
+                "Защита Ядра: прочность Ядра инициализирована");
+        t.check(g.wave == 0 && g.waveTimer == DEFENSE_FIRST_WAVE && !g.waveActive && g.turrets.empty(),
+                "Защита Ядра: перед первой волной дано время на подготовку");
+        t.check(g.carriedTritium == 0, "Защита Ядра: стартовый тритий для турелей равен нулю");
+
+        const int dx4[4] = {1, -1, 0, 0};
+        const int dy4[4] = {0, 0, 1, -1};
+        int px = -1, py = -1, wx = -1, wy = -1;
+        for (int y = 2; y < g.level.h - 2 && px < 0; ++y)
+            for (int x = 2; x < g.level.w - 2 && px < 0; ++x) {
+                if (g.level.at(x, y).type != TileType::Floor || g.level.at(x, y).obj != ObjType::None) continue;
+                for (int k = 0; k < 4; ++k) {
+                    int nx = x + dx4[k], ny = y + dy4[k];
+                    if (nx <= 0 || ny <= 0 || nx >= g.level.w - 1 || ny >= g.level.h - 1) continue;
+                    if (g.level.at(nx, ny).type != TileType::Wall) continue;
+                    px = x;
+                    py = y;
+                    wx = nx;
+                    wy = ny;
+                    break;
+                }
+            }
+        t.check(px >= 0, "Защита Ядра: найдена клетка у стены для проверки бура");
+        if (px >= 0) {
+            g.player.x = px;
+            g.player.y = py;
+            g.enemies.clear();
+            const int turnBefore = g.turnsTaken;
+            bool drilled = g.tryMove(wx - px, wy - py);
+            t.check(drilled && g.level.at(wx, wy).type == TileType::Floor,
+                    "Защита Ядра: бур пробивает стену");
+            t.check(g.turnsTaken == turnBefore + 1, "Защита Ядра: бурение занимает ход");
+            t.check(g.player.x == px && g.player.y == py, "Защита Ядра: бурение не двигает пилота");
+        }
+
+        g.enemies.clear();
+        g.waveTimer = 1000;
+        g.waveActive = false;
+        g.coreHp = g.coreMaxHp;
+        g.player.hp = g.player.maxHp;
+        g.carriedTritium = 100;
+        int tx = -1, ty = -1;
+        for (int rad = 1; rad <= DEFENSE_TURRET_RADIUS && tx < 0; ++rad)
+            for (int oy = -rad; oy <= rad && tx < 0; ++oy)
+                for (int ox = -rad; ox <= rad && tx < 0; ++ox) {
+                    if (std::max(std::abs(ox), std::abs(oy)) != rad) continue;
+                    int x = g.coreX + ox, y = g.coreY + oy;
+                    if (g.canPlaceTurret(0, x, y, nullptr)) {
+                        tx = x;
+                        ty = y;
+                    }
+                }
+        t.check(tx >= 0, "Защита Ядра: найдена клетка для установки турели");
+        if (tx >= 0) {
+            const int before = g.carriedTritium;
+            bool placed = g.placeTurret(0, tx, ty);
+            t.check(placed && g.turrets.size() == 1 && g.carriedTritium == before - turretDefs()[0].cost,
+                    "Защита Ядра: турель покупается и ставится");
+        }
+        t.check(!g.canPlaceTurret(0, g.coreX + DEFENSE_TURRET_RADIUS + 1, g.coreY, nullptr),
+                "Защита Ядра: турель нельзя ставить далеко от Ядра");
+
+        if (tx >= 0) {
+            int ex = -1, ey = -1;
+            for (int rad = 1; rad <= 5 && ex < 0; ++rad)
+                for (int oy = -rad; oy <= rad && ex < 0; ++oy)
+                    for (int ox = -rad; ox <= rad && ex < 0; ++ox) {
+                        if (std::max(std::abs(ox), std::abs(oy)) != rad) continue;
+                        int x = tx + ox, y = ty + oy;
+                        if (!g.level.inside(x, y)) continue;
+                        const Tile& tile = g.level.at(x, y);
+                        if (tile.type != TileType::Floor || tile.obj != ObjType::None) continue;
+                        if (x == g.player.x && y == g.player.y) continue;
+                        if (x == g.coreX && y == g.coreY) continue;
+                        if (!g.hasLineOfSight(tx, ty, x, y)) continue;
+                        if (std::max(std::abs(tx - x), std::abs(ty - y)) > turretDefs()[0].range) continue;
+                        ex = x;
+                        ey = y;
+                    }
+            t.check(ex >= 0, "Защита Ядра: найдена цель для проверки турели");
+            if (ex >= 0) {
+                Enemy dummy;
+                dummy.type = E_MEDUSA;
+                dummy.name = "Тестовая цель";
+                dummy.hp = dummy.maxHp = 50;
+                dummy.dmg = 0;
+                dummy.ai = AI::Passive;
+                dummy.x = ex;
+                dummy.y = ey;
+                dummy.stun = 1;
+                g.enemies.clear();
+                g.enemies.push_back(dummy);
+                g.waveTimer = 1000;
+                g.waveActive = false;
+                g.endTurn();
+                t.check(!g.enemies.empty() && g.enemies[0].hp < 50, "Защита Ядра: турель стреляет по врагам");
+            }
+        }
+
+        Game w;
+        w.newRun(prof, 0, 0x1234C0DEULL, GameMode::CoreDefense);
+
+        Game atk;
+        atk.newRun(prof, 0, 0xA77AC4ULL, GameMode::CoreDefense);
+        atk.enemies.clear();
+        atk.waveTimer = 1000;
+        atk.waveActive = false;
+        atk.enemies.emplace_back();
+        atk.enemies.back().type = E_MINNOW;
+        atk.enemies.back().name = "Тестовый штурмовик";
+        atk.enemies.back().hp = atk.enemies.back().maxHp = 50;
+        atk.enemies.back().dmg = 5;
+        atk.enemies.back().x = atk.coreX + 1;
+        atk.enemies.back().y = atk.coreY;
+        const int coreBefore = atk.coreHp;
+        atk.endTurn();
+        t.check(atk.coreHp < coreBefore, "Защита Ядра: враг у Ядра повреждает его");
+
+        w.enemies.clear();
+        w.waveTimer = 1;
+        w.waveActive = false;
+        w.endTurn();
+        t.check(w.wave == 1 && w.waveActive && !w.enemies.empty(), "Защита Ядра: по таймеру приходит волна");
+        w.enemies.clear();
+        w.waveTimer = 1000;
+        w.endTurn();
+        t.check(!w.waveActive && w.wavesCleared == 1 && prof.coreBest >= 1,
+                "Защита Ядра: зачистка волны обновляет рекорд");
+        w.coreHp = 0;
+        t.check(w.coreDestroyed(), "Защита Ядра: обнуление прочности Ядра — поражение");
+
+        Game b;
+        b.newRun(prof, 0, 0xB055ULL, GameMode::CoreDefense);
+        b.enemies.clear();
+        b.wave = 4;
+        b.waveTimer = 1;
+        b.waveActive = false;
+        b.endTurn();
+        bool bossPresent = false;
+        for (const Enemy& e : b.enemies)
+            if (e.boss) bossPresent = true;
+        t.check(b.wave == 5 && bossPresent, "Защита Ядра: каждая пятая волна приводит босса");
+    }
+
     // --- Save / load -------------------------------------------------------
-    t.report << "\n[5] Сохранение прогресса\n";
+    t.report << "\n[8] Сохранение прогресса\n";
     {
         Profile p;
         p.bank = 321;
@@ -674,6 +1009,10 @@ int runSelfTestMode(const std::string& reportPath) {
         p.lastShuttle = 3;
         p.abyssBest = 23;
         p.abyssRuns = 4;
+        p.lavaBest = 317;
+        p.lavaRuns = 2;
+        p.coreBest = 12;
+        p.coreRuns = 3;
         std::filesystem::path tmp = std::filesystem::temp_directory_path() / "triton_selftest_profile.txt";
         t.check(saveProfile(p, tmp.string()), "Профиль сохраняется в файл");
         Profile q;
@@ -683,12 +1022,25 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(q.runs == 9 && q.wins == 2 && q.bestDepth == 8 && q.endingsMask == 5 && q.lastShuttle == 3,
                 "Статистика и концовки восстановлены");
         t.check(q.abyssBest == 23 && q.abyssRuns == 4, "Рекорд и счётчик спусков Бездны восстановлены");
+        t.check(q.lavaBest == 317 && q.lavaRuns == 2 && q.coreBest == 12 && q.coreRuns == 3,
+                "Рекорды и счётчики «Лавовых рифов» и «Защиты Ядра» восстановлены");
         std::error_code ec;
         std::filesystem::remove(tmp, ec);
+
+        std::filesystem::path oldPath = std::filesystem::temp_directory_path() / "triton_selftest_old_profile.txt";
+        {
+            std::ofstream oldOut(oldPath, std::ios::trunc);
+            oldOut << "# TRITON profile v1\nbank=10\nendings=1\nlastShuttle=2\n";
+        }
+        Profile old;
+        t.check(loadProfile(old, oldPath.string()) && old.bank == 10 && old.endingsMask == 1 && old.lastShuttle == 2 &&
+                    old.abyssBest == 0 && old.lavaBest == 0 && old.coreBest == 0,
+                "Старый профиль без полей контрактов читается с нулевыми рекордами");
+        std::filesystem::remove(oldPath, ec);
     }
 
     // --- UI action dispatcher ---------------------------------------------
-    t.report << "\n[6] Диспетчер действий интерфейса\n";
+    t.report << "\n[9] Диспетчер действий интерфейса\n";
     {
         App app;
         app.options_.noSave = true;
@@ -749,32 +1101,107 @@ int runSelfTestMode(const std::string& reportPath) {
         app.dispatchAction(ACT_ARCHIVE_BACK);
         t.check(app.screen_ == Screen::Menu, "Архив: ACT_ARCHIVE_BACK возвращает в меню");
 
-        // Abyss entry: locked until all three endings are open.
-        App ab;
-        ab.options_.noSave = true;
-        ab.screen_ = Screen::Hub;
-        ab.profile_ = Profile{};
-        ab.dispatchAction(ACT_HUB_ABYSS);
-        t.check(ab.screen_ == Screen::Hub && !ab.abyssSelect_ && !ab.hubToast_.empty(),
-                "Бездна: без всех концовок вход закрыт с подсказкой");
-        ab.profile_.endingsMask = 7;
-        ab.dispatchAction(ACT_HUB_ABYSS);
-        t.check(ab.screen_ == Screen::Shuttle && ab.abyssSelect_,
-                "Бездна: после трёх концовок открывается выбор челнока");
-        ab.shuttleSelected_ = 0;
-        ab.dispatchAction(ACT_SHUTTLE_START);
-        t.check(ab.screen_ == Screen::Play && ab.game.abyss && ab.game.sector == 1,
-                "Бездна: выбранный челнок запускает бесконечное погружение");
-        ab.game.carriedTritium = 100;
-        ab.game.sector = 27;
-        ab.profile_.abyssBest = 27;
-        ab.screen_ = Screen::Play;
-        ab.overlay_ = Overlay::Pause;
-        ab.dispatchAction(ACT_PAUSE_ASCENT);
-        t.check(ab.screen_ == Screen::Summary && ab.summary_.abyss && ab.summary_.abyssBest == 27,
+        // Transport event, contract board and starting contracts.
+        App ev;
+        ev.options_.noSave = true;
+        ev.screen_ = Screen::Hub;
+        ev.profile_ = Profile{};
+        ev.dispatchAction(ACT_HUB_EVENT);
+        t.check(ev.screen_ == Screen::Hub && !ev.hubToast_.empty(), "Событие: без конвоя вход закрыт");
+        ev.profile_.runs = 1;
+        ev.dispatchAction(ACT_HUB_EVENT);
+        t.check(ev.screen_ == Screen::Contracts, "Событие: при конвое открывается доска контрактов");
+        ev.dispatchAction(ACT_CONTRACTS_ACCEPT + 1);
+        t.check(ev.screen_ == Screen::Contracts && ev.contractIndex_ == -1 && !ev.hubToast_.empty(),
+                "Контракт: без концовки «Лавовые рифы» закрыты");
+        ev.profile_.endingsMask = 1;
+        ev.profile_.bank = 10;
+        ev.dispatchAction(ACT_CONTRACTS_ACCEPT + 1);
+        t.check(ev.screen_ == Screen::Contracts && ev.contractIndex_ == -1,
+                "Контракт: нехватка трития не даёт подписать");
+        ev.profile_.bank = 300;
+        ev.dispatchAction(ACT_CONTRACTS_ACCEPT + 1);
+        t.check(ev.screen_ == Screen::Shuttle && ev.contractIndex_ == 1 && ev.shuttleReturn_ == Screen::Contracts,
+                "Контракт: выбор контракта ведёт к выбору челнока");
+        ev.dispatchAction(ACT_SHUTTLE_BACK);
+        t.check(ev.screen_ == Screen::Contracts && ev.contractIndex_ == -1, "Контракт: назад возвращает к доске");
+        ev.dispatchAction(ACT_CONTRACTS_BACK);
+        t.check(ev.screen_ == Screen::Hub, "Контракты: ACT_CONTRACTS_BACK возвращает в док");
+        ev.profile_.runs = 1;
+        ev.profile_.endingsMask = 7;
+        ev.profile_.bank = 300;
+        ev.dispatchAction(ACT_HUB_EVENT);
+        ev.dispatchAction(ACT_CONTRACTS_ACCEPT + 0);
+        t.check(ev.screen_ == Screen::Shuttle && ev.contractIndex_ == 0,
+                "Контракт: Бездна доступна после трёх концовок");
+        ev.shuttleSelected_ = 0;
+        const int bankBefore = ev.profile_.bank;
+        ev.dispatchAction(ACT_SHUTTLE_START);
+        t.check(ev.screen_ == Screen::Play && ev.game.mode == GameMode::Abyss && ev.game.sector == 1 &&
+                    ev.profile_.bank == bankBefore - contractDefs()[0].fee && ev.profile_.abyssRuns == 1,
+                "Контракт: старт Бездны списывает фрахт и запускает режим");
+        ev.game.carriedTritium = 100;
+        ev.game.sector = 27;
+        ev.profile_.abyssBest = 27;
+        ev.screen_ = Screen::Play;
+        ev.overlay_ = Overlay::Pause;
+        ev.dispatchAction(ACT_PAUSE_ASCENT);
+        t.check(ev.screen_ == Screen::Summary && ev.summary_.mode == GameMode::Abyss && ev.summary_.record == 27,
                 "Бездна: итоги показывают рекорд спуска");
-        ab.dispatchAction(ACT_SUMMARY_CONTINUE);
-        t.check(ab.screen_ == Screen::Hub && !ab.abyssSelect_, "Бездна: итоги возвращают в док");
+        ev.dispatchAction(ACT_SUMMARY_CONTINUE);
+        t.check(ev.screen_ == Screen::Hub, "Бездна: итоги возвращают в док");
+
+        // Lava contract flow and record.
+        App lv;
+        lv.options_.noSave = true;
+        lv.profile_ = Profile{};
+        lv.profile_.runs = 1;
+        lv.profile_.endingsMask = 1;
+        lv.profile_.bank = 300;
+        lv.screen_ = Screen::Hub;
+        lv.dispatchAction(ACT_HUB_EVENT);
+        lv.dispatchAction(ACT_CONTRACTS_ACCEPT + 1);
+        t.check(lv.screen_ == Screen::Shuttle && lv.contractIndex_ == 1, "Лавовые рифы: контракт выбран");
+        lv.shuttleSelected_ = 0;
+        lv.dispatchAction(ACT_SHUTTLE_START);
+        t.check(lv.screen_ == Screen::Play && lv.game.mode == GameMode::LavaReefs && lv.profile_.lavaRuns == 1,
+                "Лавовые рифы: контракт стартует");
+        lv.game.turnsTaken = 123;
+        lv.game.carriedTritium = 80;
+        lv.game.enemies.clear();
+        lv.profile_.lavaBest = 0;
+        lv.screen_ = Screen::Play;
+        lv.overlay_ = Overlay::Pause;
+        lv.dispatchAction(ACT_PAUSE_ASCENT);
+        t.check(lv.screen_ == Screen::Summary && lv.summary_.mode == GameMode::LavaReefs &&
+                    lv.summary_.record == 123 && lv.profile_.lavaBest == 123,
+                "Лавовые рифы: итоги фиксируют рекорд ходов");
+        lv.dispatchAction(ACT_SUMMARY_CONTINUE);
+        t.check(lv.screen_ == Screen::Hub, "Лавовые рифы: итоги возвращают в док");
+
+        // Core Defense contract start via the board.
+        App cd;
+        cd.options_.noSave = true;
+        cd.profile_ = Profile{};
+        cd.profile_.runs = 1;
+        cd.profile_.endingsMask = 1;
+        cd.profile_.bank = 300;
+        cd.screen_ = Screen::Hub;
+        cd.dispatchAction(ACT_HUB_EVENT);
+        cd.dispatchAction(ACT_CONTRACTS_ACCEPT + 2);
+        cd.shuttleSelected_ = 0;
+        cd.dispatchAction(ACT_SHUTTLE_START);
+        t.check(cd.screen_ == Screen::Play && cd.game.mode == GameMode::CoreDefense && cd.profile_.coreRuns == 1 &&
+                    cd.profile_.bank == 300 - contractDefs()[2].fee,
+                "Защита Ядра: контракт стартует и списывает фрахт");
+        cd.game.coreHp = 0;
+        cd.game.wave = 4;
+        cd.game.wavesCleared = 3;
+        cd.game.carriedTritium = 50;
+        cd.finishRun(SummaryKind::Death);
+        t.check(cd.screen_ == Screen::Summary && cd.summary_.mode == GameMode::CoreDefense &&
+                    cd.summary_.title == "ЯДРО РАЗРУШЕНО" && cd.summary_.waves == 3,
+                "Защита Ядра: разрушение Ядра даёт отдельный итог");
 
         // The third ending announces the newly unlocked mode.
         App ac;
@@ -789,7 +1216,7 @@ int runSelfTestMode(const std::string& reportPath) {
     }
 
     // --- Camera dead zone and smoothing -----------------------------------
-    t.report << "\n[7] Камера\n";
+    t.report << "\n[10] Камера\n";
     {
         App app;
         app.options_.noSave = true;
@@ -823,7 +1250,7 @@ int runSelfTestMode(const std::string& reportPath) {
     }
 
     // --- Balance / bot diagnostics ----------------------------------------
-    t.report << "\n[8] Автопилот (диагностика баланса)\n";
+    t.report << "\n[11] Автопилот (диагностика баланса)\n";
     {
         Profile maxed;
         maxed.upgrades = {5, 5, 4, 4, 2};
@@ -1031,32 +1458,62 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.time_ = 6.2f;
     shot(app, directory, "13_ending");
 
-    // Endgame: the Abyss is unlocked after all three endings.
+    // Post-game: temporary transport event, contracts and the new modes.
     app.profile_.endingsMask = 7;
     app.profile_.wins = 3;
+    app.profile_.runs = 11;  // active transport window
+    app.profile_.bank = 500;
     app.profile_.abyssBest = 23;
-    app.profile_.abyssRuns = 5;
-    app.abyssSelect_ = false;
+    app.profile_.lavaBest = 317;
+    app.profile_.coreBest = 12;
+    app.contractIndex_ = -1;
     app.setScreen(Screen::Hub);
     app.time_ = 6.4f;
-    shot(app, directory, "14_abyss_hub");
+    shot(app, directory, "14_event_hub");
 
-    app.abyssSelect_ = true;
+    app.contractPage_ = 0;
+    app.setScreen(Screen::Contracts);
+    app.time_ = 6.5f;
+    shot(app, directory, "15_contracts");
+
+    app.contractIndex_ = 1;
+    app.shuttleReturn_ = Screen::Contracts;
+    app.shuttleSelected_ = 0;
     app.setScreen(Screen::Shuttle);
     app.time_ = 6.6f;
-    shot(app, directory, "15_abyss_shuttle");
+    shot(app, directory, "16_lava_shuttle");
 
     app.options_.hasSeed = true;
-    app.options_.seed = 20261218ULL;
+    app.options_.seed = 20261219ULL;
     app.shuttleSelected_ = 0;
     app.startNewRun();
-    app.game.loadSector(12);
+    app.game.enemies.clear();
+    app.game.lavaSpawnTimer = 100000;
+    for (int i = 0; i < 40; ++i) app.game.waitTurn();
+    app.game.enemies.clear();
+    app.game.player.x = 15;
+    app.game.player.y = app.game.level.h / 2;
     clearPendingRequests(app.game);
+    app.game.computeFOV();
     app.setScreen(Screen::Play);
     app.snapCamera();
     app.time_ = 6.8f;
-    shot(app, directory, "16_abyss_run");
-    app.abyssSelect_ = false;
+    shot(app, directory, "17_lava_reefs");
+
+    app.contractIndex_ = 2;
+    app.options_.seed = 20261220ULL;
+    app.shuttleSelected_ = 0;
+    app.startNewRun();
+    app.game.carriedTritium = 100;
+    app.game.placeTurret(0, app.game.coreX - 2, app.game.coreY - 2);
+    app.game.placeTurret(1, app.game.coreX + 2, app.game.coreY - 2);
+    app.game.update(2.0f);
+    clearPendingRequests(app.game);
+    app.setScreen(Screen::Play);
+    app.snapCamera();
+    app.time_ = 7.0f;
+    shot(app, directory, "18_core_defense");
+    app.contractIndex_ = -1;
     app.setScreen(Screen::Menu);
 }
 

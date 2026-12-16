@@ -734,6 +734,93 @@ const std::array<EndingDef, 3>& endingDefs() {
     return defs;
 }
 
+const std::vector<ContractDef>& contractDefs() {
+    static const std::vector<ContractDef> defs = {
+        ContractDef{.name = "БЕЗДНА",
+                    .role = "БЕСКОНЕЧНЫЙ СПУСК",
+                    .desc = "Погружение ниже Сердца Тритона. Биомы идут по кругу, враги и трофеи растут с каждым "
+                            "сектором, а выжить можно только вперёд.",
+                    .objective = "Спускайтесь глубже, бейте рекорд и всплывайте с грузом.",
+                    .requirement = "Открыть все три концовки",
+                    .mode = GameMode::Abyss,
+                    .fee = 60,
+                    .needEndings = 3,
+                    .color = pal::Violet},
+        ContractDef{.name = "ЛАВОВЫЕ РИФЫ",
+                    .role = "ВЫЖИВАНИЕ ПОД ЛАВОПАДОМ",
+                    .desc = "Бесконечный лабиринт рифов. Слева наступает расплав, а карта продолжается, пока вы "
+                            "двигаетесь вперёд.",
+                    .objective = "Уходите от лавы, собирайте тритий и продержитесь как можно дольше.",
+                    .requirement = "Открыть хотя бы одну концовку",
+                    .mode = GameMode::LavaReefs,
+                    .fee = 45,
+                    .needEndings = 1,
+                    .color = pal::Orange},
+        ContractDef{.name = "ЗАЩИТА ЯДРА",
+                    .role = "ОБОРОНА СЕРДЦА ТРИТОНА",
+                    .desc = "Компания высаживает вас у Ядра с бурильной установкой. Пробивайте породу, добывайте "
+                            "тритий в пещерах и стройте оборону.",
+                    .objective = "Покупайте турели, отбивайте волны фауны и не дайте разрушить Ядро.",
+                    .requirement = "Открыть хотя бы одну концовку",
+                    .mode = GameMode::CoreDefense,
+                    .fee = 70,
+                    .needEndings = 1,
+                    .color = pal::CyanBright},
+    };
+    return defs;
+}
+
+const std::vector<EventDef>& eventDefs() {
+    static const std::vector<EventDef> defs = {
+        EventDef{.name = "ТРАНСПОРТНЫЙ КОНВОЙ",
+                 .company = "ТК «ГЛУБИННЫЙ ФРАХТ»",
+                 .tagline = "ВРЕМЕННОЕ СОБЫТИЕ",
+                 .desc = "Грузовой конвой компании «Глубинный фрахт» вошёл в док. Компания принимает тритий в "
+                         "оплату фрахта и выдаёт контракты на глубинные операции."},
+    };
+    return defs;
+}
+
+const std::vector<TurretDef>& turretDefs() {
+    static const std::vector<TurretDef> defs = {
+        TurretDef{.name = "ГАРПУННАЯ ТУРЕЛЬ",
+                  .desc = "Бьёт одиночную цель в радиусе 6.",
+                  .cost = 10,
+                  .range = 6,
+                  .damage = 7,
+                  .cooldown = 1,
+                  .splash = 0.0f,
+                  .color = pal::Cyan},
+        TurretDef{.name = "ДУГОВАЯ ТУРЕЛЬ",
+                  .desc = "Разряд по всем врагам в радиусе 2.",
+                  .cost = 22,
+                  .range = 2,
+                  .damage = 9,
+                  .cooldown = 3,
+                  .splash = 2.0f,
+                  .color = pal::Violet},
+    };
+    return defs;
+}
+
+bool eventActiveAt(int runs) {
+    int m = ((runs % EVENT_CYCLE_DIVES) + EVENT_CYCLE_DIVES) % EVENT_CYCLE_DIVES;
+    return m >= EVENT_FIRST_ACTIVE_DIVE && m <= EVENT_LAST_ACTIVE_DIVE;
+}
+
+int eventDivesUntilArrival(int runs) {
+    int m = ((runs % EVENT_CYCLE_DIVES) + EVENT_CYCLE_DIVES) % EVENT_CYCLE_DIVES;
+    if (m >= EVENT_FIRST_ACTIVE_DIVE && m <= EVENT_LAST_ACTIVE_DIVE) return 0;
+    if (m == 0) return 1;
+    return EVENT_CYCLE_DIVES - m + EVENT_FIRST_ACTIVE_DIVE;
+}
+
+int eventWindowRemaining(int runs) {
+    int m = ((runs % EVENT_CYCLE_DIVES) + EVENT_CYCLE_DIVES) % EVENT_CYCLE_DIVES;
+    if (m < EVENT_FIRST_ACTIVE_DIVE || m > EVENT_LAST_ACTIVE_DIVE) return 0;
+    return EVENT_LAST_ACTIVE_DIVE - m + 1;
+}
+
 int upgradeCost(int upgradeId, int currentLevel) {
     const auto& defs = upgradeDefs();
     if (upgradeId < 0 || upgradeId >= static_cast<int>(defs.size())) return 9999;

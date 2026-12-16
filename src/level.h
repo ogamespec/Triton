@@ -4,7 +4,7 @@
 
 namespace triton {
 
-enum class TileType : uint8_t { Wall = 0, Floor = 1, Water = 2, Acid = 3, Vent = 4 };
+enum class TileType : uint8_t { Wall = 0, Floor = 1, Water = 2, Acid = 3, Vent = 4, Lava = 5 };
 
 enum class ObjType : uint8_t {
     None = 0,
@@ -88,6 +88,9 @@ struct LevelBuildParams {
 };
 
 LevelBuildResult buildLevel(const LevelBuildParams& params);
+LevelBuildResult buildLavaReefsLevel(uint64_t seed);
+void extendLavaReefsLevel(Level& level, RNG& rng, int extraColumns);
+LevelBuildResult buildCoreDefenseLevel(uint64_t seed);
 std::vector<int> computeDistances(const Level& lv, int sx, int sy);
 int pickModifierForSector(RNG& rng, int sector);
 const char* objectDisplayName(ObjType obj);

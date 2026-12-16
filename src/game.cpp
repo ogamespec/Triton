@@ -46,15 +46,17 @@ const int DY8[8] = {0, 0, 1, -1, 1, -1, 1, -1};
 // Setup and level loading
 // ---------------------------------------------------------------------------
 
-void Game::newRun(Profile& prof, int shuttle, uint64_t seed, bool abyssMode) {
+void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     profile = &prof;
     inRun = true;
-    abyss = abyssMode;
+    mode = newMode;
     shuttleIdx = clampInt(shuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
     if (profile) {
         profile->runs++;
         profile->lastShuttle = shuttleIdx;
-        if (abyss) profile->abyssRuns++;
+        if (mode == GameMode::Abyss) profile->abyssRuns++;
+        else if (mode == GameMode::LavaReefs) profile->lavaRuns++;
+        else if (mode == GameMode::CoreDefense) profile->coreRuns++;
     }
     const ShuttleDef& sh = shuttleDefs()[static_cast<size_t>(shuttleIdx)];
     const auto& upg = prof.upgrades;
@@ -103,24 +105,36 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, bool abyssMode) {
     enemies.clear();
     effects.clear();
     logs.clear();
-    loadSector(1);
+    turrets.clear();
+    lavaFront = 0;
+    lavaCountdown = 0;
+    lavaSpawnTimer = 0;
+    coreX = coreY = 0;
+    coreHp = coreMaxHp = 0;
+    wave = 0;
+    waveTimer = 0;
+    waveActive = false;
+    wavesCleared = 0;
+    if (mode == GameMode::LavaReefs) loadLavaLevel();
+    else if (mode == GameMode::CoreDefense) loadDefenseLevel();
+    else loadSector(1);
 }
 
 void Game::loadSector(int newSector) {
     const int biomeCount = static_cast<int>(biomeDefs().size());
-    sector = clampInt(newSector, 1, abyss ? ABYSS_MAX_SECTOR : biomeCount);
+    sector = clampInt(newSector, 1, isAbyss() ? ABYSS_MAX_SECTOR : biomeCount);
     const int biomeIndex = (sector - 1) % biomeCount;
     LevelBuildParams params;
     params.seed = rng.nextU64();
     params.sector = sector;
     params.biomeId = biomeIndex;
     params.forcedModifier = -1;
-    params.abyss = abyss;
+    params.abyss = isAbyss();
     LevelBuildResult built = buildLevel(params);
     level = std::move(built.level);
     bool newAbyssRecord = false;
     if (profile) {
-        if (abyss) {
+        if (isAbyss()) {
             if (sector > profile->abyssBest) {
                 // The very first entry (sector 1) just seeds the record; later
                 // boundaries are worth a message in the log.
@@ -160,7 +174,7 @@ void Game::loadSector(int newSector) {
         spawnEnemy(sp.enemyId, sp.x, sp.y, sp.disguised, sp.boss, sp.elite, false);
     }
     const BiomeDef& bio = biomeDef(biomeIndex);
-    if (abyss) addLog(fmt("СЕКТОР %02d · БЕЗДНА · КРУГ %d", sector, abyssCycle()), pal::CyanBright);
+    if (isAbyss()) addLog(fmt("СЕКТОР %02d · БЕЗДНА · КРУГ %d", sector, abyssCycle()), pal::CyanBright);
     else addLog(fmt("СЕКТОР %02d · %s", sector, bio.chapter.c_str()), pal::CyanBright);
     addLog(level.name + ". " + bio.enterLog, pal::Text);
     if (newAbyssRecord) addLog(fmt("Новый рекорд Бездны: сектор %02d.", sector), pal::Amber);
@@ -174,7 +188,7 @@ void Game::loadSector(int newSector) {
         addLog(fmt("%s где-то в глубине сектора. Найдите выход, но будьте готовы.", enemyDef(bio.bossId).role.c_str()),
                pal::TextDim);
     }
-    if (abyss && sector > 1 && (sector - 1) % biomeCount == 0) {
+    if (isAbyss() && sector > 1 && (sector - 1) % biomeCount == 0) {
         // Every completed circle through the nine biomes strengthens the diver:
         // the enemies get tougher in the Abyss as well, so the descent can go on.
         player.maxHp += 12;
@@ -191,6 +205,65 @@ void Game::loadSector(int newSector) {
                pal::Green);
         addFloat(player.x + 0.5f, player.y + 0.3f, "АДАПТАЦИЯ", pal::Green, 17.0f);
     }
+    computeFOV();
+}
+
+void Game::resetLevelRuntime() {
+    enemies.clear();
+    effects.clear();
+    logs.clear();
+    requestLore = false;
+    targetLoreIndex = -1;
+    requestFinalChoice = false;
+    targeting = false;
+    player.x = level.startX;
+    player.y = level.startY;
+    ventCountdown = VENT_FIRST_DELAY;
+    player.lastDx = 0;
+    player.lastDy = -1;
+    player.poison = 0;
+    player.fear = 0;
+    player.blind = 0;
+    player.sonarCd = 0;
+    player.shockCd = 0;
+    player.sonarTurns = 0;
+    player.energyTick = 0;
+    player.regenCounter = 0;
+    player.hitFlash = 0.0f;
+}
+
+void Game::loadLavaLevel() {
+    LevelBuildResult built = buildLavaReefsLevel(rng.nextU64());
+    level = std::move(built.level);
+    resetLevelRuntime();
+    lavaFront = std::min(LAVA_INITIAL_FRONT, level.w / 2);
+    refreshLavaFront();
+    lavaCountdown = LAVA_FIRST_ADVANCE;
+    lavaSpawnTimer = 16;
+    addLog("КОНТРАКТ: ЛАВОВЫЕ РИФЫ", pal::Orange);
+    addLog(level.name + ". Расплав наступает слева. Уходите вправо или всплывайте с тритием.", pal::Text);
+    addLog(fmt("Лава двинется через %d ходов. Карта продолжается в бесконечность.", lavaCountdown),
+           pal::Amber);
+    computeFOV();
+}
+
+void Game::loadDefenseLevel() {
+    LevelBuildResult built = buildCoreDefenseLevel(rng.nextU64());
+    level = std::move(built.level);
+    resetLevelRuntime();
+    coreX = level.exitX;
+    coreY = level.exitY;
+    coreMaxHp = DEFENSE_CORE_HP;
+    coreHp = coreMaxHp;
+    wave = 0;
+    waveTimer = DEFENSE_FIRST_WAVE;
+    waveActive = false;
+    wavesCleared = 0;
+    turrets.clear();
+    addLog("КОНТРАКТ: ЗАЩИТА ЯДРА", pal::CyanBright);
+    addLog(level.name + ". Бур активирован: шагайте в породу, чтобы пробивать стены.", pal::Text);
+    addLog("Сонар (G) показывает пещеры за породой. Тритий в пещерах — валюта для турелей.", pal::TextDim);
+    addLog(fmt("Первая волна через %d ходов.", waveTimer), pal::Amber);
     computeFOV();
 }
 
@@ -283,14 +356,34 @@ int Game::effectiveAggro() const {
 }
 
 float Game::threatLevel() const {
-    if (!abyss) return static_cast<float>(std::max(1, sector));
-    // The first Abyss circle is as dangerous as the campaign's Heart; after that
-    // each sector adds half a threat step, keeping the endless growth manageable.
-    return 9.0f + 0.5f * static_cast<float>(std::max(1, sector) - 1);
+    switch (mode) {
+        case GameMode::Abyss:
+            // The first Abyss circle is as dangerous as the campaign's Heart; after
+            // that each sector adds half a threat step, keeping growth manageable.
+            return 9.0f + 0.5f * static_cast<float>(std::max(1, sector) - 1);
+        case GameMode::LavaReefs:
+            return 3.0f + static_cast<float>(turnsTaken) / 40.0f;
+        case GameMode::CoreDefense:
+            return 1.0f + 0.8f * static_cast<float>(wave);
+        default:
+            return static_cast<float>(std::max(1, sector));
+    }
 }
 
 int Game::abyssCycle() const {
     return (std::max(1, sector) - 1) / std::max(1, static_cast<int>(biomeDefs().size())) + 1;
+}
+
+int Game::lavaAdvancePeriod() const {
+    return std::max(1, 4 - turnsTaken / 150);
+}
+
+int Game::defenseWaveInterval() const {
+    return std::max(25, DEFENSE_WAVE_INTERVAL - wave);
+}
+
+int Game::lavaDamage() const {
+    return 16 + std::min(14, turnsTaken / 200);
 }
 
 int Game::acidDamage() const {
@@ -420,10 +513,13 @@ void Game::spawnEnemy(int enemyId, int x, int y, bool disguised, bool boss, bool
     if (d.boss) hpMul = 1.0f + 0.035f * (threat - 1.0f);
     else if (d.elite || elite) hpMul = 1.0f + 0.055f * (threat - 1.0f);
     else hpMul = 1.0f + 0.11f * (threat - 1.0f);
+    if (mode == GameMode::CoreDefense) hpMul *= 1.0f + 0.03f * static_cast<float>(wave);
     if (summoned) hpMul *= 0.72f;
     e.maxHp = e.hp = std::max(2, static_cast<int>(std::lround(d.hp * hpMul)));
     e.dmg = d.dmg + (threat >= 6.0f ? 1 : 0) + ((d.boss && threat >= 9.0f) ? 1 : 0);
-    if (abyss) e.dmg += std::min(12, (sector - 1) / 18);
+    if (mode == GameMode::Abyss) e.dmg += std::min(12, (sector - 1) / 18);
+    else if (mode == GameMode::LavaReefs) e.dmg += std::min(8, turnsTaken / 200);
+    else if (mode == GameMode::CoreDefense) e.dmg += std::min(12, std::max(0, wave - 1) / 3);
     if (summoned) e.dmg = std::max(1, e.dmg - 1);
     e.armor = d.armor;
     e.range = d.range;
@@ -599,9 +695,26 @@ bool Game::tryMove(int dx, int dy) {
     int nx = player.x + dx, ny = player.y + dy;
     if (!level.inside(nx, ny)) return false;
     Tile& target = level.at(nx, ny);
-    if (!target.walkable()) return false;
     if (dx != 0 && dy != 0) {
         if (level.opaque(player.x + dx, player.y) && level.opaque(player.x, player.y + dy)) return false;
+    }
+    if (isDefense() && target.obj == ObjType::Core) return false;
+    if (!target.walkable()) {
+        if (isDefense() && target.type == TileType::Wall && nx > 0 && ny > 0 && nx < level.w - 1 &&
+            ny < level.h - 1) {
+            target.type = TileType::Floor;
+            target.variant = static_cast<uint8_t>(rng.range(0, 3));
+            target.obj = ObjType::None;
+            target.amount = 0;
+            player.lastDx = dx;
+            player.lastDy = dy;
+            addLog("Бур пробивает породу.", pal::Amber);
+            addSparks(nx + 0.5f, ny + 0.5f, pal::Orange, 7, 1.2f);
+            addFloat(nx + 0.5f, ny + 0.2f, "БУР", pal::Amber, 15.0f);
+            endTurn();
+            return true;
+        }
+        return false;
     }
     Enemy* e = enemyAt(nx, ny);
     if (e) {
@@ -835,6 +948,11 @@ void Game::interact() {
             break;
         }
         case ObjType::Core: {
+            if (isDefense()) {
+                addLog("Ядро Тритона под защитой. Бурите породу, добывайте тритий и ставьте турели.", pal::CyanBright);
+                addRing(coreX + 0.5f, coreY + 0.5f, pal::CyanBright, 1.8f, 0.5f);
+                return;
+            }
             if (bossAlive()) {
                 addLog("Пожиратель Глубин всё ещё жив. Сердце Тритона недоступно.", pal::Red);
                 addRing(level.exitX + 0.5f, level.exitY + 0.5f, pal::Red, 2.2f, 0.5f);
@@ -882,6 +1000,7 @@ bool Game::enemyStepAllowed(int enemyIdx, int nx, int ny) const {
     if (!level.inside(nx, ny)) return false;
     if (!level.at(nx, ny).walkable()) return false;
     if (nx == player.x && ny == player.y) return false;
+    if (isDefense() && nx == coreX && ny == coreY) return false;
     const Enemy* other = enemyAt(nx, ny);
     if (other && !(other->x == me.x && other->y == me.y)) return false;
     // Never let a diagonal squeeze cut through two solid walls.
@@ -1246,6 +1365,295 @@ void Game::eruptVents() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Lava Reefs
+// ---------------------------------------------------------------------------
+
+int Game::lavaRowFront(int y) const {
+    const float yy = static_cast<float>(y);
+    const float phase = static_cast<float>(lavaFront) * 0.41f;
+    float wave = std::sin(yy * 0.26f + phase) * 2.6f + std::sin(yy * 0.61f - phase * 1.45f) * 1.4f +
+                 std::sin(yy * 0.11f + phase * 0.55f) * 1.8f;
+    // One broad moving tongue makes the edge look like a creeping flow, not a ruler line.
+    const float tongueY = static_cast<float>(level.h) * (0.5f + 0.26f * std::sin(phase * 0.7f + 1.1f));
+    const float d = (yy - tongueY) / 5.0f;
+    wave += 2.2f * std::exp(-d * d);
+    int off = static_cast<int>(std::lround(wave));
+    return clampInt(lavaFront + off, 2, std::max(2, level.w - 2));
+}
+
+void Game::refreshLavaFront() {
+    if (level.w <= 0) return;
+    for (int y = 1; y < level.h - 1; ++y) {
+        const int edge = lavaRowFront(y);
+        for (int x = 1; x < edge; ++x) {
+            Tile& t = level.at(x, y);
+            if (t.type == TileType::Lava) continue;
+            if (t.type == TileType::Floor || t.type == TileType::Water || t.type == TileType::Acid) {
+                t.type = TileType::Lava;
+                t.obj = ObjType::None;
+                t.amount = lavaFront - (edge - 1 - x);
+                t.variant = static_cast<uint8_t>((x * 73 + y * 151 + x * y * 11) & 3);
+            }
+        }
+    }
+}
+
+void Game::advanceLava() {
+    if (lavaFront >= level.w - 1) return;
+    ++lavaFront;
+    refreshLavaFront();
+}
+
+void Game::extendLavaIfNeeded() {
+    if (!isLava()) return;
+    while (player.x > level.w - 40) {
+        extendLavaReefsLevel(level, rng, 40);
+    }
+}
+
+void Game::updateLavaTurn() {
+    if (!isLava()) return;
+    extendLavaIfNeeded();
+    if (lavaCountdown > 0) --lavaCountdown;
+    if (lavaCountdown <= 0) {
+        advanceLava();
+        // At maximum speed the front occasionally surges an extra column.
+        if (lavaAdvancePeriod() == 1 && (turnsTaken % 4 == 0)) advanceLava();
+        lavaCountdown = lavaAdvancePeriod();
+    }
+    if (level.at(player.x, player.y).type == TileType::Lava) {
+        hurtPlayer(applyPlayerArmor(lavaDamage()), "Лава");
+    }
+    if (profile) profile->lavaBest = std::max(profile->lavaBest, turnsTaken);
+}
+
+void Game::spawnLavaEnemies() {
+    if (enemies.size() >= 18) return;
+    const int pool[] = {E_MINNOW, E_LURKFIN, E_PROWLER, E_RAY, E_BORER, E_CTENO, E_SHADE, E_NAUTILOID, E_DRONE};
+    const int poolCount = static_cast<int>(sizeof(pool) / sizeof(pool[0]));
+    int count = 1 + turnsTaken / 400;
+    count = clampInt(count, 1, 3);
+    const int xMin = std::min(level.w - 2, player.x + 8);
+    const int xMax = std::min(level.w - 2, player.x + 30);
+    if (xMin > xMax) return;
+    for (int n = 0; n < count && enemies.size() < 18; ++n) {
+        for (int tries = 0; tries < 120; ++tries) {
+            int x = rng.range(xMin, xMax);
+            int y = rng.range(1, level.h - 2);
+            Tile& t = level.at(x, y);
+            if (t.type != TileType::Floor || t.obj != ObjType::None) continue;
+            if (x < lavaFront + 3) continue;
+            if (x == player.x && y == player.y) continue;
+            if (enemyAt(x, y) != nullptr) continue;
+            int id = pool[rng.range(0, poolCount - 1)];
+            spawnEnemy(id, x, y, false, false, false, false);
+            if (!enemies.empty()) enemies.back().aggroed = true;
+            break;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Core Defense
+// ---------------------------------------------------------------------------
+
+void Game::damageCore(int amount) {
+    if (!isDefense() || amount <= 0 || coreHp <= 0) return;
+    int actual = std::min(coreHp, amount);
+    coreHp -= actual;
+    addFloat(coreX + 0.5f, coreY - 0.1f, fmt("-%d", actual), pal::Red, 18.0f);
+    addSparks(coreX + 0.5f, coreY + 0.5f, pal::Red, 6, 1.0f);
+    if (coreHp <= 0) {
+        addLog("ЯДРО РАЗРУШЕНО. Контракт провален.", pal::Red);
+        addRing(coreX + 0.5f, coreY + 0.5f, pal::Red, 3.0f, 0.8f);
+    } else {
+        addLog(fmt("Ядро под атакой: −%d (осталось %d).", actual, coreHp), pal::Red);
+    }
+}
+
+void Game::enemyAttackCore(int idx) {
+    Enemy& e = enemies[static_cast<size_t>(idx)];
+    int raw = e.dmg + rng.range(0, 1);
+    if (e.ai == AI::Ranged) raw = std::max(1, raw - 2);
+    addSparks(coreX + 0.5f, coreY + 0.5f, e.glow, 5, 1.0f);
+    damageCore(raw);
+}
+
+void Game::enemyActDefense(int idx, const std::vector<int>& distCore) {
+    Enemy& e = enemies[static_cast<size_t>(idx)];
+    if (e.hp <= 0) return;
+    if (e.specialCd > 0) --e.specialCd;
+    int dCore = cheb(e.x, e.y, coreX, coreY);
+    int dPlayer = cheb(e.x, e.y, player.x, player.y);
+    if (dCore <= 1) {
+        enemyAttackCore(idx);
+        return;
+    }
+    if (dPlayer <= 1) {
+        enemyAttackMelee(idx);
+        return;
+    }
+    e.aggroed = true;
+    if (e.ai == AI::Ranged && hasLineOfSight(e.x, e.y, coreX, coreY) && dCore <= e.range + 1) {
+        int raw = std::max(1, e.dmg - 3) + rng.range(0, 1);
+        addSparks(coreX + 0.5f, coreY + 0.5f, e.glow, 5, 1.0f);
+        damageCore(raw);
+        return;
+    }
+    enemyMoveToward(idx, distCore);
+}
+
+void Game::turretsAct() {
+    if (!isDefense()) return;
+    for (Turret& t : turrets) {
+        if (t.cooldown > 0) {
+            --t.cooldown;
+            continue;
+        }
+        const auto& defs = turretDefs();
+        if (t.type < 0 || t.type >= static_cast<int>(defs.size())) continue;
+        const TurretDef& def = defs[static_cast<size_t>(t.type)];
+        if (def.splash > 0.0f) {
+            std::vector<int> hits;
+            for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
+                const Enemy& e = enemies[static_cast<size_t>(i)];
+                if (e.hp <= 0 || e.disguised) continue;
+                int dx = e.x - t.x, dy = e.y - t.y;
+                if (dx * dx + dy * dy <= def.range * def.range) hits.push_back(i);
+            }
+            if (hits.empty()) continue;
+            addRing(t.x + 0.5f, t.y + 0.5f, def.color, static_cast<float>(def.range) + 0.3f, 0.4f);
+            for (int idx : hits) applyDamageToEnemy(idx, def.damage, false, false, false);
+            t.cooldown = def.cooldown;
+        } else {
+            int target = -1;
+            int best = std::numeric_limits<int>::max();
+            for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
+                const Enemy& e = enemies[static_cast<size_t>(i)];
+                if (e.hp <= 0 || e.disguised) continue;
+                int d = cheb(t.x, t.y, e.x, e.y);
+                if (d > def.range || d >= best) continue;
+                if (!hasLineOfSight(t.x, t.y, e.x, e.y)) continue;
+                best = d;
+                target = i;
+            }
+            if (target < 0) continue;
+            applyDamageToEnemy(target, def.damage, false, true, false);
+            addRing(t.x + 0.5f, t.y + 0.5f, def.color, 0.8f, 0.25f);
+            t.cooldown = def.cooldown;
+        }
+    }
+}
+
+void Game::spawnDefenseWave() {
+    if (!isDefense()) return;
+    const int regularCount = std::min(24, 4 + wave);
+    const std::vector<int> dist = computeDistances(level, coreX, coreY);
+    std::vector<int> candidates;
+    auto collect = [&](int minDist, int minCheb) {
+        candidates.clear();
+        for (int i = 0; i < level.w * level.h; ++i) {
+            int x = i % level.w, y = i / level.w;
+            if (dist[static_cast<size_t>(i)] >= 1000000000 || dist[static_cast<size_t>(i)] < minDist) continue;
+            if (std::max(std::abs(x - coreX), std::abs(y - coreY)) < minCheb) continue;
+            const Tile& tile = level.at(x, y);
+            if (tile.type != TileType::Floor || tile.obj != ObjType::None) continue;
+            if (x == player.x && y == player.y) continue;
+            if (enemyAt(x, y) != nullptr) continue;
+            candidates.push_back(i);
+        }
+    };
+    collect(10, 11);
+    if (candidates.empty()) collect(6, 8);
+    if (candidates.empty()) return;
+    rng.shuffle(candidates);
+    const int pool[] = {E_MINNOW, E_LURKFIN, E_PROWLER, E_RAY, E_BORER, E_CTENO, E_SHADE, E_NAUTILOID, E_DRONE};
+    const int poolCount = static_cast<int>(sizeof(pool) / sizeof(pool[0]));
+    int spawned = 0;
+    while (spawned < regularCount && !candidates.empty() && enemies.size() < 34) {
+        int cell = candidates.back();
+        candidates.pop_back();
+        int x = cell % level.w, y = cell / level.w;
+        if (enemyAt(x, y) != nullptr) continue;
+        int id = pool[rng.range(0, poolCount - 1)];
+        spawnEnemy(id, x, y, false, false, false, false);
+        if (!enemies.empty()) enemies.back().aggroed = true;
+        ++spawned;
+    }
+    if (wave % 5 == 0 && !candidates.empty() && enemies.size() < 34) {
+        static const int bosses[] = {E_KEEPER, E_CRYPTO, E_MAW};
+        int cell = candidates.back();
+        candidates.pop_back();
+        int x = cell % level.w, y = cell / level.w;
+        if (enemyAt(x, y) == nullptr) {
+            int id = bosses[rng.range(0, 2)];
+            spawnEnemy(id, x, y, false, false, false, false);
+            if (!enemies.empty()) enemies.back().aggroed = true;
+            addLog(fmt("В волне %d появился %s!", wave, enemyDef(id).name.c_str()), pal::Red);
+        }
+    }
+}
+
+void Game::updateDefenseWaves() {
+    if (!isDefense() || coreHp <= 0) return;
+    if (waveActive) {
+        if (enemies.empty()) {
+            waveActive = false;
+            wavesCleared = wave;
+            if (profile) profile->coreBest = std::max(profile->coreBest, wavesCleared);
+            waveTimer = defenseWaveInterval();
+            addLog(fmt("Волна %d отбита. Следующая через %d ходов.", wave, waveTimer), pal::Green);
+        }
+        return;
+    }
+    if (waveTimer > 0) --waveTimer;
+    if (waveTimer <= 0) {
+        ++wave;
+        spawnDefenseWave();
+        waveActive = true;
+        addLog(fmt("ВОЛНА %d: фауна идёт на штурм Ядра!", wave), pal::Amber);
+        if (wave % 5 == 0) addLog("Волне удалось вывести босса вперёд!", pal::Red);
+    }
+}
+
+bool Game::canPlaceTurret(int type, int x, int y, std::string* reason) const {
+    auto fail = [&](const std::string& s) {
+        if (reason) *reason = s;
+        return false;
+    };
+    if (!isDefense()) return fail("Турели доступны только в контракте «Защита Ядра».");
+    const auto& defs = turretDefs();
+    if (type < 0 || type >= static_cast<int>(defs.size())) return fail("Неизвестный тип турели.");
+    if (!level.inside(x, y)) return fail("Клетка вне карты.");
+    if (std::max(std::abs(x - coreX), std::abs(y - coreY)) > DEFENSE_TURRET_RADIUS)
+        return fail("Турель можно ставить только рядом с Ядром.");
+    const Tile& t = level.at(x, y);
+    if (t.obj == ObjType::Core) return fail("Клетка Ядра занята.");
+    if (t.type != TileType::Floor) return fail("Турель можно ставить только на пол.");
+    if (t.obj != ObjType::None) return fail("Клетка занята предметом.");
+    if (x == player.x && y == player.y) return fail("Вы стоите на этой клетке.");
+    if (enemyAt(x, y) != nullptr) return fail("На клетке находится враг.");
+    for (const Turret& turret : turrets) {
+        if (turret.x == x && turret.y == y) return fail("Здесь уже стоит турель.");
+    }
+    const int cost = defs[static_cast<size_t>(type)].cost;
+    if (carriedTritium < cost)
+        return fail(fmt("Нужно %d трития, в трюме %d.", cost, carriedTritium));
+    return true;
+}
+
+bool Game::placeTurret(int type, int x, int y, std::string* reason) {
+    if (!canPlaceTurret(type, x, y, reason)) return false;
+    const TurretDef& def = turretDefs()[static_cast<size_t>(type)];
+    carriedTritium -= def.cost;
+    turrets.push_back(Turret{type, x, y, 0});
+    addLog(fmt("Установлена %s: тритий −%d.", def.name.c_str(), def.cost), pal::CyanBright);
+    addFloat(x + 0.5f, y + 0.2f, def.name.c_str(), pal::CyanBright, 14.0f);
+    addRing(x + 0.5f, y + 0.5f, def.color, 1.2f, 0.4f);
+    return true;
+}
+
 void Game::endTurn() {
     if (player.hp <= 0) return;
     ++turn;
@@ -1254,6 +1662,10 @@ void Game::endTurn() {
     // Terrain damage and statuses on the player.
     if (level.at(player.x, player.y).type == TileType::Acid) {
         hurtPlayer(acidDamage(), "Кислота разъедает корпус");
+        if (player.hp <= 0) return;
+    }
+    if (isLava()) {
+        updateLavaTurn();
         if (player.hp <= 0) return;
     }
     if (player.poison > 0) {
@@ -1287,11 +1699,24 @@ void Game::endTurn() {
     }
 
     revealNearbyMimics();
-    std::vector<int> dist = computeDistances(level, player.x, player.y);
+    if (isDefense()) turretsAct();
+    std::vector<int> dist =
+        isDefense() ? computeDistances(level, coreX, coreY) : computeDistances(level, player.x, player.y);
     size_t initialCount = enemies.size();
-    for (size_t i = 0; i < initialCount && player.hp > 0; ++i) {
+    for (size_t i = 0; i < initialCount && player.hp > 0 && (!isDefense() || coreHp > 0); ++i) {
         Enemy& e = enemies[i];
         if (e.hp <= 0 || e.disguised) continue;
+        if (level.at(e.x, e.y).type == TileType::Lava) {
+            e.hp -= lavaDamage();
+            if (e.hp <= 0) {
+                if (level.at(e.x, e.y).visible()) killEnemy(static_cast<int>(i));
+                else {
+                    e.hp = 0;
+                    e.countedDead = true;
+                }
+                continue;
+            }
+        }
         if (level.at(e.x, e.y).type == TileType::Acid) {
             e.hp -= 2;
             if (e.hp <= 0) {
@@ -1311,7 +1736,8 @@ void Game::endTurn() {
                 continue;
             }
         }
-        enemyAct(static_cast<int>(i), dist);
+        if (isDefense()) enemyActDefense(static_cast<int>(i), dist);
+        else enemyAct(static_cast<int>(i), dist);
     }
 
     if (player.sonarTurns > 0) {
@@ -1323,6 +1749,14 @@ void Game::endTurn() {
 
     enemies.erase(std::remove_if(enemies.begin(), enemies.end(), [](const Enemy& en) { return en.hp <= 0; }),
                   enemies.end());
+    if (isDefense()) {
+        updateDefenseWaves();
+    } else if (isLava()) {
+        if (--lavaSpawnTimer <= 0) {
+            spawnLavaEnemies();
+            lavaSpawnTimer = std::max(8, 18 - turnsTaken / 150);
+        }
+    }
     computeFOV();
 }
 

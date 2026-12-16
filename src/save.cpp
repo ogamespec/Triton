@@ -90,6 +90,10 @@ bool loadProfile(Profile& profile, const std::string& path) {
         else if (key == "lastShuttle") profile.lastShuttle = clampInt(parseInt(val, 0), 0, 4);
         else if (key == "abyssBest") profile.abyssBest = clampInt(parseInt(val, 0), 0, 999);
         else if (key == "abyssRuns") profile.abyssRuns = std::max(0, parseInt(val, 0));
+        else if (key == "lavaBest") profile.lavaBest = clampInt(parseInt(val, 0), 0, 10000000);
+        else if (key == "lavaRuns") profile.lavaRuns = std::max(0, parseInt(val, 0));
+        else if (key == "coreBest") profile.coreBest = clampInt(parseInt(val, 0), 0, 9999);
+        else if (key == "coreRuns") profile.coreRuns = std::max(0, parseInt(val, 0));
     }
     return true;
 }
@@ -133,6 +137,10 @@ bool saveProfile(const Profile& profile, const std::string& path) {
     out << "lastShuttle=" << profile.lastShuttle << "\n";
     out << "abyssBest=" << profile.abyssBest << "\n";
     out << "abyssRuns=" << profile.abyssRuns << "\n";
+    out << "lavaBest=" << profile.lavaBest << "\n";
+    out << "lavaRuns=" << profile.lavaRuns << "\n";
+    out << "coreBest=" << profile.coreBest << "\n";
+    out << "coreRuns=" << profile.coreRuns << "\n";
     return static_cast<bool>(out);
 }
 
@@ -142,8 +150,21 @@ int loreUnlockedCount(const Profile& profile) {
     return c;
 }
 
+int endingsUnlockedCount(const Profile& profile) {
+    int c = 0;
+    for (int i = 0; i < 3; ++i)
+        if (profile.endingsMask & (1 << i)) ++c;
+    return c;
+}
+
 bool abyssUnlocked(const Profile& profile) {
     return (profile.endingsMask & 0x7) == 0x7;
+}
+
+bool contractUnlocked(const Profile& profile, int contractId) {
+    const auto& defs = contractDefs();
+    if (contractId < 0 || contractId >= static_cast<int>(defs.size())) return false;
+    return endingsUnlockedCount(profile) >= defs[static_cast<size_t>(contractId)].needEndings;
 }
 
 }  // namespace triton

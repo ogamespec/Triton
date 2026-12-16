@@ -320,6 +320,28 @@ bool App::handleEvent(const SDL_Event& ev) {
                 return true;
             }
         }
+        if (screen_ == Screen::Play && overlay_ == Overlay::None && turretPlacement_ >= 0 && game.isDefense()) {
+            Rect mapArea{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
+            if (mapArea.contains(mouseX_, mouseY_) && game.level.w > 0) {
+                int tx = static_cast<int>(std::floor(clampedCameraX() + (mouseX_ - PLAY_MAP_X) / TILE));
+                int ty = static_cast<int>(std::floor(clampedCameraY() + (mouseY_ - PLAY_MAP_Y) / TILE));
+                if (game.level.inside(tx, ty)) {
+                    std::string reason;
+                    if (game.placeTurret(turretPlacement_, tx, ty, &reason)) {
+                        audio_.play(Sfx::Confirm, 0.85f);
+                        const int type = turretPlacement_;
+                        if (type >= 0 && type < static_cast<int>(turretDefs().size()) &&
+                            game.carriedTritium < turretDefs()[static_cast<size_t>(type)].cost) {
+                            turretPlacement_ = -1;
+                        }
+                    } else {
+                        audio_.play(Sfx::Error, 0.7f);
+                        game.addLog(reason, pal::Amber);
+                    }
+                    return true;
+                }
+            }
+        }
         for (auto it = buttons_.rbegin(); it != buttons_.rend(); ++it) {
             if (it->rect.contains(mouseX_, mouseY_)) {
                 if (it->enabled) dispatchAction(it->action);
@@ -419,7 +441,7 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
             if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE)
                 dispatchAction(ACT_HUB_DIVE);
             else if (sc == SDL_SCANCODE_A) dispatchAction(ACT_HUB_ARCHIVE);
-            else if (sc == SDL_SCANCODE_B) dispatchAction(ACT_HUB_ABYSS);
+            else if (sc == SDL_SCANCODE_B) dispatchAction(ACT_HUB_EVENT);
             else if (sc == SDL_SCANCODE_ESCAPE) dispatchAction(ACT_HUB_MENU);
             else if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_5)
                 dispatchAction(ACT_HUB_UPGRADE + (sc - SDL_SCANCODE_1));
@@ -452,6 +474,20 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
                 dispatchAction(ACT_HELP_BACK);
             break;
         }
+        case Screen::Contracts: {
+            if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE) {
+                dispatchAction(ACT_CONTRACTS_BACK);
+            } else if (sc == SDL_SCANCODE_LEFT) {
+                dispatchAction(ACT_CONTRACTS_PREV);
+            } else if (sc == SDL_SCANCODE_RIGHT) {
+                dispatchAction(ACT_CONTRACTS_NEXT);
+            } else if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_3) {
+                int idx = contractPage_ * 3 + (sc - SDL_SCANCODE_1);
+                if (idx < static_cast<int>(contractDefs().size()))
+                    dispatchAction(ACT_CONTRACTS_ACCEPT + idx);
+            }
+            break;
+        }
         case Screen::Summary: {
             if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_SPACE ||
                 sc == SDL_SCANCODE_KP_ENTER)
@@ -478,6 +514,11 @@ void App::handlePlayKey(int sc) {
         }
         return;
     }
+    if (turretPlacement_ >= 0 && sc == SDL_SCANCODE_ESCAPE) {
+        turretPlacement_ = -1;
+        audio_.play(Sfx::UiMove);
+        return;
+    }
     int dx = 0, dy = 0;
     if (dirFromScancode(sc, dx, dy)) {
         doMove(dx, dy);
@@ -490,6 +531,7 @@ void App::handlePlayKey(int sc) {
             doWait();
             break;
         case SDL_SCANCODE_F:
+            turretPlacement_ = -1;
             if (game.beginAim()) audio_.play(Sfx::UiClick, 0.6f);
             else audio_.play(Sfx::Error, 0.7f);
             break;
@@ -511,6 +553,28 @@ void App::handlePlayKey(int sc) {
         case SDL_SCANCODE_3:
             doUseItem(2);
             break;
+        case SDL_SCANCODE_4:
+        case SDL_SCANCODE_5: {
+            if (!game.isDefense()) break;
+            int type = sc - SDL_SCANCODE_4;
+            if (type < 0 || type >= static_cast<int>(turretDefs().size())) break;
+            if (turretPlacement_ == type) {
+                turretPlacement_ = -1;
+                audio_.play(Sfx::UiMove);
+                break;
+            }
+            const TurretDef& def = turretDefs()[static_cast<size_t>(type)];
+            if (game.carriedTritium < def.cost) {
+                game.addLog(fmt("Недостаточно трития для %s: нужно %d, в трюме %d.", def.name.c_str(), def.cost,
+                                game.carriedTritium),
+                            pal::Amber);
+                audio_.play(Sfx::Error, 0.7f);
+                break;
+            }
+            turretPlacement_ = type;
+            audio_.play(Sfx::UiClick, 0.6f);
+            break;
+        }
         case SDL_SCANCODE_M:
         case SDL_SCANCODE_TAB:
             overlay_ = Overlay::Map;
@@ -616,6 +680,10 @@ void App::afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSe
         finishRun(SummaryKind::Death);
         return;
     }
+    if (game.coreDestroyed()) {
+        finishRun(SummaryKind::Death);
+        return;
+    }
     if (game.sector != prevSector) {
         snapCameraNext_ = true;
         audio_.play(Sfx::Descend, 0.9f);
@@ -650,10 +718,13 @@ void App::setScreen(Screen s) {
     screen_ = s;
     overlay_ = Overlay::None;
     choiceHover_ = -1;
+    hubToastTime_ = 0.0f;
+    hubToast_.clear();
     if (s == Screen::Menu) menuIndex_ = 0;
     if (s == Screen::Shuttle)
         shuttleSelected_ = clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
     if (s == Screen::Play) snapCameraNext_ = true;
+    if (s != Screen::Play) turretPlacement_ = -1;
     buttons_.clear();
     updateAudioMode();
 }
@@ -703,10 +774,33 @@ bool App::endingAvailable(int endingIdx) const {
     return true;
 }
 
-void App::startNewRun() {
+bool App::startNewRun() {
+    GameMode missionMode = GameMode::Campaign;
+    int fee = 0;
+    if (contractIndex_ >= 0) {
+        const auto& defs = contractDefs();
+        if (contractIndex_ >= static_cast<int>(defs.size()) || !contractUnlocked(profile_, contractIndex_) ||
+            !eventActiveAt(profile_.runs)) {
+            audio_.play(Sfx::Error, 0.7f);
+            setHubToast("Контракт недоступен.");
+            return false;
+        }
+        const ContractDef& def = defs[static_cast<size_t>(contractIndex_)];
+        missionMode = def.mode;
+        fee = def.fee;
+        if (profile_.bank < fee) {
+            audio_.play(Sfx::Error, 0.7f);
+            setHubToast(fmt("Недостаточно трития для фрахта: нужно %d, на складе %d.", fee, profile_.bank));
+            return false;
+        }
+    }
     uint64_t seed = options_.hasSeed ? options_.seed : nowSeed();
-    const bool abyss = abyssSelect_ && abyssUnlocked(profile_);
-    game.newRun(profile_, shuttleSelected_, seed, abyss);
+    if (fee > 0) profile_.bank -= fee;
+    game.newRun(profile_, shuttleSelected_, seed, missionMode);
+    if (fee > 0) game.addLog(fmt("Фрахт транспортной компании: −%d трития.", fee), pal::Amber);
+    contractIndex_ = -1;
+    shuttleReturn_ = Screen::Hub;
+    turretPlacement_ = -1;
     overlay_ = Overlay::None;
     screen_ = Screen::Play;
     snapCameraNext_ = true;
@@ -715,6 +809,7 @@ void App::startNewRun() {
     updateAudioMode();
     audio_.play(Sfx::Descend, 0.9f);
     if (!options_.noSave) saveProfile(profile_, savePath_);
+    return true;
 }
 
 void App::chooseEnding(int endingIdx) {
@@ -736,17 +831,30 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
     sd.turns = game.turnsTaken;
     sd.kills = game.kills;
     sd.loreFound = loreUnlockedCount(profile_);
-    sd.abyss = game.abyss;
-    if (game.abyss) {
-        profile_.abyssBest = std::max(profile_.abyssBest, sd.sector);
-        sd.abyssBest = profile_.abyssBest;
+    sd.mode = game.mode;
+    sd.waves = game.wavesCleared;
+    switch (game.mode) {
+        case GameMode::Abyss:
+            profile_.abyssBest = std::max(profile_.abyssBest, sd.sector);
+            sd.record = profile_.abyssBest;
+            break;
+        case GameMode::LavaReefs:
+            profile_.lavaBest = std::max(profile_.lavaBest, game.turnsTaken);
+            sd.record = profile_.lavaBest;
+            break;
+        case GameMode::CoreDefense:
+            profile_.coreBest = std::max(profile_.coreBest, game.wavesCleared);
+            sd.record = profile_.coreBest;
+            break;
+        default:
+            break;
     }
     Sfx finishSfx = Sfx::Confirm;
 
     if (kind == SummaryKind::Death) {
         percent = game.deathSalvagePercent();
         sd.color = pal::Red;
-        if (game.abyss) {
+        if (game.mode == GameMode::Abyss) {
             sd.title = "БЕЗДНА ПОГЛОТИЛА ПИЛОТА";
             sd.subtitle = "ПОГРУЖЕНИЕ ПРЕРВАНО";
             sd.body = fmt("Корпус разрушен на секторе %02d Бездны. Давление смыкает обломки, и сигнал маяка тонет "
@@ -755,6 +863,38 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
                           sd.sector, percent, profile_.abyssBest);
             sd.note = fmt("Аварийный контейнер: сохранено %d%%. Потеряно: %d. Рекорд Бездны: сектор %02d.", percent,
                           carried - (carried * percent / 100), profile_.abyssBest);
+        } else if (game.mode == GameMode::LavaReefs) {
+            sd.title = "РИФЫ СОМКНУЛИСЬ";
+            sd.subtitle = "КОНТРАКТ ПРОВАЛЕН";
+            sd.color = pal::Orange;
+            sd.body = fmt("Корпус разрушен на Лавовых рифах. Вы продержались %d ходов, но расплав и фауна не "
+                          "оставили шансов. Аварийный контейнер успел передать наверх %d%% груза — остальное "
+                          "осталось в огне. Рекорд Рифов: %d ходов.",
+                          sd.turns, percent, profile_.lavaBest);
+            sd.note = fmt("Аварийный контейнер: сохранено %d%%. Потеряно: %d. Рекорд Рифов: %d ходов.", percent,
+                          carried - (carried * percent / 100), profile_.lavaBest);
+        } else if (game.mode == GameMode::CoreDefense) {
+            if (game.coreHp <= 0) {
+                sd.title = "ЯДРО РАЗРУШЕНО";
+                sd.subtitle = "КОНТРАКТ ПРОВАЛЕН";
+                sd.body = fmt("Периметр прорван, и Ядро Тритона погасло на волне %d. Вы успели отбить %d волн. "
+                              "Аварийный контейнер передал наверх %d%% груза — остальное потеряно вместе с "
+                              "периметром. Рекорд: %d волн.",
+                              std::max(1, game.wave), game.wavesCleared, percent, profile_.coreBest);
+                sd.note = fmt("Волн отбито: %d. Рекорд: %d. Аварийный контейнер: сохранено %d%%. Потеряно: %d.",
+                              game.wavesCleared, profile_.coreBest, percent,
+                              carried - (carried * percent / 100));
+            } else {
+                sd.title = "ПИЛОТ ПОГИБ";
+                sd.subtitle = "ОБОРОНА ПАЛА";
+                sd.body = fmt("Корпус разрушен в периметре Ядра. Без пилота оборона рассыпалась; к этому моменту "
+                              "отбито волн: %d. Аварийный контейнер передал наверх %d%% груза — остальное осталось "
+                              "на дне. Рекорд: %d волн.",
+                              game.wavesCleared, percent, profile_.coreBest);
+                sd.note = fmt("Волн отбито: %d. Рекорд: %d. Аварийный контейнер: сохранено %d%%. Потеряно: %d.",
+                              game.wavesCleared, profile_.coreBest, percent,
+                              carried - (carried * percent / 100));
+            }
         } else {
             sd.title = "СИГНАЛ ПОТЕРЯН";
             sd.subtitle = "ПОГРУЖЕНИЕ ПРЕРВАНО";
@@ -770,7 +910,7 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
     } else if (kind == SummaryKind::Ascent) {
         percent = 70;
         sd.color = pal::Amber;
-        if (game.abyss) {
+        if (game.mode == GameMode::Abyss) {
             sd.title = "ВОЗВРАЩЕНИЕ ИЗ БЕЗДНЫ";
             sd.subtitle = "ПОГРУЖЕНИЕ ЗАВЕРШЕНО";
             sd.body = fmt("Вы отдаёте команду на аварийный подъём. Челнок вырывается из сектора %02d Бездны; "
@@ -779,6 +919,23 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
                           sd.sector, percent, profile_.abyssBest);
             sd.note = fmt("Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d. Рекорд Бездны: сектор %02d.",
                           percent, carried - (carried * percent / 100), profile_.abyssBest);
+        } else if (game.mode == GameMode::LavaReefs) {
+            sd.title = "ВОЗВРАЩЕНИЕ С РИФОВ";
+            sd.subtitle = "КОНТРАКТ ЗАВЕРШЁН";
+            sd.color = pal::Orange;
+            sd.body = fmt("Челнок отрывается от рифов, оставляя лаву позади. Вы продержались %d ходов; наверх "
+                          "уходит %d%% груза — остальное потеряно при разгоне. Рекорд Рифов: %d ходов.",
+                          sd.turns, percent, profile_.lavaBest);
+            sd.note = fmt("Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d. Рекорд Рифов: %d ходов.",
+                          percent, carried - (carried * percent / 100), profile_.lavaBest);
+        } else if (game.mode == GameMode::CoreDefense) {
+            sd.title = "ОБОРОНА ПРЕРВАНА";
+            sd.subtitle = "ЭКСТРЕННОЕ ВСПЛЫТИЕ";
+            sd.body = fmt("Вы покидаете периметр Ядра, оставив оборону без пилота. Отбито волн: %d; наверх "
+                          "уходит %d%% груза — остальное потеряно при разгоне. Рекорд: %d волн.",
+                          game.wavesCleared, percent, profile_.coreBest);
+            sd.note = fmt("Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d. Рекорд: %d волн.",
+                          percent, carried - (carried * percent / 100), profile_.coreBest);
         } else {
             sd.title = "ЭКСТРЕННОЕ ВСПЛЫТИЕ";
             sd.subtitle = "ПОГРУЖЕНИЕ ЗАВЕРШЕНО";
@@ -810,7 +967,9 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
         for (int i = 0; i < 3; ++i)
             if (profile_.endingsMask & (1 << i)) ++endingsOpen;
         sd.note = fmt("Хроник открыто: %d / 16 · Концовок открыто: %d / 3", loreUnlockedCount(profile_), endingsOpen);
-        if (endingsBefore < 3 && endingsOpen == 3) sd.note += " Открыт режим «БЕЗДНА».";
+        if (endingsBefore == 0 && endingsOpen > 0)
+            sd.note += " Транспортная компания открыла контракты.";
+        if (endingsBefore < 3 && endingsOpen == 3) sd.note += " Открыт контракт «БЕЗДНА».";
         finishSfx = Sfx::Confirm;
     }
     int banked = carried * percent / 100;
@@ -875,11 +1034,40 @@ void App::dispatchAction(int action) {
         if (screen_ == Screen::Play && overlay_ == Overlay::Choice) chooseEnding(action - ACT_CHOICE);
         return;
     }
+    if (action >= ACT_CONTRACTS_ACCEPT && action < ACT_CONTRACTS_ACCEPT + static_cast<int>(contractDefs().size())) {
+        if (screen_ == Screen::Contracts) {
+            int idx = action - ACT_CONTRACTS_ACCEPT;
+            const ContractDef& def = contractDefs()[static_cast<size_t>(idx)];
+            if (!eventActiveAt(profile_.runs)) {
+                audio_.play(Sfx::Error, 0.7f);
+                setHubToast("Транспортный конвой уже покинул док.");
+                return;
+            }
+            if (!contractUnlocked(profile_, idx)) {
+                audio_.play(Sfx::Error, 0.7f);
+                setHubToast(fmt("Контракт закрыт: %s (концовок открыто: %d / %d).", def.requirement.c_str(),
+                                endingsUnlockedCount(profile_), def.needEndings));
+                return;
+            }
+            if (profile_.bank < def.fee) {
+                audio_.play(Sfx::Error, 0.7f);
+                setHubToast(fmt("Недостаточно трития для фрахта: нужно %d, на складе %d.", def.fee, profile_.bank));
+                return;
+            }
+            audio_.play(Sfx::UiClick);
+            contractIndex_ = idx;
+            shuttleReturn_ = Screen::Contracts;
+            shuttleSelected_ = clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
+            setScreen(Screen::Shuttle);
+        }
+        return;
+    }
 
     switch (action) {
         case ACT_MENU_DIVE:
             audio_.play(Sfx::UiClick);
-            abyssSelect_ = false;
+            contractIndex_ = -1;
+            shuttleReturn_ = Screen::Hub;
             setScreen(Screen::Hub);
             break;
         case ACT_MENU_ARCHIVE:
@@ -898,21 +1086,23 @@ void App::dispatchAction(int action) {
             break;
         case ACT_SHUTTLE_START:
             if (screen_ == Screen::Shuttle) {
-                audio_.play(Sfx::Confirm);
                 startNewRun();
             }
             break;
         case ACT_SHUTTLE_BACK:
             if (screen_ == Screen::Shuttle) {
                 audio_.play(Sfx::UiClick);
-                abyssSelect_ = false;
-                setScreen(Screen::Hub);
+                Screen back = shuttleReturn_;
+                contractIndex_ = -1;
+                shuttleReturn_ = Screen::Hub;
+                setScreen(back);
             }
             break;
         case ACT_HUB_DIVE:
             if (screen_ == Screen::Hub) {
                 audio_.play(Sfx::UiClick);
-                abyssSelect_ = false;
+                contractIndex_ = -1;
+                shuttleReturn_ = Screen::Hub;
                 shuttleSelected_ = clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
                 setScreen(Screen::Shuttle);
             }
@@ -929,20 +1119,37 @@ void App::dispatchAction(int action) {
                 setScreen(Screen::Menu);
             }
             break;
-        case ACT_HUB_ABYSS:
+        case ACT_HUB_EVENT:
             if (screen_ == Screen::Hub) {
-                if (!abyssUnlocked(profile_)) {
-                    int endingsOpen = 0;
-                    for (int i = 0; i < 3; ++i)
-                        if (profile_.endingsMask & (1 << i)) ++endingsOpen;
+                if (!eventActiveAt(profile_.runs)) {
                     audio_.play(Sfx::Error, 0.7f);
-                    setHubToast(fmt("Бездна откроется после всех трёх концовок (%d / 3).", endingsOpen));
+                    setHubToast(fmt("Транспортный конвой вернётся через %d погружений.",
+                                    eventDivesUntilArrival(profile_.runs)));
                 } else {
                     audio_.play(Sfx::UiClick);
-                    abyssSelect_ = true;
-                    shuttleSelected_ =
-                        clampInt(profile_.lastShuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
-                    setScreen(Screen::Shuttle);
+                    contractPage_ = 0;
+                    setScreen(Screen::Contracts);
+                }
+            }
+            break;
+        case ACT_CONTRACTS_BACK:
+            if (screen_ == Screen::Contracts) {
+                audio_.play(Sfx::UiClick);
+                setScreen(Screen::Hub);
+            }
+            break;
+        case ACT_CONTRACTS_PREV:
+        case ACT_CONTRACTS_NEXT:
+            if (screen_ == Screen::Contracts) {
+                const int pages = (static_cast<int>(contractDefs().size()) + 2) / 3;
+                int page = contractPage_;
+                if (action == ACT_CONTRACTS_PREV) page = std::max(0, page - 1);
+                else page = std::min(std::max(0, pages - 1), page + 1);
+                if (page != contractPage_) {
+                    contractPage_ = page;
+                    audio_.play(Sfx::UiMove);
+                } else {
+                    audio_.play(Sfx::Error, 0.5f);
                 }
             }
             break;
@@ -1004,7 +1211,9 @@ void App::dispatchAction(int action) {
         case ACT_SUMMARY_CONTINUE:
             if (screen_ == Screen::Summary) {
                 audio_.play(Sfx::UiClick);
-                abyssSelect_ = false;
+                contractIndex_ = -1;
+                shuttleReturn_ = Screen::Hub;
+                turretPlacement_ = -1;
                 setScreen(Screen::Hub);
             }
             break;

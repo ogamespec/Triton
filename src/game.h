@@ -14,6 +14,12 @@ namespace triton {
 constexpr int VENT_PERIOD = 5;
 constexpr int VENT_FIRST_DELAY = 3;
 constexpr int ABYSS_MAX_SECTOR = 999;
+constexpr int LAVA_INITIAL_FRONT = 6;
+constexpr int LAVA_FIRST_ADVANCE = 10;
+constexpr int DEFENSE_CORE_HP = 150;
+constexpr int DEFENSE_FIRST_WAVE = 50;
+constexpr int DEFENSE_WAVE_INTERVAL = 40;
+constexpr int DEFENSE_TURRET_RADIUS = 6;
 
 struct Enemy {
     int type = 0;
@@ -83,11 +89,17 @@ struct LogEntry {
     Color color = pal::Text;
 };
 
+struct Turret {
+    int type = 0;
+    int x = 0, y = 0;
+    int cooldown = 0;
+};
+
 class Game {
 public:
     Profile* profile = nullptr;
     bool inRun = false;
-    bool abyss = false;
+    GameMode mode = GameMode::Campaign;
     int seedValue = 0;
     int shuttleIdx = 0;
     RNG rng;
@@ -110,6 +122,20 @@ public:
     // Turns left until the thermal vents erupt (1 means "at the end of this turn").
     int ventCountdown = VENT_FIRST_DELAY;
 
+    // Lava Reefs.
+    int lavaFront = 0;        // columns strictly left of this are lava
+    int lavaCountdown = 0;    // turns until the next lava surge
+    int lavaSpawnTimer = 0;   // turns until the next fauna spawn
+
+    // Core Defense.
+    int coreX = 0, coreY = 0;
+    int coreHp = 0, coreMaxHp = 0;
+    int wave = 0;             // number of the last spawned wave
+    int waveTimer = 0;        // turns until the next wave (while none is active)
+    bool waveActive = false;
+    int wavesCleared = 0;
+    std::vector<Turret> turrets;
+
     // Requests for the UI layer. The app clears them after opening the corresponding modal.
     bool requestLore = false;
     int targetLoreIndex = -1;
@@ -119,7 +145,7 @@ public:
     float shakeTime = 0.0f;
     float damageFlash = 0.0f;
 
-    void newRun(Profile& prof, int shuttle, uint64_t seed, bool abyssMode = false);
+    void newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode = GameMode::Campaign);
     void loadSector(int newSector);
 
     void addLog(const std::string& text, Color color = pal::Text);
@@ -133,6 +159,13 @@ public:
     int effectiveAggro() const;
     float threatLevel() const;
     int abyssCycle() const;
+    bool isAbyss() const { return mode == GameMode::Abyss; }
+    bool isLava() const { return mode == GameMode::LavaReefs; }
+    bool isDefense() const { return mode == GameMode::CoreDefense; }
+    bool isContract() const { return mode != GameMode::Campaign; }
+    bool coreDestroyed() const { return mode == GameMode::CoreDefense && coreHp <= 0; }
+    int lavaAdvancePeriod() const;
+    int defenseWaveInterval() const;
     int acidDamage() const;
     int ventDamage() const;
     bool bossAlive() const;
@@ -153,6 +186,8 @@ public:
     bool useItem(int idx);
     void interact();
     void endTurn();
+    bool canPlaceTurret(int type, int x, int y, std::string* reason = nullptr) const;
+    bool placeTurret(int type, int x, int y, std::string* reason = nullptr);
 
     int deathSalvagePercent() const;
     int countBossesAlive() const;
@@ -176,6 +211,22 @@ private:
     bool stepEnemy(int idx, int nx, int ny);
     bool enemyStepAllowed(int enemyIdx, int nx, int ny) const;
     void pickupAt(int x, int y);
+    void resetLevelRuntime();
+    void loadLavaLevel();
+    void loadDefenseLevel();
+    void extendLavaIfNeeded();
+    int lavaRowFront(int y) const;
+    void refreshLavaFront();
+    void advanceLava();
+    int lavaDamage() const;
+    void updateLavaTurn();
+    void spawnLavaEnemies();
+    void spawnDefenseWave();
+    void updateDefenseWaves();
+    void enemyActDefense(int idx, const std::vector<int>& distCore);
+    void enemyAttackCore(int idx);
+    void damageCore(int amount);
+    void turretsAct();
     int applyPlayerArmor(int raw) const;
     int playerMeleeDamage() const;
     int playerRangedDamage() const;

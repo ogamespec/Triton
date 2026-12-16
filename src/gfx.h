@@ -23,7 +23,11 @@ enum class TileKind : int {
     Water = 8,
     Acid = 9,
     Vent = 10,
-    Void = 11
+    Void = 11,
+    Lava0 = 12,
+    Lava1 = 13,
+    Lava2 = 14,
+    Lava3 = 15
 };
 
 struct UIButton {
@@ -84,6 +88,8 @@ public:
 
     SDL_Texture* titleBg() const { return titleBg_; }
     SDL_Texture* stationBg() const { return stationBg_; }
+    SDL_Texture* transportBg() const { return transportBg_; }
+    SDL_Texture* lavaBg() const { return lavaBg_; }
 
     // Text.
     int text(FontId font, int size, float x, float y, Color color, const std::string& s,
@@ -124,6 +130,7 @@ private:
         SDL_Texture* water = nullptr;
         SDL_Texture* acid = nullptr;
         SDL_Texture* vent = nullptr;
+        SDL_Texture* lava[4]{};
         SDL_Texture* voidTile = nullptr;
     };
 
@@ -152,6 +159,8 @@ private:
     SDL_Texture* vignetteTex_ = nullptr;
     SDL_Texture* titleBg_ = nullptr;
     SDL_Texture* stationBg_ = nullptr;
+    SDL_Texture* transportBg_ = nullptr;
+    SDL_Texture* lavaBg_ = nullptr;
     std::vector<Rect> clipStack_;
     std::vector<SDL_Texture*> cursorIconCache_;
 };

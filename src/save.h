@@ -20,12 +20,18 @@ struct Profile {
     int lastShuttle = 0;
     int abyssBest = 0;   // deepest sector reached in the endless Abyss mode
     int abyssRuns = 0;
+    int lavaBest = 0;    // longest survival in turns in the Lava Reefs contract
+    int lavaRuns = 0;
+    int coreBest = 0;    // most waves repelled in the Core Defense contract
+    int coreRuns = 0;
 };
 
 std::string defaultProfilePath();
 bool loadProfile(Profile& profile, const std::string& path);
 bool saveProfile(const Profile& profile, const std::string& path);
 int loreUnlockedCount(const Profile& profile);
+int endingsUnlockedCount(const Profile& profile);
 bool abyssUnlocked(const Profile& profile);
+bool contractUnlocked(const Profile& profile, int contractId);
 
 }  // namespace triton

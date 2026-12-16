@@ -2731,6 +2731,85 @@ PixelArt makeVentTile(const Palette& p, uint32_t seed) {
     return a;
 }
 
+PixelArt makeLavaTile(const Palette& p, uint32_t seed, int variant) {
+    (void)p;
+    PixelArt a(32, 32);
+    // Cooled basalt floor.
+    rect(a, 0, 0, 31, 31, rgba(36, 12, 12, 255));
+    // Molten pools of different sizes and temperatures.
+    const int pools = 5 + (variant % 2);
+    for (int i = 0; i < pools; ++i) {
+        float cx = 4.0f + static_cast<float>(hash2(i, 61, seed) % 24);
+        float cy = 4.0f + static_cast<float>(hash2(i, 62, seed) % 24);
+        float rx = 3.0f + static_cast<float>(hash2(i, 63, seed) % 7);
+        float ry = 2.0f + static_cast<float>(hash2(i, 64, seed) % 5);
+        ellipse(a, cx, cy, rx + 1.4f, ry + 1.1f, rgba(132, 34, 10, 190), true);
+        ellipse(a, cx, cy, rx, ry, rgba(226, 74, 14, 220), true);
+        ellipse(a, cx - rx * 0.2f, cy - ry * 0.2f, rx * 0.55f, ry * 0.5f, rgba(255, 150, 28, 230), true);
+        ellipse(a, cx - rx * 0.28f, cy - ry * 0.28f, std::max(0.8f, rx * 0.28f), std::max(0.8f, ry * 0.26f),
+                rgba(255, 230, 108, 245), true);
+    }
+    // Cooled crust islands layered over the molten surface.
+    const int plates = 5 - (variant % 2);
+    for (int i = 0; i < plates; ++i) {
+        float cx = 3.0f + static_cast<float>(hash2(i, 65, seed) % 26);
+        float cy = 3.0f + static_cast<float>(hash2(i, 66, seed) % 26);
+        float rx = 4.0f + static_cast<float>(hash2(i, 67, seed) % 6);
+        float ry = 3.0f + static_cast<float>(hash2(i, 68, seed) % 5);
+        for (int j = 0; j < 3; ++j) {
+            float ox = static_cast<float>(hash2(i * 3 + j, 69, seed) % 5) - 2.0f;
+            float oy = static_cast<float>(hash2(i * 3 + j, 70, seed) % 5) - 2.0f;
+            ellipse(a, cx + ox, cy + oy, std::max(1.2f, rx - j * 0.9f), std::max(1.0f, ry - j * 0.5f),
+                    rgba(34, 12, 12, 255), false);
+        }
+        ellipse(a, cx - 0.5f, cy - 0.5f, std::max(1.0f, rx * 0.5f), std::max(1.0f, ry * 0.42f),
+                rgba(64, 20, 15, 190), true);
+        if ((hash2(i, 71, seed) % 100) < 80) {
+            int x0 = static_cast<int>(cx - rx * 0.65f);
+            int x1 = static_cast<int>(cx + rx * 0.65f);
+            int y0 = static_cast<int>(cy + ((i % 2) ? -1.0f : 1.0f) * ry * 0.2f);
+            line(a, x0, y0, x1, y0 + static_cast<int>(hash2(i, 72, seed) % 3) - 1, rgba(255, 96, 20, 200), 1, true);
+        }
+    }
+    // Jagged glowing fissures between plates.
+    for (int i = 0; i < 5; ++i) {
+        int x0 = static_cast<int>(2 + hash2(i, 73, seed) % 28);
+        int y0 = static_cast<int>(2 + hash2(i, 74, seed) % 28);
+        int x1 = clampInt(x0 + static_cast<int>(hash2(i, 75, seed) % 9) - 4, 1, 30);
+        int y1 = clampInt(y0 + static_cast<int>(hash2(i, 76, seed) % 9) - 4, 1, 30);
+        line(a, x0, y0, x1, y1, rgba(255, 84, 16, 220), 2, true);
+        line(a, x0, y0, x1, y1, rgba(255, 206, 86, 190), 1, true);
+    }
+    // Short drips and stalactites of lava, never full-height curtains.
+    const int drips = 1 + (variant % 2);
+    for (int i = 0; i < drips; ++i) {
+        int x = static_cast<int>(4 + hash2(i, 77, seed) % 24);
+        int y0 = static_cast<int>(2 + hash2(i, 78, seed) % 12);
+        int len = 5 + static_cast<int>(hash2(i, 79, seed) % 10);
+        int y1 = std::min(31, y0 + len);
+        int x1 = clampInt(x + static_cast<int>(hash2(i, 80, seed) % 5) - 2, 1, 30);
+        line(a, x, y0, x1, y1, rgba(180, 44, 10, 230), 3, true);
+        line(a, x, y0, x1, y1, rgba(255, 118, 22, 240), 2, true);
+        line(a, x, y0, x1, y1, rgba(255, 224, 104, 235), 1, true);
+        circle(a, static_cast<float>(x1), static_cast<float>(y1), 1.4f, rgba(255, 176, 42, 240), true);
+    }
+    // Bubbles, sparks and flecks of cooled rock.
+    for (int i = 0; i < 12; ++i) {
+        float cx = 2.0f + static_cast<float>(hash2(i, 81, seed) % 28);
+        float cy = 2.0f + static_cast<float>(hash2(i, 82, seed) % 28);
+        float r = 0.6f + static_cast<float>(hash2(i, 83, seed) % 2);
+        circle(a, cx, cy, r + 0.6f, rgba(255, 104, 18, 150), true);
+        circle(a, cx, cy, r, rgba(255, 216, 94, 230), true);
+    }
+    for (int i = 0; i < 16; ++i) {
+        int x = static_cast<int>(hash2(i, 84, seed) % 32);
+        int y = static_cast<int>(hash2(i, 85, seed) % 32);
+        dot(a, x, y, rgba(32, 10, 9, 150), true);
+    }
+    addGlow(a, 16.0f, 16.0f, 13.0f, withAlpha(rgba(255, 104, 22, 255), 38), 1.0f);
+    return a;
+}
+
 PixelArt makeVoidTile(const Palette& p, uint32_t seed) {
     PixelArt a(32, 32);
     rect(a, 0, 0, 31, 31, p.voidA);
@@ -2819,6 +2898,7 @@ TileArtSet makeTileArt(WallStyle style, const Palette& pal, uint32_t seed) {
     set.water = makeWaterTile(pal, seed + 31u);
     set.acid = makeAcidTile(pal, seed + 67u);
     set.vent = makeVentTile(pal, seed + 101u);
+    for (int i = 0; i < 4; ++i) set.lava[i] = makeLavaTile(pal, seed + 127u + static_cast<uint32_t>(i) * 173u, i);
     set.voidTile = makeVoidTile(pal, seed + 151u);
     return set;
 }

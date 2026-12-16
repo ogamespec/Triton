@@ -320,6 +320,75 @@ int pickFreeObjectCell(Level& lv, RNG& rng, const std::vector<int>& dist, int st
     return -1;
 }
 
+bool lavaSafeBand(int y, int h) { return std::abs(y - h / 2) <= 2; }
+
+void resizeLevelWidth(Level& lv, int newW) {
+    std::vector<Tile> tiles(static_cast<size_t>(newW * lv.h));
+    for (int y = 0; y < lv.h; ++y) {
+        for (int x = 0; x < lv.w; ++x) {
+            tiles[static_cast<size_t>(y * newW + x)] = lv.tiles[static_cast<size_t>(y * lv.w + x)];
+        }
+    }
+    lv.tiles.swap(tiles);
+    lv.w = newW;
+}
+
+void lavaInitColumns(Level& lv, RNG& rng, int x0, int x1) {
+    for (int x = x0; x <= x1; ++x) {
+        for (int y = 0; y < lv.h; ++y) {
+            Tile t;
+            t.type = (x == 0 || y == 0 || y == lv.h - 1) ? TileType::Wall : TileType::Floor;
+            t.variant = static_cast<uint8_t>(rng.range(0, 3));
+            lv.at(x, y) = t;
+        }
+    }
+}
+
+void lavaRockBlob(Level& lv, RNG& rng, int cx, int cy, int rx, int ry) {
+    for (int y = cy - ry; y <= cy + ry; ++y) {
+        for (int x = cx - rx; x <= cx + rx; ++x) {
+            if (x <= 0 || y <= 0 || x >= lv.w - 2 || y >= lv.h - 1) continue;
+            if (lavaSafeBand(y, lv.h)) continue;
+            float dx = static_cast<float>(x - cx) / static_cast<float>(rx);
+            float dy = static_cast<float>(y - cy) / static_cast<float>(ry);
+            if (dx * dx + dy * dy > 1.0f) continue;
+            Tile& t = lv.at(x, y);
+            t.type = TileType::Wall;
+            t.obj = ObjType::None;
+            t.amount = 0;
+            t.variant = static_cast<uint8_t>(rng.range(0, 3));
+        }
+    }
+}
+
+void lavaAddRockBlobs(Level& lv, RNG& rng, int x0, int x1, int count) {
+    const int topMax = lv.h / 2 - 4;
+    const int bottomMin = lv.h / 2 + 4;
+    for (int i = 0; i < count; ++i) {
+        int cx = rng.range(x0, x1);
+        int cy;
+        if (rng.chance(0.5f)) cy = rng.range(2, std::max(2, topMax));
+        else cy = rng.range(std::min(lv.h - 4, bottomMin), lv.h - 3);
+        int rx = rng.range(2, 5);
+        int ry = rng.range(2, 4);
+        lavaRockBlob(lv, rng, cx, cy, rx, ry);
+    }
+}
+
+bool lavaPlaceObject(Level& lv, RNG& rng, ObjType obj, int amount, int x0, int x1) {
+    for (int tries = 0; tries < 300; ++tries) {
+        int x = rng.range(x0, x1);
+        int y = rng.range(1, lv.h - 2);
+        Tile& t = lv.at(x, y);
+        if (t.type != TileType::Floor || t.obj != ObjType::None) continue;
+        if (std::abs(x - lv.startX) <= 2 && std::abs(y - lv.startY) <= 2) continue;
+        t.obj = obj;
+        t.amount = amount;
+        return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 int pickModifierForSector(RNG& rng, int sector) {
@@ -773,6 +842,212 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
     result.level = std::move(lv);
     result.spawns = std::move(spawns);
     result.bossSpawn = bossSpawnIndex;
+    return result;
+}
+
+LevelBuildResult buildLavaReefsLevel(uint64_t seed) {
+    LevelBuildResult result;
+    RNG rng(seed);
+    Level lv;
+    lv.w = 120;
+    lv.h = 56;
+    lv.sector = 1;
+    lv.biomeId = 1;  // volcanic palette
+    lv.modifierId = MOD_NONE;
+    lv.seed = static_cast<uint32_t>(seed);
+    lv.finalSector = false;
+    static const char* names[] = {"Пылающие рифы", "Раскалённые рифы", "Огненные рифы", "Дымные рифы"};
+    lv.name = names[rng.range(0, 3)];
+    lv.tiles.assign(static_cast<size_t>(lv.w * lv.h), Tile{});
+    lavaInitColumns(lv, rng, 0, lv.w - 1);
+    lavaAddRockBlobs(lv, rng, 4, lv.w - 6, 46);
+    lv.startX = 18;
+    lv.startY = lv.h / 2;
+    lv.at(lv.startX, lv.startY).obj = ObjType::None;
+    for (int i = 0; i < 20; ++i)
+        lavaPlaceObject(lv, rng, ObjType::Tritium, rng.range(2, 5), 8, lv.w - 2);
+    for (int i = 0; i < 2; ++i) lavaPlaceObject(lv, rng, ObjType::Repair, 1, 8, lv.w - 2);
+    for (int i = 0; i < 2; ++i) lavaPlaceObject(lv, rng, ObjType::Cell, 1, 8, lv.w - 2);
+    if (rng.chance(0.7f)) lavaPlaceObject(lv, rng, ObjType::Antidote, 1, 8, lv.w - 2);
+    if (rng.chance(0.5f)) lavaPlaceObject(lv, rng, ObjType::Artifact, 1, 8, lv.w - 2);
+    lv.exitX = lv.w - 2;
+    lv.exitY = lv.h / 2;
+    result.level = std::move(lv);
+    return result;
+}
+
+void extendLavaReefsLevel(Level& lv, RNG& rng, int extraColumns) {
+    if (extraColumns <= 0) return;
+    const int oldW = lv.w;
+    resizeLevelWidth(lv, oldW + extraColumns);
+    lavaInitColumns(lv, rng, oldW, oldW + extraColumns - 1);
+    lavaAddRockBlobs(lv, rng, oldW + 6, oldW + extraColumns - 3, std::max(4, extraColumns / 3));
+    const int depthBonus = oldW / 160;
+    const int nodeCount = std::max(3, extraColumns / 6);
+    for (int i = 0; i < nodeCount; ++i)
+        lavaPlaceObject(lv, rng, ObjType::Tritium, rng.range(2, 5) + depthBonus, oldW + 1, lv.w - 2);
+    if (rng.chance(0.55f)) lavaPlaceObject(lv, rng, ObjType::Repair, 1, oldW + 1, lv.w - 2);
+    if (rng.chance(0.45f)) lavaPlaceObject(lv, rng, ObjType::Cell, 1, oldW + 1, lv.w - 2);
+    if (rng.chance(0.35f)) lavaPlaceObject(lv, rng, ObjType::Antidote, 1, oldW + 1, lv.w - 2);
+}
+
+LevelBuildResult buildCoreDefenseLevel(uint64_t seed) {
+    LevelBuildResult result;
+    RNG rng(seed);
+    Level lv;
+    lv.w = 88;
+    lv.h = 58;
+    lv.sector = 1;
+    lv.biomeId = 1;  // volcanic palette
+    lv.modifierId = MOD_NONE;
+    lv.seed = static_cast<uint32_t>(seed);
+    lv.finalSector = false;
+    lv.name = "ПЕРИМЕТР ЯДРА";
+    lv.tiles.assign(static_cast<size_t>(lv.w * lv.h), Tile{});
+
+    const int cx = lv.w / 2, cy = lv.h / 2;
+    const int halfW = 9, halfH = 6;
+    carveRect(lv, cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+    lv.exitX = cx;
+    lv.exitY = cy;
+    lv.startX = cx + 2;
+    lv.startY = cy;
+    lv.at(cx, cy).obj = ObjType::Core;
+    lv.at(lv.startX, lv.startY).obj = ObjType::None;
+
+    auto thickH = [&](int xa, int xb, int y) {
+        if (xa > xb) std::swap(xa, xb);
+        for (int x = xa; x <= xb; ++x) {
+            carveCell(lv, x, y);
+            carveCell(lv, x, y + 1);
+        }
+    };
+    auto thickV = [&](int ya, int yb, int x) {
+        if (ya > yb) std::swap(ya, yb);
+        for (int y = ya; y <= yb; ++y) {
+            carveCell(lv, x, y);
+            carveCell(lv, x + 1, y);
+        }
+    };
+    auto carveTunnel = [&](int sx, int sy, int ex, int ey) {
+        int midX = clampInt(sx + (ex - sx) / 2 + rng.range(-4, 4), 4, lv.w - 5);
+        thickH(sx, midX, sy);
+        thickV(sy, ey, midX);
+        thickH(midX, ex, ey);
+        carveRect(lv, ex - 2, ey - 2, ex + 2, ey + 2);
+    };
+    carveTunnel(cx, cy - halfH + 1, clampInt(cx + rng.range(-12, 12), 10, lv.w - 11), 6);
+    carveTunnel(cx, cy + halfH - 1, clampInt(cx + rng.range(-12, 12), 10, lv.w - 11), lv.h - 8);
+    carveTunnel(cx - halfW + 1, cy, 6, clampInt(cy + rng.range(-8, 8), 12, lv.h - 13));
+    carveTunnel(cx + halfW - 1, cy, lv.w - 7, clampInt(cy + rng.range(-8, 8), 12, lv.h - 13));
+
+    const std::vector<int> coreDist = computeDistances(lv, cx, cy);
+    std::vector<uint8_t> blocked(static_cast<size_t>(lv.w * lv.h), 0);
+    for (int y = 0; y < lv.h; ++y) {
+        for (int x = 0; x < lv.w; ++x) {
+            if (coreDist[static_cast<size_t>(lv.idx(x, y))] >= INF_DIST) continue;
+            for (int oy = -1; oy <= 1; ++oy)
+                for (int ox = -1; ox <= 1; ++ox) {
+                    int nx = x + ox, ny = y + oy;
+                    if (lv.inside(nx, ny)) blocked[static_cast<size_t>(lv.idx(nx, ny))] = 1;
+                }
+        }
+    }
+    auto caveAllowed = [&](int x, int y) {
+        return x > 2 && y > 2 && x < lv.w - 3 && y < lv.h - 3 && lv.at(x, y).type == TileType::Wall &&
+               !blocked[static_cast<size_t>(lv.idx(x, y))];
+    };
+
+    int cavesMade = 0;
+    int artifactsPlaced = 0;
+    for (int attempt = 0; attempt < 1200 && cavesMade < 10; ++attempt) {
+        const int targetSize = rng.range(14, 34);
+        int sx = -1, sy = -1;
+        if (cavesMade < 3) {
+            for (int tryI = 0; tryI < 120 && sx < 0; ++tryI) {
+                int x = rng.range(6, lv.w - 7), y = rng.range(6, lv.h - 7);
+                int d = std::max(std::abs(x - cx), std::abs(y - cy));
+                if (d >= 7 && d <= 16 && caveAllowed(x, y)) {
+                    sx = x;
+                    sy = y;
+                }
+            }
+        }
+        if (sx < 0) {
+            for (int tryI = 0; tryI < 160 && sx < 0; ++tryI) {
+                int x = rng.range(4, lv.w - 5), y = rng.range(4, lv.h - 5);
+                if (caveAllowed(x, y)) {
+                    sx = x;
+                    sy = y;
+                }
+            }
+        }
+        if (sx < 0) continue;
+
+        std::vector<int> cells;
+        std::vector<uint8_t> seen(static_cast<size_t>(lv.w * lv.h), 0);
+        std::queue<int> q;
+        q.push(lv.idx(sx, sy));
+        seen[static_cast<size_t>(lv.idx(sx, sy))] = 1;
+        const int radius = 6;
+        while (!q.empty() && static_cast<int>(cells.size()) < targetSize) {
+            int cur = q.front();
+            q.pop();
+            cells.push_back(cur);
+            int x = cur % lv.w, y = cur / lv.w;
+            int order[4] = {0, 1, 2, 3};
+            for (int i = 3; i > 0; --i) std::swap(order[i], order[rng.range(0, i)]);
+            for (int k = 0; k < 4; ++k) {
+                int nx = x + DX4[order[k]], ny = y + DY4[order[k]];
+                if (std::abs(nx - sx) > radius || std::abs(ny - sy) > radius) continue;
+                if (!caveAllowed(nx, ny)) continue;
+                int ni = lv.idx(nx, ny);
+                if (seen[static_cast<size_t>(ni)]) continue;
+                seen[static_cast<size_t>(ni)] = 1;
+                q.push(ni);
+            }
+        }
+        if (cells.size() < 8) continue;
+        for (int c : cells) lv.at(c % lv.w, c / lv.w).type = TileType::Floor;
+
+        std::vector<int> objectCells = cells;
+        rng.shuffle(objectCells);
+        int objectIndex = 0;
+        auto placeInCave = [&](ObjType obj, int amount) {
+            if (objectIndex >= static_cast<int>(objectCells.size())) return false;
+            int c = objectCells[static_cast<size_t>(objectIndex++)];
+            Tile& t = lv.at(c % lv.w, c / lv.w);
+            t.obj = obj;
+            t.amount = amount;
+            return true;
+        };
+        placeInCave(ObjType::Tritium, rng.range(2, 5));
+        if (cells.size() >= 24 || rng.chance(0.35f)) placeInCave(ObjType::Tritium, rng.range(2, 5));
+        if (rng.chance(0.35f)) placeInCave(ObjType::Repair, 1);
+        if (rng.chance(0.30f)) placeInCave(ObjType::Cell, 1);
+        if (rng.chance(0.20f)) placeInCave(ObjType::Antidote, 1);
+        if (artifactsPlaced == 0 && cavesMade >= 2 && rng.chance(0.5f)) {
+            placeInCave(ObjType::Artifact, 1);
+            artifactsPlaced = 1;
+        }
+        for (int c : cells) {
+            int x = c % lv.w, y = c / lv.w;
+            for (int oy = -1; oy <= 1; ++oy)
+                for (int ox = -1; ox <= 1; ++ox) {
+                    int nx = x + ox, ny = y + oy;
+                    if (lv.inside(nx, ny)) blocked[static_cast<size_t>(lv.idx(nx, ny))] = 1;
+                }
+        }
+        ++cavesMade;
+    }
+
+    for (Tile& t : lv.tiles) {
+        if (t.type == TileType::Floor || t.type == TileType::Wall) {
+            t.variant = static_cast<uint8_t>(rng.range(0, 3));
+        }
+    }
+    lv.at(lv.startX, lv.startY).obj = ObjType::None;
+    result.level = std::move(lv);
     return result;
 }
 

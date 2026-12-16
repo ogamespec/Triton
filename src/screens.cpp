@@ -24,6 +24,35 @@ int bestiaryCount(const Profile& p) {
     return n;
 }
 
+std::string divesWord(int n) {
+    int m10 = n % 10, m100 = n % 100;
+    if (m10 == 1 && m100 != 11) return "ПОГРУЖЕНИЕ";
+    if (m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14)) return "ПОГРУЖЕНИЯ";
+    return "ПОГРУЖЕНИЙ";
+}
+
+std::string contractRecordText(const Profile& p, GameMode mode) {
+    switch (mode) {
+        case GameMode::Abyss:
+            return p.abyssBest > 0 ? fmt("СЕКТОР %02d", p.abyssBest) : "—";
+        case GameMode::LavaReefs:
+            return p.lavaBest > 0 ? fmt("%d ХОДОВ", p.lavaBest) : "—";
+        case GameMode::CoreDefense:
+            return p.coreBest > 0 ? fmt("%d ВОЛН", p.coreBest) : "—";
+        default:
+            return "—";
+    }
+}
+
+SpriteId contractIcon(GameMode mode) {
+    switch (mode) {
+        case GameMode::Abyss: return SpriteId::IconTitan;
+        case GameMode::LavaReefs: return SpriteId::IconBoss;
+        case GameMode::CoreDefense: return SpriteId::IconEnergy;
+        default: return SpriteId::IconMap;
+    }
+}
+
 SpriteId objectSprite(ObjType obj) {
     switch (obj) {
         case ObjType::Tritium: return SpriteId::ObjTritium;
@@ -59,6 +88,8 @@ TileKind tileKindFor(const Tile& t) {
         case TileType::Water: return TileKind::Water;
         case TileType::Acid: return TileKind::Acid;
         case TileType::Vent: return TileKind::Vent;
+        case TileType::Lava:
+            return static_cast<TileKind>(static_cast<int>(TileKind::Lava0) + (t.variant % 4));
         default: return TileKind::Void;
     }
 }
@@ -99,6 +130,7 @@ void App::drawCurrent() {
         case Screen::Archive: drawArchive(); break;
         case Screen::Help: drawHelp(); break;
         case Screen::Summary: drawSummary(); break;
+        case Screen::Contracts: drawContracts(); break;
     }
 }
 
@@ -146,7 +178,9 @@ void App::drawKeyValue(const std::string& key, const std::string& value, float x
 // ---------------------------------------------------------------------------
 
 void App::drawMenu() {
-    gfx_.drawBackground(gfx_.titleBg(), 0.14f);
+    const bool convoyActive = eventActiveAt(profile_.runs);
+    SDL_Texture* menuBg = (convoyActive && gfx_.transportBg()) ? gfx_.transportBg() : gfx_.titleBg();
+    gfx_.drawBackground(menuBg, convoyActive ? 0.18f : 0.14f);
     gfx_.gradientRect(Rect{0, 0, 790, SCREEN_H}, rgba(2, 7, 13, 246), rgba(2, 7, 13, 0), true);
     gfx_.gradientRect(Rect{0, 0, SCREEN_W, 74}, rgba(2, 7, 13, 220), rgba(2, 7, 13, 0), false);
     gfx_.gradientRect(Rect{0, SCREEN_H - 92, SCREEN_W, 92}, rgba(2, 7, 13, 0), rgba(2, 7, 13, 235), false);
@@ -222,19 +256,31 @@ void App::drawMenu() {
 // ---------------------------------------------------------------------------
 
 void App::drawShuttle() {
-    gfx_.drawBackground(gfx_.titleBg(), 0.62f);
+    const bool hasContract =
+        contractIndex_ >= 0 && contractIndex_ < static_cast<int>(contractDefs().size());
+    const ContractDef* contract =
+        hasContract ? &contractDefs()[static_cast<size_t>(contractIndex_)] : nullptr;
+    SDL_Texture* bg = gfx_.titleBg();
+    if (contract) {
+        if (contract->mode == GameMode::LavaReefs && gfx_.lavaBg()) bg = gfx_.lavaBg();
+        else if (gfx_.transportBg()) bg = gfx_.transportBg();
+    }
+    gfx_.drawBackground(bg, 0.62f);
     gfx_.gradientRect(Rect{0, 0, SCREEN_W, 130}, rgba(2, 7, 13, 225), rgba(2, 7, 13, 60), false);
     gfx_.gradientRect(Rect{0, 520, SCREEN_W, 200}, rgba(2, 7, 13, 0), rgba(2, 7, 13, 230), false);
     drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.55f, 0.9f);
     gfx_.vignette(0.35f);
 
-    const bool abyss = abyssSelect_ && abyssUnlocked(profile_);
     gfx_.text(FontId::Bold, 52, 48, 28, pal::White, "ВЫБОР ЧЕЛНОКА", TextAlign::Left, true);
     gfx_.text(FontId::Pixel, 23, 50, 92, pal::Cyan,
-              abyss ? "ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // ПОДГОТОВКА К СПУСКУ В БЕЗДНУ"
-                    : "ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // ПОДГОТОВКА К ПОГРУЖЕНИЮ");
-    if (abyss)
-        gfx_.text(FontId::Pixel, 24, 1232, 44, pal::Amber, "РЕЖИМ: БЕЗДНА", TextAlign::Right, true);
+              contract ? "ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // КОНТРАКТ ТРАНСПОРТНОЙ КОМПАНИИ"
+                       : "ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // ПОДГОТОВКА К ПОГРУЖЕНИЮ");
+    if (contract) {
+        gfx_.text(FontId::Pixel, 24, 1232, 40, contract->color, fmt("КОНТРАКТ: %s", contract->name.c_str()),
+                  TextAlign::Right, true);
+        gfx_.text(FontId::Pixel, 18, 1232, 76, pal::TextDim,
+                  fmt("ФРАХТ: %d · НА СКЛАДЕ: %d", contract->fee, profile_.bank), TextAlign::Right);
+    }
     gfx_.fillRect(Rect{48, 124, 1184, 1}, withAlpha(pal::Border, 200));
 
     const auto& shuttles = shuttleDefs();
@@ -282,22 +328,23 @@ void App::drawShuttle() {
 
     Rect brief{48, 548, 1184, 78};
     gfx_.panel(brief, rgba(5, 17, 25, 232), pal::Border, true);
-    gfx_.text(FontId::Pixel, 21, brief.x + 18, brief.y + 10, pal::Cyan, "БРИФИНГ КАПИТАНА ТОРРЕС");
+    gfx_.text(FontId::Pixel, 21, brief.x + 18, brief.y + 10, pal::Cyan,
+              contract ? "БРИФИНГ ТРАНСПОРТНОЙ КОМПАНИИ" : "БРИФИНГ КАПИТАНА ТОРРЕС");
+    const std::string briefText =
+        contract ? fmt("%s Фрахт: %d трития.", contract->objective.c_str(), contract->fee)
+                 : std::string("«У тебя один челнок, девять секторов и один шанс услышать, что поёт в глубине. Не "
+                               "заставляй меня ждать ещё одну потерянную экспедицию.»");
     gfx_.textWrapped(FontId::Regular, 17, brief.x + 18, brief.y + 36, brief.w - 36, pal::Text,
-                     abyss ? "«Сердце позади. Ниже — только Бездна: биомы пойдут по кругу, а слава достанется тому, "
-                             "кто уйдёт глубже всех. Всплыть можно в любой момент.»"
-                           : "«У тебя один челнок, девять секторов и один шанс услышать, что поёт в глубине. Не "
-                             "заставляй меня ждать ещё одну потерянную экспедицию.»",
-                     3.0f);
+                     briefText, 3.0f);
 
-    gfx_.button(Rect{48, 644, 340, 50}, abyss ? "НАЧАТЬ СПУСК [Enter]" : "НАЧАТЬ ПОГРУЖЕНИЕ [Enter]",
-                ACT_SHUTTLE_START, ButtonStyle::Primary, true,
-                22);
+    gfx_.button(Rect{48, 644, 340, 50}, contract ? "ПОДПИСАТЬ [Enter]" : "НАЧАТЬ ПОГРУЖЕНИЕ [Enter]",
+                ACT_SHUTTLE_START, ButtonStyle::Primary, true, 22);
     gfx_.button(Rect{402, 644, 150, 50}, "НАЗАД [Esc]", ACT_SHUTTLE_BACK, ButtonStyle::Ghost, true, 20);
     gfx_.text(FontId::Pixel, 20, 1232, 660, pal::TextDim,
-              abyss ? fmt("ВЫБРАН: %s // БЕЗДНА ЖДЁТ", shuttles[static_cast<size_t>(shuttleSelected_)].name.c_str())
-                    : fmt("ВЫБРАН: %s // СЕКТОР 01 ЖДЁТ",
-                          shuttles[static_cast<size_t>(shuttleSelected_)].name.c_str()),
+              contract ? fmt("ВЫБРАН: %s // ГОТОВ К СТАРТУ",
+                             shuttles[static_cast<size_t>(shuttleSelected_)].name.c_str())
+                       : fmt("ВЫБРАН: %s // СЕКТОР 01 ЖДЁТ",
+                             shuttles[static_cast<size_t>(shuttleSelected_)].name.c_str()),
               TextAlign::Right);
 }
 
@@ -429,31 +476,32 @@ void App::drawHub() {
     gfx_.button(Rect{824, 496, 408, 54}, "НОВОЕ ПОГРУЖЕНИЕ [Enter]", ACT_HUB_DIVE, ButtonStyle::Primary, true, 22);
     gfx_.button(Rect{824, 558, 197, 44}, "АРХИВ [A]", ACT_HUB_ARCHIVE, ButtonStyle::Ghost, true, 19);
     gfx_.button(Rect{1035, 558, 197, 44}, "В МЕНЮ [Esc]", ACT_HUB_MENU, ButtonStyle::Ghost, true, 19);
-    gfx_.text(FontId::Pixel, 16, 1232, 612, pal::TextMuted, "B — БЕЗДНА · F10 — ЗВУК · F11 — ЭКРАН", TextAlign::Right);
+    gfx_.text(FontId::Pixel, 16, 1232, 612, pal::TextMuted, "B — КОНТРАКТЫ · F10 — ЗВУК · F11 — ЭКРАН", TextAlign::Right);
 
-    // Endgame entry: endless descent unlocked after all three endings.
+    // Temporary transport company event. Contracts are offered while the convoy is in dock.
     {
-        const bool unlocked = abyssUnlocked(profile_);
-        Rect ab{824, 630, 408, 66};
-        const bool hover = gfx_.mouseIn(ab);
-        if (unlocked && hover) gfx_.glow(ab.cx(), ab.cy(), 240.0f, withAlpha(pal::Cyan, 26), 1.0f);
-        gfx_.panel(ab, unlocked ? rgba(5, 18, 27, 238) : rgba(5, 18, 27, 220),
-                   unlocked ? (hover ? pal::CyanBright : pal::BorderHi) : pal::Border, true);
-        if (unlocked) gfx_.fillRect(Rect{ab.x, ab.y, 3, ab.h}, hover ? pal::CyanBright : pal::Cyan);
-        gfx_.text(FontId::Pixel, 19, ab.x + 14, ab.y + 6, unlocked ? pal::CyanBright : pal::TextDim, "БЕЗДНА [B]");
-        if (unlocked) {
-            gfx_.text(FontId::Pixel, 16, ab.right() - 14, ab.y + 8, pal::Amber,
-                      profile_.abyssBest > 0 ? fmt("РЕКОРД: СЕКТОР %02d", profile_.abyssBest) : "ГОТОВО",
-                      TextAlign::Right);
-            gfx_.textWrapped(FontId::Regular, 14, ab.x + 14, ab.y + 28, ab.w - 28, pal::TextDim,
-                             "Бесконечный спуск: круги биомов повторяются, враги крепчают.", 1.5f);
+        const bool active = eventActiveAt(profile_.runs);
+        Rect card{824, 630, 408, 66};
+        const bool hover = gfx_.mouseIn(card);
+        gfx_.panel(card, active ? rgba(5, 18, 27, 238) : rgba(5, 18, 27, 220),
+                   active ? (hover ? pal::CyanBright : pal::BorderHi) : pal::Border, true);
+        if (active) gfx_.fillRect(Rect{card.x, card.y, 3, card.h}, hover ? pal::CyanBright : pal::Cyan);
+        gfx_.text(FontId::Pixel, 18, card.x + 14, card.y + 6, active ? pal::CyanBright : pal::TextDim,
+                  "СОБЫТИЕ: КОНВОЙ [B]");
+        if (active) {
+            int remaining = eventWindowRemaining(profile_.runs);
+            gfx_.text(FontId::Pixel, 15, card.right() - 14, card.y + 8, pal::Amber,
+                      fmt("В ДОКЕ · ЕЩЁ %d %s", remaining, divesWord(remaining).c_str()), TextAlign::Right);
+            gfx_.textWrapped(FontId::Regular, 14, card.x + 14, card.y + 28, card.w - 28, pal::TextDim,
+                             "Компания берёт тритий за фрахт и выдаёт контракты.", 1.5f);
         } else {
-            gfx_.text(FontId::Pixel, 16, ab.right() - 14, ab.y + 8, pal::TextMuted,
-                      fmt("ЗАКРЫТО %d / 3", popcount3(profile_.endingsMask)), TextAlign::Right);
-            gfx_.textWrapped(FontId::Regular, 14, ab.x + 14, ab.y + 28, ab.w - 28, pal::TextDim,
-                             "Откроется после всех трёх концовок. Спуск не кончается.", 1.5f);
+            int wait = eventDivesUntilArrival(profile_.runs);
+            gfx_.text(FontId::Pixel, 15, card.right() - 14, card.y + 8, pal::TextMuted,
+                      fmt("ВЕРНЁТСЯ ЧЕРЕЗ %d %s", wait, divesWord(wait).c_str()), TextAlign::Right);
+            gfx_.textWrapped(FontId::Regular, 14, card.x + 14, card.y + 28, card.w - 28, pal::TextDim,
+                             "Транспортный конвой покинул док. Контракты временно недоступны.", 1.5f);
         }
-        gfx_.hitRegion(ab, ACT_HUB_ABYSS, true);
+        gfx_.hitRegion(card, ACT_HUB_EVENT, true);
     }
 
     if (hubToastTime_ > 0.0f && !hubToast_.empty()) {
@@ -462,6 +510,117 @@ void App::drawHub() {
         gfx_.fillRect(tr, rgba(8, 38, 46, 245));
         gfx_.rectOutline(tr, pal::BorderHi, 1.0f);
         gfx_.text(FontId::Pixel, 21, tr.cx(), tr.y + 6, pal::CyanBright, hubToast_, TextAlign::Center, true);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Transport company contract board
+// ---------------------------------------------------------------------------
+
+void App::drawContracts() {
+    const auto& defs = contractDefs();
+    const auto& evs = eventDefs();
+    const EventDef* ev = evs.empty() ? nullptr : &evs[0];
+
+    gfx_.drawBackground(gfx_.transportBg(), 0.28f);
+    gfx_.gradientRect(Rect{0, 0, SCREEN_W, 150}, rgba(2, 7, 13, 232), rgba(2, 7, 13, 40), false);
+    gfx_.gradientRect(Rect{0, 580, SCREEN_W, 140}, rgba(2, 7, 13, 0), rgba(2, 7, 13, 238), false);
+    drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.28f, 0.75f);
+    gfx_.vignette(0.38f);
+
+    gfx_.text(FontId::Bold, 44, 48, 20, pal::White, ev ? ev->name : "ТРАНСПОРТНЫЙ КОНВОЙ", TextAlign::Left, true);
+    gfx_.text(FontId::Pixel, 21, 50, 78, pal::Cyan,
+              ev ? fmt("%s // %s", ev->company.c_str(), ev->tagline.c_str()) : std::string());
+    if (ev) gfx_.textWrapped(FontId::Regular, 16, 50, 106, 760, pal::Text, ev->desc, 2.0f);
+
+    gfx_.text(FontId::Bold, 50, 1232, 10, pal::CyanBright, fmt("%d", profile_.bank), TextAlign::Right, true);
+    gfx_.text(FontId::Pixel, 17, 1232, 64, pal::TextDim, "ТРИТИЙ НА СКЛАДЕ", TextAlign::Right);
+    const int remaining = eventWindowRemaining(profile_.runs);
+    gfx_.text(FontId::Pixel, 18, 1232, 92, pal::Amber,
+              fmt("ОКНО КОНВОЯ: ЕЩЁ %d %s", remaining, divesWord(remaining).c_str()), TextAlign::Right);
+    gfx_.text(FontId::Pixel, 15, 1232, 116, pal::TextMuted, "ФРАХТ СПИСЫВАЕТСЯ ПРИ СТАРТЕ", TextAlign::Right);
+    gfx_.fillRect(Rect{48, 148, 1184, 1}, withAlpha(pal::Border, 200));
+
+    const int perPage = 3;
+    const int pageCount = std::max(1, (static_cast<int>(defs.size()) + perPage - 1) / perPage);
+    const int page = clampInt(contractPage_, 0, pageCount - 1);
+    const float cardW = 384.0f, cardH = 432.0f, gap = 16.0f, cardY = 164.0f;
+    for (int slot = 0; slot < perPage; ++slot) {
+        int idx = page * perPage + slot;
+        if (idx >= static_cast<int>(defs.size())) break;
+        const ContractDef& def = defs[static_cast<size_t>(idx)];
+        Rect card{48.0f + slot * (cardW + gap), cardY, cardW, cardH};
+        const bool unlocked = contractUnlocked(profile_, idx);
+        const bool enough = profile_.bank >= def.fee;
+        const bool hover = gfx_.mouseIn(card);
+        const Color col = def.color;
+
+        gfx_.panel(card, unlocked ? (hover ? rgba(8, 30, 40, 242) : rgba(5, 18, 27, 235)) : rgba(4, 12, 18, 225),
+                   unlocked ? (hover ? pal::CyanBright : pal::BorderHi) : pal::Border, true);
+        if (unlocked && hover) gfx_.glow(card.cx(), card.y + 40.0f, 200.0f, withAlpha(col, 30), 1.0f);
+        gfx_.fillRect(Rect{card.x, card.y, card.w, 3}, unlocked ? col : pal::TextMuted);
+        if (unlocked && hover) gfx_.fillRect(Rect{card.x, card.y, 3, card.h}, col);
+
+        gfx_.text(FontId::Pixel, 17, card.x + 16, card.y + 12, unlocked ? col : pal::TextDim,
+                  fmt("КОНТРАКТ %02d", idx + 1));
+        gfx_.text(FontId::Pixel, 18, card.right() - 16, card.y + 12, unlocked ? pal::Amber : pal::TextMuted,
+                  fmt("ФРАХТ %d", def.fee), TextAlign::Right);
+        gfx_.text(FontId::Bold, 27, card.x + 16, card.y + 36, unlocked ? pal::White : pal::TextDim, def.name,
+                  TextAlign::Left, true);
+        gfx_.text(FontId::Pixel, 17, card.x + 16, card.y + 74, unlocked ? pal::Cyan : pal::TextMuted, def.role);
+
+        Rect iconFrame{card.right() - 72, card.y + 36, 56, 56};
+        gfx_.fillRect(iconFrame, rgba(3, 12, 18, 240));
+        gfx_.rectOutline(iconFrame, unlocked ? withAlpha(col, 210) : pal::Border, 1.0f);
+        gfx_.glow(iconFrame.cx(), iconFrame.cy(), 40.0f, withAlpha(unlocked ? col : pal::TextMuted, 40), 1.0f);
+        gfx_.spriteAnchored(contractIcon(def.mode), iconFrame.cx(), iconFrame.bottom() - 9.0f, 2.0f,
+                            unlocked ? Color{255, 255, 255, 255} : rgba(110, 130, 140, 255));
+        gfx_.fillRect(Rect{card.x + 16, card.y + 104, card.w - 32, 1}, withAlpha(pal::Border, 180));
+
+        const float yDesc = card.y + 116.0f;
+        const float descH = gfx_.textWrapped(FontId::Regular, 15, card.x + 16, yDesc, card.w - 32,
+                                             unlocked ? pal::TextDim : pal::TextMuted, def.desc, 2.2f);
+        const float yGoal = yDesc + descH + 12.0f;
+        gfx_.text(FontId::Pixel, 17, card.x + 16, yGoal, unlocked ? pal::Cyan : pal::TextDim, "ЦЕЛЬ");
+        const float goalH = gfx_.textWrapped(FontId::Regular, 14, card.x + 16, yGoal + 20.0f, card.w - 32,
+                                             unlocked ? pal::Text : pal::TextMuted, def.objective, 1.6f);
+        const float yReq = yGoal + 20.0f + goalH + 10.0f;
+        const std::string reqText =
+            unlocked ? std::string("УСЛОВИЕ ВЫПОЛНЕНО")
+                     : fmt("ЗАКРЫТО: %s (%d / %d)", def.requirement.c_str(), endingsUnlockedCount(profile_),
+                           def.needEndings);
+        const float reqH = gfx_.textWrapped(FontId::Pixel, 16, card.x + 16, yReq, card.w - 32,
+                                            unlocked ? pal::Green : pal::Red, reqText, 1.2f);
+        const float yRecord = yReq + reqH + 6.0f;
+        gfx_.text(FontId::Pixel, 16, card.x + 16, yRecord, pal::TextDim, "РЕКОРД");
+        gfx_.text(FontId::Pixel, 18, card.right() - 16, yRecord - 1.0f, unlocked ? pal::Amber : pal::TextMuted,
+                  contractRecordText(profile_, def.mode), TextAlign::Right);
+        gfx_.text(FontId::Pixel, 15, card.x + 16, card.y + card.h - 82, pal::TextMuted,
+                  "ФРАХТ СПИСЫВАЕТСЯ ПРИ СТАРТЕ");
+
+        const bool canStart = unlocked && enough;
+        std::string buttonLabel;
+        if (!unlocked) buttonLabel = "ЗАКРЫТО";
+        else if (!enough) buttonLabel = fmt("НУЖНО %d ТРИТИЯ", def.fee);
+        else buttonLabel = fmt("ПОДПИСАТЬ [%d]", slot + 1);
+        gfx_.button(Rect{card.x + 16, card.y + card.h - 58, card.w - 32, 42}, buttonLabel,
+                    ACT_CONTRACTS_ACCEPT + idx, ButtonStyle::Primary, canStart, 18);
+    }
+
+    gfx_.button(Rect{48, 636, 220, 44}, "НАЗАД [Esc]", ACT_CONTRACTS_BACK, ButtonStyle::Ghost, true, 20);
+    gfx_.text(FontId::Pixel, 17, 650, 648, pal::TextMuted, "1–3 / ЛКМ — выбрать контракт", TextAlign::Center);
+    if (pageCount > 1) {
+        gfx_.button(Rect{1000, 636, 100, 44}, "<", ACT_CONTRACTS_PREV, ButtonStyle::Ghost, page > 0, 20);
+        gfx_.button(Rect{1112, 636, 120, 44}, ">", ACT_CONTRACTS_NEXT, ButtonStyle::Ghost,
+                    page + 1 < pageCount, 20);
+    }
+
+    if (hubToastTime_ > 0.0f && !hubToast_.empty()) {
+        float tw = gfx_.textWidth(FontId::Pixel, 19, hubToast_) + 32.0f;
+        Rect tr{640 - tw * 0.5f, 602, tw, 30};
+        gfx_.fillRect(tr, rgba(8, 38, 46, 245));
+        gfx_.rectOutline(tr, pal::BorderHi, 1.0f);
+        gfx_.text(FontId::Pixel, 19, tr.cx(), tr.y + 5, pal::CyanBright, hubToast_, TextAlign::Center, true);
     }
 }
 
@@ -602,6 +761,7 @@ void App::drawHelp() {
         {"R", "электрический разряд по соседям (3 энергии)"},
         {"E", "действие: терминал, разлом, Сердце Тритона"},
         {"1 / 2 / 3", "ремкомплект / энергоячейка / антидот"},
+        {"4 / 5", "турели «Защиты Ядра»; ЛКМ — установка"},
         {"SPACE", "пропустить ход"},
         {"M / TAB", "карта сектора"},
         {"ESC", "пауза и экстренное всплытие"},
@@ -628,6 +788,8 @@ void App::drawHelp() {
         "Улучшения в доке «Каллисто-II» покупаются за вынесенный тритий и остаются навсегда.",
         "После всех трёх концовок открывается Бездна: биомы повторяются бесконечно, каждый круг опаснее, а рекорд "
         "глубины хранится в профиле.",
+        "Транспортный конвой на время приходит в док и выдаёт контракты: Бездна, Лавовые рифы (уход от лавы) и "
+        "Защита Ядра (бур, турели, волны).",
     };
     float ry = 186.0f;
     for (const char* r : rules) {
@@ -655,6 +817,15 @@ void App::drawMiniMap(const Rect& area, bool detailed) {
     int mapW = lv.w * cell, mapH = lv.h * cell;
     float ox = std::floor(inner.x + (inner.w - mapW) * 0.5f);
     float oy = std::floor(inner.y + (inner.h - mapH) * 0.5f);
+    // Huge or endless maps (Lava Reefs) stay readable by following the diver.
+    if (mapW > inner.w) {
+        ox = std::floor(inner.x + inner.w * 0.5f - (game.player.x + 0.5f) * cell);
+        ox = clampF(ox, inner.x + inner.w - mapW, inner.x);
+    }
+    if (mapH > inner.h) {
+        oy = std::floor(inner.y + inner.h * 0.5f - (game.player.y + 0.5f) * cell);
+        oy = clampF(oy, inner.y + inner.h - mapH, inner.y);
+    }
     gfx_.pushClip(inner);
     for (int y = 0; y < lv.h; ++y) {
         for (int x = 0; x < lv.w; ++x) {
@@ -667,6 +838,7 @@ void App::drawMiniMap(const Rect& area, bool detailed) {
                 case TileType::Water: c = rgba(20, 74, 120, 255); break;
                 case TileType::Acid: c = rgba(79, 160, 72, 255); break;
                 case TileType::Vent: c = rgba(204, 112, 50, 255); break;
+                case TileType::Lava: c = rgba(238, 92, 28, 255); break;
             }
             if (t.sonar() && !t.visible()) c = mixColor(c, pal::Magenta, 0.30f);
             gfx_.fillRect(Rect{ox + x * cell, oy + y * cell, static_cast<float>(cell - (cell >= 4 ? 1 : 0)),
