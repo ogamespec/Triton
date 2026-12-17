@@ -225,6 +225,7 @@ void Gfx::clear(Color c) {
 }
 
 void Gfx::fillRect(const Rect& r, Color color) {
+    color.a = static_cast<uint8_t>(modAlpha(color.a));
     if (r.w <= 0 || r.h <= 0 || color.a == 0) return;
     SDL_SetRenderDrawColor(ren_, color.r, color.g, color.b, color.a);
     SDL_FRect fr = toFRect(r);
@@ -241,7 +242,7 @@ void Gfx::rectOutline(const Rect& r, Color color, float thickness) {
 
 void Gfx::line(float x0, float y0, float x1, float y1, Color color, float thickness) {
     if (color.a == 0) return;
-    SDL_SetRenderDrawColor(ren_, color.r, color.g, color.b, color.a);
+    SDL_SetRenderDrawColor(ren_, color.r, color.g, color.b, modAlpha(color.a));
     int n = std::max(1, static_cast<int>(std::round(thickness)));
     float dx = x1 - x0, dy = y1 - y0;
     float len = std::sqrt(dx * dx + dy * dy);
@@ -280,7 +281,7 @@ void Gfx::gradientRect(const Rect& r, Color top, Color bottom, bool horizontal) 
 
 void Gfx::circle(float cx, float cy, float radius, Color color) {
     if (radius <= 0 || color.a == 0) return;
-    SDL_SetRenderDrawColor(ren_, color.r, color.g, color.b, color.a);
+    SDL_SetRenderDrawColor(ren_, color.r, color.g, color.b, modAlpha(color.a));
     int y0 = static_cast<int>(std::floor(cy - radius));
     int y1 = static_cast<int>(std::ceil(cy + radius));
     for (int y = y0; y <= y1; ++y) {
@@ -294,7 +295,7 @@ void Gfx::circle(float cx, float cy, float radius, Color color) {
 
 void Gfx::ring(float cx, float cy, float radius, Color color, float thickness) {
     if (radius <= 0 || color.a == 0) return;
-    SDL_SetRenderDrawColor(ren_, color.r, color.g, color.b, color.a);
+    SDL_SetRenderDrawColor(ren_, color.r, color.g, color.b, modAlpha(color.a));
     int y0 = static_cast<int>(std::floor(cy - radius));
     int y1 = static_cast<int>(std::ceil(cy + radius));
     float innerR = std::max(0.0f, radius - thickness);
@@ -348,14 +349,15 @@ void Gfx::scanlines(const Rect& r, Color color, int spacing, int alpha) {
 void Gfx::vignette(float alpha) {
     if (!vignetteTex_) return;
     SDL_SetTextureColorMod(vignetteTex_, 255, 255, 255);
-    SDL_SetTextureAlphaMod(vignetteTex_, static_cast<uint8_t>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f));
+    SDL_SetTextureAlphaMod(vignetteTex_,
+                           static_cast<uint8_t>(std::clamp(alpha * this->alpha(), 0.0f, 1.0f) * 255.0f));
     SDL_FRect dst{0, 0, static_cast<float>(SCREEN_W), static_cast<float>(SCREEN_H)};
     SDL_RenderTexture(ren_, vignetteTex_, nullptr, &dst);
 }
 
 void Gfx::glow(float cx, float cy, float radius, Color color, float strength) {
     if (!glowTex_ || radius <= 0) return;
-    float a = std::clamp(strength * color.a / 255.0f, 0.0f, 1.0f);
+    float a = std::clamp(strength * color.a / 255.0f * alpha(), 0.0f, 1.0f);
     SDL_SetTextureColorMod(glowTex_, color.r, color.g, color.b);
     SDL_SetTextureAlphaMod(glowTex_, static_cast<uint8_t>(a * 255.0f));
     SDL_FRect dst{cx - radius, cy - radius, radius * 2.0f, radius * 2.0f};
@@ -396,10 +398,24 @@ void Gfx::popClip() {
     }
 }
 
+void Gfx::pushAlpha(float a) {
+    alphaStack_.push_back(clampF(clampF(a, 0.0f, 1.0f) * alpha(), 0.0f, 1.0f));
+}
+
+void Gfx::popAlpha() {
+    if (!alphaStack_.empty()) alphaStack_.pop_back();
+}
+
+int Gfx::modAlpha(int a) const {
+    float k = alpha();
+    if (k >= 1.0f) return a;
+    return clampInt(static_cast<int>(std::lround(static_cast<float>(a) * k)), 0, 255);
+}
+
 void Gfx::drawTexture(SDL_Texture* tex, const Rect& dst, Color tint, int alpha, bool flipX) {
     if (!tex) return;
     SDL_SetTextureColorMod(tex, tint.r, tint.g, tint.b);
-    int a = tint.a * alpha / 255;
+    int a = modAlpha(tint.a * alpha / 255);
     SDL_SetTextureAlphaMod(tex, static_cast<uint8_t>(std::clamp(a, 0, 255)));
     SDL_FRect fd = toFRect(dst);
     if (flipX) {
@@ -486,7 +502,7 @@ void Gfx::debris(int biome, int index, const Rect& dst, int alpha, bool flipX, f
     SDL_Texture* tex = biomeTex_[b].debris[i];
     if (!tex) return;
     SDL_SetTextureColorMod(tex, 255, 255, 255);
-    SDL_SetTextureAlphaMod(tex, static_cast<uint8_t>(std::clamp(alpha, 0, 255)));
+    SDL_SetTextureAlphaMod(tex, static_cast<uint8_t>(std::clamp(modAlpha(alpha), 0, 255)));
     SDL_FRect fd = toFRect(dst);
     SDL_FPoint center{dst.w * 0.5f, dst.h * 0.5f};
     SDL_RenderTextureRotated(ren_, tex, nullptr, &fd, static_cast<double>(angle), &center,
@@ -614,7 +630,7 @@ int Gfx::text(FontId font, int size, float x, float y, Color color, const std::s
                                static_cast<float>(g.w) / drawScale,
                                static_cast<float>(g.h) / drawScale };
                 SDL_SetTextureColorMod(g.tex, colorIn.r, colorIn.g, colorIn.b);
-                SDL_SetTextureAlphaMod(g.tex, colorIn.a);
+                SDL_SetTextureAlphaMod(g.tex, modAlpha(colorIn.a));
                 SDL_RenderTexture(ren_, g.tex, nullptr, &dst);
             }
             int adv = 0, lsb = 0;

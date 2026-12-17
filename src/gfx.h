@@ -81,6 +81,11 @@ public:
     void backdrop(float alpha);
     void pushClip(const Rect& r);
     void popClip();
+    // Layered transparency: everything drawn between pushAlpha/popAlpha is
+    // faded by the given factor (multiplied with any outer layer).
+    void pushAlpha(float a);
+    void popAlpha();
+    float alpha() const { return alphaStack_.empty() ? 1.0f : alphaStack_.back(); }
 
     // Textures and sprites.
     void drawTexture(SDL_Texture* tex, const Rect& dst, Color tint = {255, 255, 255, 255}, int alpha = 255,
@@ -159,6 +164,7 @@ private:
     float fontScale(FontId font, int size);
     std::string joinPath(const std::string& a, const std::string& b) const;
     void ensureButtonsRegistered(const Rect& r, int action, bool enabled);
+    int modAlpha(int a) const;
 
     SDL_Renderer* ren_ = nullptr;
     std::string assetDir_;
@@ -180,6 +186,7 @@ private:
     SDL_Texture* transportBg_ = nullptr;
     SDL_Texture* lavaBg_ = nullptr;
     std::vector<Rect> clipStack_;
+    std::vector<float> alphaStack_;
     std::vector<SDL_Texture*> cursorIconCache_;
 };
 

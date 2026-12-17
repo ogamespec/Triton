@@ -34,6 +34,16 @@ constexpr float PLAY_BOTTOM_Y = 636.0f;
 constexpr float PLAY_BOTTOM_W = 904.0f;
 constexpr float PLAY_BOTTOM_H = 68.0f;
 
+// Dive intro timeline (seconds). The dock UI dissolves, the selected shuttle
+// glides to the centre of the screen, then sinks below the screen while
+// releasing bubbles; only afterwards does the run itself start.
+constexpr float DIVE_FADE_T = 1.0f;    // menus have fully faded out
+constexpr float DIVE_MOVE_T0 = 0.55f;  // shuttle starts gliding to the centre
+constexpr float DIVE_MOVE_T1 = 1.85f;  // shuttle settled at the centre
+constexpr float DIVE_SINK_T0 = 1.85f;  // descent begins (bubbling sound)
+constexpr float DIVE_SINK_T1 = 4.15f;  // fully submerged → switch to Play
+constexpr float DIVE_ANIM_T = DIVE_SINK_T1;
+
 enum class Screen : int { Menu = 0, Shuttle, Hub, Play, Archive, Help, Summary, Contracts };
 enum class Overlay : int { None = 0, Pause, Map, Lore, Choice };
 enum class SummaryKind : int { Death = 0, Ascent, EndingDestroy, EndingControl, EndingSignal, StationLost };
@@ -175,6 +185,22 @@ public:
     float dt_ = 0.05f;
     float mouseX_ = -1000.0f, mouseY_ = -1000.0f;
 
+    // Dive intro animation (shuttle screen → play). Kept public so the
+    // screenshot tour and tests can drive the timeline directly.
+    struct DiveBubble {
+        float x = 0, y = 0, vx = 0, vy = 0, r = 0, life = 0, maxLife = 0, phase = 0;
+    };
+    struct DivePose {
+        float cx = 0, cy = 0, scale = 0;
+    };
+    bool diveAnimActive_ = false;
+    float diveT_ = 0.0f;
+    float diveFromCx_ = 0.0f, diveFromCy_ = 0.0f;
+    bool diveBloopPlayed_ = false;
+    float diveSpawnAcc_ = 0.0f;
+    RNG diveRng_{0xD16E1B1A5EEDULL};
+    std::vector<DiveBubble> diveBubbles_;
+
     // Runtime / render state.
     SDL_Window* window_ = nullptr;
     SDL_Renderer* renderer_ = nullptr;
@@ -200,6 +226,10 @@ public:
     void setScreen(Screen s);
     void applyRichProfile();
     void dispatchAction(int action);
+    bool validateRunStart();
+    void beginDive();
+    void updateDiveAnim(float dt);
+    DivePose diveShuttlePose(float t) const;
     bool startNewRun();
     void finishRun(SummaryKind kind, int endingIdx = -1);
     void afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSector, int prevOxygen);
@@ -242,6 +272,7 @@ private:
     void drawCurrent();
     void drawMenu();
     void drawShuttle();
+    void drawDiveOverlay();
     void drawHub();
     void drawArchive();
     void drawHelp();
