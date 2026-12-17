@@ -468,6 +468,7 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
             if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE)
                 dispatchAction(ACT_HUB_DIVE);
             else if (sc == SDL_SCANCODE_A) dispatchAction(ACT_HUB_ARCHIVE);
+            else if (sc == SDL_SCANCODE_R) dispatchAction(ACT_HUB_REPAIR);
             else if (sc == SDL_SCANCODE_ESCAPE) dispatchAction(ACT_HUB_MENU);
             else if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT) {
                 const int count = static_cast<int>(shuttleDefs().size());
@@ -831,6 +832,31 @@ void App::setHubToast(const std::string& text, Color color) {
     hubToastTime_ = 2.6f;
 }
 
+void App::repairStation() {
+    if (screen_ != Screen::Hub) return;
+    const int integrity = clampInt(profile_.stationIntegrity, 0, STATION_MAX_INTEGRITY);
+    const int missing = STATION_MAX_INTEGRITY - integrity;
+    if (missing <= 0) {
+        audio_.play(Sfx::Error, 0.7f);
+        setHubToast("Станция уже в штатном режиме: 100%.", pal::Cyan);
+        return;
+    }
+    const int affordablePoints = profile_.bank / STATION_REPAIR_COST;
+    if (affordablePoints <= 0) {
+        audio_.play(Sfx::Error, 0.7f);
+        setHubToast(fmt("Ремонт станции: нужно хотя бы %d трития на складе.", STATION_REPAIR_COST), pal::Amber);
+        return;
+    }
+    const int points = std::min({STATION_REPAIR_STEP, missing, affordablePoints});
+    const int cost = points * STATION_REPAIR_COST;
+    profile_.bank -= cost;
+    profile_.stationIntegrity = integrity + points;
+    if (!options_.noSave) saveProfile(profile_, savePath_);
+    audio_.play(Sfx::Confirm, 0.9f);
+    setHubToast(fmt("Ремонт станции: +%d%% → %d%%, списано %d трития.", points, profile_.stationIntegrity, cost),
+                pal::Green);
+}
+
 void App::updateAudioMode() {
     MusicMode mode = MusicMode::Menu;
     switch (screen_) {
@@ -884,6 +910,7 @@ void App::closeOverlay() {
 void App::applyRichProfile() {
     profile_ = Profile{};
     profile_.bank = 165;
+    profile_.stationIntegrity = 43;
     profile_.upgrades[SH_BATH] = {2, 2, 2, 1, 1, 1, 1};
     profile_.upgrades[SH_DRAGONFLY] = {1, 1, 1, 0, 0, 1, 0};
     profile_.upgrades[SH_NAUTILUS] = {0, 1, 1, 0, 1, 0, 0};
@@ -945,6 +972,30 @@ bool App::startNewRun() {
     if (fee > 0) profile_.bank -= fee;
     game.newRun(profile_, shuttleSelected_, seed, missionMode);
     if (fee > 0) game.addLog(fmt("Фрахт транспортной компании: −%d трития.", fee), pal::Amber);
+    {
+        // Station condition changes the starting resources of every dive.
+        const int integrity = clampInt(profile_.stationIntegrity, 0, STATION_MAX_INTEGRITY);
+        const StationTier tier = stationTier(integrity);
+        const int oxygenDelta = stationOxygenDelta(integrity);
+        if (oxygenDelta != 0) {
+            game.player.maxOxygen = std::max(40, game.player.maxOxygen + oxygenDelta);
+            game.player.oxygen = game.player.maxOxygen;
+        }
+        const int energyDelta = stationEnergyDelta(integrity);
+        if (energyDelta != 0) game.player.energy = std::max(0, game.player.energy + energyDelta);
+        if (tier == StationTier::Stable) {
+            game.addLog(fmt("«Каллисто-II» в штатном режиме: +%d к запасу кислорода.", STATION_STABLE_OXYGEN),
+                        pal::Green);
+        } else if (tier == StationTier::Emergency) {
+            game.addLog(fmt("Станция в аварийном режиме: запас кислорода −%d, стартовая энергия −%d.",
+                            STATION_EMERGENCY_OXYGEN, STATION_EMERGENCY_ENERGY),
+                        pal::Amber);
+        } else if (tier == StationTier::Critical) {
+            game.addLog(fmt("Станция в критическом режиме: запас кислорода −%d, стартовая энергия −%d.",
+                            STATION_CRITICAL_OXYGEN, STATION_CRITICAL_ENERGY),
+                        pal::Red);
+        }
+    }
     contractIndex_ = -1;
     shuttleReturn_ = Screen::Hub;
     turretPlacement_ = -1;
@@ -1121,16 +1172,65 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
         if (endingsBefore < 3 && endingsOpen == 3) sd.note += " Открыт контракт «БЕЗДНА».";
         finishSfx = Sfx::Confirm;
     }
-    for (int s = 0; s < SHUTTLE_COUNT; ++s) {
-        if (!wasUnlocked[static_cast<size_t>(s)] && shuttleUnlocked(profile_, s)) {
-            sd.note += fmt(" Открыт новый челнок: %s.", shuttleDefs()[static_cast<size_t>(s)].name.c_str());
-        }
-    }
     int banked = carried * percent / 100;
     sd.banked = banked;
     sd.bankPercent = percent;
     profile_.bank += banked;
     profile_.totalExtracted += banked;
+
+    // Station wear is charged after the salvage/bank is settled, so a lucky
+    // last dive can still pay for an emergency patch.
+    const int wear = stationWear(sd.sector, kind == SummaryKind::Death);
+    const int stationBefore = clampInt(profile_.stationIntegrity, 0, STATION_MAX_INTEGRITY);
+    int stationAfter = std::max(0, stationBefore - wear);
+    bool stationPatched = false;
+    if (stationAfter <= 0 && profile_.bank >= STATION_REPAIR_COST) {
+        profile_.bank -= STATION_REPAIR_COST;
+        stationAfter = 1;
+        stationPatched = true;
+    }
+    profile_.stationIntegrity = stationAfter;
+    sd.stationBefore = stationBefore;
+    sd.stationAfter = stationAfter;
+    sd.stationWear = wear;
+    sd.stationPatched = stationPatched;
+
+    if (stationAfter <= 0) {
+        // Full game over: the station is lost, and every bit of progress goes
+        // with it, including the archive, endings, contracts and records.
+        sd.kind = SummaryKind::StationLost;
+        sd.ending = -1;
+        sd.color = pal::Red;
+        sd.title = "СТАНЦИЯ ПОТЕРЯНА";
+        sd.subtitle = "ПОЛНЫЙ GAME OVER // ПРОГРЕСС СТЁРТ";
+        sd.body =
+            "Целостность «Каллисто-II» упала до нуля. Аварийные системы не выдержали: отсеки гаснут один за "
+            "другим, док затапливает, а последний сигнал станции тонет в шуме. Вместе с «Каллисто-II» потеряно "
+            "всё — тритий, улучшения челноков, хроники, бестиарий, концовки, контракты и рекорды. Новая "
+            "экспедиция начнётся с пустого журнала и станции, которая снова на последнем издыхании.";
+        sd.note = fmt("Износ за последний спуск: %d. Целостность станции: 0%%. Аварийная заклейка за %d трития "
+                      "недоступна. Весь прогресс стёрт безвозвратно.",
+                      wear, STATION_REPAIR_COST);
+        finishSfx = Sfx::Death;
+        profile_ = Profile{};
+    } else {
+        for (int s = 0; s < SHUTTLE_COUNT; ++s) {
+            if (!wasUnlocked[static_cast<size_t>(s)] && shuttleUnlocked(profile_, s)) {
+                sd.note += fmt(" Открыт новый челнок: %s.", shuttleDefs()[static_cast<size_t>(s)].name.c_str());
+            }
+        }
+        if (stationPatched) {
+            sd.note += fmt(" Станция: износ %d, аварийная заклейка за %d трития (%d%% → 1%%).", wear,
+                           STATION_REPAIR_COST, stationBefore);
+        } else {
+            sd.note += fmt(" Станция: износ %d, целостность %d%% → %d%%.", wear, stationBefore, stationAfter);
+        }
+        const StationTier beforeTier = stationTier(stationBefore);
+        const StationTier afterTier = stationTier(stationAfter);
+        if (afterTier != beforeTier) {
+            sd.note += fmt(" Новый режим станции: %s.", stationTierName(afterTier));
+        }
+    }
     summary_ = sd;
     game.inRun = false;
     overlay_ = Overlay::None;
@@ -1304,6 +1404,9 @@ void App::dispatchAction(int action) {
                 setScreen(Screen::Menu);
             }
             break;
+        case ACT_HUB_REPAIR:
+            if (screen_ == Screen::Hub) repairStation();
+            break;
         case ACT_MENU_EVENT:
             if (screen_ == Screen::Menu) {
                 if (activeEventAt(eventSecondsOfDay()) != EVENT_TRANSPORT) {
@@ -1404,7 +1507,7 @@ void App::dispatchAction(int action) {
                 contractIndex_ = -1;
                 shuttleReturn_ = Screen::Hub;
                 turretPlacement_ = -1;
-                setScreen(Screen::Hub);
+                setScreen(summary_.kind == SummaryKind::StationLost ? Screen::Menu : Screen::Hub);
             }
             break;
         default:

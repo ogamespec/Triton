@@ -1208,6 +1208,7 @@ int runSelfTestMode(const std::string& reportPath) {
     {
         Profile p;
         p.bank = 321;
+        p.stationIntegrity = 43;
         p.upgrades[SH_BATH] = {3, 2, 1, 4, 0, 2, 1};
         p.upgrades[SH_DRAGONFLY] = {1, 0, 3, 2, 1, 3, 0};
         p.upgrades[SH_NAUTILUS] = {5, 5, 4, 4, 2, 3, 3};
@@ -1234,6 +1235,7 @@ int runSelfTestMode(const std::string& reportPath) {
         Profile q;
         t.check(loadProfile(q, tmp.string()), "Профиль читается из файла");
         t.check(q.bank == 321 && q.upgrades == p.upgrades, "Банк и улучшения восстановлены");
+        t.check(q.stationIntegrity == 43, "Целостность станции восстановлена из профиля");
         t.check(q.lore == p.lore && q.bestiary == p.bestiary, "Архив и бестиарий восстановлены");
         t.check(q.runs == 9 && q.wins == 2 && q.bestDepth == 8 && q.endingsMask == 5 && q.lastShuttle == 3,
                 "Статистика и концовки восстановлены");
@@ -1250,7 +1252,8 @@ int runSelfTestMode(const std::string& reportPath) {
         }
         Profile old;
         t.check(loadProfile(old, oldPath.string()) && old.bank == 10 && old.endingsMask == 1 && old.lastShuttle == 2 &&
-                    old.abyssBest == 0 && old.lavaBest == 0 && old.coreBest == 0,
+                    old.abyssBest == 0 && old.lavaBest == 0 && old.coreBest == 0 &&
+                    old.stationIntegrity == STATION_INITIAL_INTEGRITY,
                 "Старый профиль без полей контрактов читается с нулевыми рекордами");
         std::filesystem::remove(oldPath, ec);
 
@@ -1891,8 +1894,215 @@ int runSelfTestMode(const std::string& reportPath) {
                 "Гейзер: [X] тратит энергию и сбрасывает заряд");
     }
 
+    // --- Station condition -------------------------------------------------
+    t.report << "\n[12] Состояние станции\n";
+    {
+        Profile fresh;
+        t.check(fresh.stationIntegrity == STATION_INITIAL_INTEGRITY && STATION_INITIAL_INTEGRITY == 35,
+                "Новая станция начинает с 35% целостности");
+        t.check(STATION_REPAIR_COST == 3, "Ремонт станции стоит 3 трития за 1% целостности");
+        t.check(stationTier(0) == StationTier::Collapsed && stationTier(1) == StationTier::Critical &&
+                    stationTier(24) == StationTier::Critical && stationTier(25) == StationTier::Emergency &&
+                    stationTier(49) == StationTier::Emergency && stationTier(50) == StationTier::Working &&
+                    stationTier(74) == StationTier::Working && stationTier(75) == StationTier::Stable &&
+                    stationTier(100) == StationTier::Stable,
+                "Пороги режимов станции: 25 / 50 / 75%");
+        t.check(stationWear(1, false) == 6 && stationWear(9, false) == 14 && stationWear(9, true) == 17 &&
+                    stationWear(20, false) == 14 && stationMinWear() == 6,
+                "Износ станции: 5 + глубина (до 9) и +3 за гибель");
+        t.check(stationOxygenDelta(80) == 10 && stationOxygenDelta(60) == 0 && stationOxygenDelta(30) == -15 &&
+                    stationOxygenDelta(10) == -30,
+                "Режим станции меняет запас кислорода на погружение");
+        t.check(stationEnergyDelta(80) == 0 && stationEnergyDelta(60) == 0 && stationEnergyDelta(30) == -1 &&
+                    stationEnergyDelta(10) == -2,
+                "Режим станции меняет стартовую энергию");
+
+        // Dock repairs: 3 tritium = +1%, in steps of ten, never past 100%.
+        App repairApp;
+        repairApp.options_.noSave = true;
+        repairApp.profile_ = Profile{};
+        repairApp.profile_.bank = 35;
+        repairApp.setScreen(Screen::Hub);
+        repairApp.dispatchAction(ACT_HUB_REPAIR);
+        t.check(repairApp.profile_.bank == 5 && repairApp.profile_.stationIntegrity == 45,
+                "Ремонт станции: +10% за 30 трития");
+        repairApp.dispatchAction(ACT_HUB_REPAIR);
+        t.check(repairApp.profile_.bank == 2 && repairApp.profile_.stationIntegrity == 46,
+                "Ремонт покупает столько процентов, на сколько хватает трития");
+        repairApp.dispatchAction(ACT_HUB_REPAIR);
+        t.check(repairApp.profile_.bank == 2 && repairApp.profile_.stationIntegrity == 46 &&
+                    !repairApp.hubToast_.empty(),
+                "Остаток меньше 3 трития не тратится и не чинит станцию");
+        repairApp.profile_.stationIntegrity = 97;
+        repairApp.profile_.bank = 10;
+        repairApp.dispatchAction(ACT_HUB_REPAIR);
+        t.check(repairApp.profile_.bank == 1 && repairApp.profile_.stationIntegrity == 100,
+                "Ремонт не превышает 100% и списывает только недостающее");
+        repairApp.profile_.bank = 20;
+        repairApp.dispatchAction(ACT_HUB_REPAIR);
+        t.check(repairApp.profile_.bank == 20 && repairApp.profile_.stationIntegrity == 100,
+                "Повреждённую станцию нельзя ремонтировать сверх 100%");
+
+        App hotkeyApp;
+        hotkeyApp.options_.noSave = true;
+        hotkeyApp.profile_ = Profile{};
+        hotkeyApp.profile_.bank = 30;
+        hotkeyApp.setScreen(Screen::Hub);
+        hotkeyApp.handleKey(0, SDL_SCANCODE_R);
+        t.check(hotkeyApp.profile_.bank == 0 && hotkeyApp.profile_.stationIntegrity == 45,
+                "Клавиша R в доке запускает ремонт станции");
+
+        App brokeApp;
+        brokeApp.options_.noSave = true;
+        brokeApp.profile_ = Profile{};
+        brokeApp.profile_.bank = 2;
+        brokeApp.setScreen(Screen::Hub);
+        brokeApp.dispatchAction(ACT_HUB_REPAIR);
+        t.check(brokeApp.profile_.bank == 2 && brokeApp.profile_.stationIntegrity == STATION_INITIAL_INTEGRITY &&
+                    !brokeApp.hubToast_.empty(),
+                "Меньше 3 трития на складе — ремонт станции недоступен");
+
+        // Starting resources follow the current station tier.
+        auto hasLogText = [](const Game& g, const char* text) {
+            for (const LogEntry& entry : g.logs) {
+                if (entry.text.find(text) != std::string::npos) return true;
+            }
+            return false;
+        };
+        App startApp;
+        startApp.options_.noSave = true;
+        startApp.profile_ = Profile{};
+        startApp.shuttleSelected_ = SH_BATH;
+        startApp.profile_.stationIntegrity = 85;
+        startApp.startNewRun();
+        t.check(startApp.game.player.maxOxygen == 130 && startApp.game.player.oxygen == 130 &&
+                    startApp.game.player.energy == startApp.game.player.maxEnergy &&
+                    hasLogText(startApp.game, "штатном режиме"),
+                "Штатная станция даёт +10 кислорода на старте");
+        startApp.profile_.stationIntegrity = 60;
+        startApp.startNewRun();
+        t.check(startApp.game.player.maxOxygen == 120 && startApp.game.player.oxygen == 120 &&
+                    startApp.game.player.energy == startApp.game.player.maxEnergy,
+                "Рабочая станция не меняет стартовые ресурсы");
+        startApp.profile_.stationIntegrity = 43;
+        startApp.startNewRun();
+        t.check(startApp.game.player.maxOxygen == 105 && startApp.game.player.oxygen == 105 &&
+                    startApp.game.player.energy == startApp.game.player.maxEnergy - 1 &&
+                    hasLogText(startApp.game, "аварийном режиме"),
+                "Аварийная станция отнимает 15 кислорода и 1 энергию на старте");
+        startApp.profile_.stationIntegrity = 13;
+        startApp.startNewRun();
+        t.check(startApp.game.player.maxOxygen == 90 && startApp.game.player.oxygen == 90 &&
+                    startApp.game.player.energy == startApp.game.player.maxEnergy - 2 &&
+                    hasLogText(startApp.game, "критическом режиме"),
+                "Критическая станция отнимает 30 кислорода и 2 энергии на старте");
+
+        // End-of-dive wear and summary feedback.
+        App wearApp;
+        wearApp.options_.noSave = true;
+        wearApp.profile_ = Profile{};
+        wearApp.profile_.stationIntegrity = 60;
+        wearApp.profile_.bank = 0;
+        wearApp.game.sector = 4;
+        wearApp.game.carriedTritium = 100;
+        wearApp.screen_ = Screen::Play;
+        wearApp.finishRun(SummaryKind::Ascent);
+        t.check(wearApp.profile_.stationIntegrity == 51 && wearApp.profile_.bank == 70 &&
+                    wearApp.summary_.stationWear == 9 && wearApp.summary_.stationBefore == 60 &&
+                    wearApp.summary_.stationAfter == 51 &&
+                    wearApp.summary_.note.find("износ 9") != std::string::npos,
+                "Износ станции списывается после погружения и попадает в итоги");
+
+        App warnApp;
+        warnApp.options_.noSave = true;
+        warnApp.profile_ = Profile{};
+        warnApp.profile_.stationIntegrity = 54;
+        warnApp.profile_.bank = 0;
+        warnApp.game.sector = 1;
+        warnApp.game.carriedTritium = 0;
+        warnApp.screen_ = Screen::Play;
+        warnApp.finishRun(SummaryKind::Death);
+        t.check(warnApp.profile_.stationIntegrity == 45 &&
+                    warnApp.summary_.note.find("АВАРИЙНЫЙ РЕЖИМ") != std::string::npos,
+                "Переход станции в худший режим сообщается в итогах");
+
+        App patchApp;
+        patchApp.options_.noSave = true;
+        patchApp.profile_ = Profile{};
+        patchApp.profile_.stationIntegrity = 5;
+        patchApp.profile_.bank = 0;
+        patchApp.game.sector = 1;
+        patchApp.game.carriedTritium = 10;
+        patchApp.screen_ = Screen::Play;
+        patchApp.finishRun(SummaryKind::Ascent);
+        t.check(patchApp.summary_.kind == SummaryKind::Ascent && patchApp.profile_.stationIntegrity == 1 &&
+                    patchApp.profile_.bank == 4 && patchApp.summary_.stationPatched &&
+                    patchApp.summary_.note.find("аварийная заклейка") != std::string::npos,
+                "При нуле целостности станция экстренно заклеивается до 1% за 3 трития");
+
+        App poorPatchApp;
+        poorPatchApp.options_.noSave = true;
+        poorPatchApp.profile_ = Profile{};
+        poorPatchApp.profile_.stationIntegrity = 5;
+        poorPatchApp.profile_.bank = 0;
+        poorPatchApp.game.sector = 1;
+        poorPatchApp.game.carriedTritium = 4;
+        poorPatchApp.screen_ = Screen::Play;
+        poorPatchApp.finishRun(SummaryKind::Ascent);
+        t.check(poorPatchApp.summary_.kind == SummaryKind::StationLost &&
+                    poorPatchApp.profile_.stationIntegrity == STATION_INITIAL_INTEGRITY &&
+                    poorPatchApp.profile_.bank == 0,
+                "Двух трития на складе не хватает для аварийной заклейки — наступает Game Over");
+
+        App lostApp;
+        lostApp.options_.noSave = true;
+        Profile doomed;
+        doomed.bank = 0;
+        doomed.stationIntegrity = 5;
+        doomed.upgrades[SH_BATH] = {2, 2, 2, 1, 1, 1, 1};
+        doomed.lore.fill(true);
+        doomed.bestiary.fill(true);
+        doomed.runs = 12;
+        doomed.deaths = 3;
+        doomed.wins = 2;
+        doomed.extractions = 4;
+        doomed.bestDepth = 9;
+        doomed.totalExtracted = 500;
+        doomed.endingsMask = 7;
+        doomed.lastShuttle = SH_GEYSER;
+        doomed.abyssBest = 23;
+        doomed.abyssRuns = 3;
+        doomed.lavaBest = 300;
+        doomed.lavaRuns = 2;
+        doomed.coreBest = 10;
+        doomed.coreRuns = 1;
+        lostApp.profile_ = doomed;
+        lostApp.game.sector = 1;
+        lostApp.game.carriedTritium = 0;
+        lostApp.screen_ = Screen::Play;
+        lostApp.finishRun(SummaryKind::Ascent);
+        t.check(lostApp.summary_.kind == SummaryKind::StationLost && lostApp.screen_ == Screen::Summary &&
+                    lostApp.summary_.stationAfter == 0 && lostApp.summary_.title == "СТАНЦИЯ ПОТЕРЯНА",
+                "При нуле целостности без трития наступает полный Game Over");
+        bool wiped = lostApp.profile_.bank == 0 && lostApp.profile_.stationIntegrity == STATION_INITIAL_INTEGRITY &&
+                     loreUnlockedCount(lostApp.profile_) == 0 &&
+                     std::all_of(lostApp.profile_.bestiary.begin(), lostApp.profile_.bestiary.end(),
+                                 [](bool b) { return !b; }) &&
+                     lostApp.profile_.upgrades == Profile{}.upgrades && lostApp.profile_.runs == 0 &&
+                     lostApp.profile_.deaths == 0 && lostApp.profile_.wins == 0 &&
+                     lostApp.profile_.extractions == 0 && lostApp.profile_.bestDepth == 0 &&
+                     lostApp.profile_.totalExtracted == 0 && lostApp.profile_.endingsMask == 0 &&
+                     lostApp.profile_.lastShuttle == 0 && lostApp.profile_.abyssBest == 0 &&
+                     lostApp.profile_.abyssRuns == 0 && lostApp.profile_.lavaBest == 0 &&
+                     lostApp.profile_.lavaRuns == 0 && lostApp.profile_.coreBest == 0 &&
+                     lostApp.profile_.coreRuns == 0;
+        t.check(wiped, "Гибель станции стирает банк, улучшения, архив, бестиарий, концовки, рекорды и контракты");
+        lostApp.dispatchAction(ACT_SUMMARY_CONTINUE);
+        t.check(lostApp.screen_ == Screen::Menu, "После полного Game Over кнопка возвращает в главное меню");
+    }
+
     // --- Balance / bot diagnostics ----------------------------------------
-    t.report << "\n[12] Автопилот (диагностика баланса)\n";
+    t.report << "\n[13] Автопилот (диагностика баланса)\n";
     {
         Profile maxed;
         setAllUpgrades(maxed, {5, 5, 4, 4, 2, 3, 3});
@@ -2190,6 +2400,23 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.snapCamera();
     app.time_ = 7.6f;
     shot(app, directory, "20_oxygen_low");
+
+    // Full game over: the station collapses with no tritium left for an
+    // emergency patch, and the whole profile is wiped.
+    app.profile_ = Profile{};
+    app.applyRichProfile();
+    app.profile_.bank = 0;
+    app.profile_.stationIntegrity = 5;
+    app.contractIndex_ = -1;
+    app.shuttleSelected_ = SH_BATH;
+    app.options_.seed = 20261223ULL;
+    app.startNewRun();
+    app.game.carriedTritium = 0;
+    app.game.sector = 1;
+    app.overlay_ = Overlay::None;
+    app.finishRun(SummaryKind::Ascent);
+    app.time_ = 8.4f;
+    shot(app, directory, "21_station_lost");
 
     app.contractIndex_ = -1;
     app.setScreen(Screen::Menu);

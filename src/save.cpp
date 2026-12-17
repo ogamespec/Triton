@@ -65,6 +65,9 @@ bool loadProfile(Profile& profile, const std::string& path) {
         std::string key = trim(t.substr(0, eq));
         std::string val = trim(t.substr(eq + 1));
         if (key == "bank") profile.bank = std::max(0, parseInt(val, profile.bank));
+        else if (key == "station")
+            profile.stationIntegrity =
+                clampInt(parseInt(val, STATION_INITIAL_INTEGRITY), 1, STATION_MAX_INTEGRITY);
         else if (key == "upgrades") {
             auto v = parseIntList(val);
             for (auto& row : profile.upgrades) row.fill(0);
@@ -119,8 +122,9 @@ bool loadProfile(Profile& profile, const std::string& path) {
 bool saveProfile(const Profile& profile, const std::string& path) {
     std::ofstream out(path, std::ios::trunc);
     if (!out) return false;
-    out << "# TRITON profile v2\n";
+    out << "# TRITON profile v3\n";
     out << "bank=" << profile.bank << "\n";
+    out << "station=" << profile.stationIntegrity << "\n";
     out << "upgrades=";
     bool firstUpgrade = true;
     for (int sh = 0; sh < SHUTTLE_COUNT; ++sh) {

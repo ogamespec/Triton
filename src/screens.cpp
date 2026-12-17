@@ -287,19 +287,24 @@ void App::drawMenu() {
     }
 
     // Programme summary card.
-    Rect info{820, 474, 404, 174};
+    Rect info{820, 466, 404, 198};
     gfx_.panel(info, rgba(4, 15, 23, 230), pal::Border, true);
     gfx_.text(FontId::Pixel, 21, info.x + 16, info.y + 12, pal::Cyan, "ЖУРНАЛ ПРОГРАММЫ «ТРИТОН»");
     float ly = info.y + 44;
     gfx_.text(FontId::Pixel, 21, info.x + 18, ly, pal::Text, fmt("ТРИТИЙ НА СКЛАДЕ: %d", profile_.bank));
-    ly += 28;
+    ly += 27;
     gfx_.text(FontId::Pixel, 20, info.x + 18, ly, pal::Text,
               fmt("ПОГРУЖЕНИЙ: %d // ГЛУБИНА: %d / 9", profile_.runs, profile_.bestDepth));
     ly += 26;
     gfx_.text(FontId::Pixel, 20, info.x + 18, ly, pal::Text,
               fmt("АРХИВ: %d / 16 // КОНЦОВКИ: %d / 3", loreUnlockedCount(profile_), popcount3(profile_.endingsMask)));
     ly += 27;
-    gfx_.text(FontId::Pixel, 16, info.x + 18, ly, pal::TextDim,
+    const int menuIntegrity = clampInt(profile_.stationIntegrity, 0, STATION_MAX_INTEGRITY);
+    const StationTier menuTier = stationTier(menuIntegrity);
+    gfx_.text(FontId::Pixel, 19, info.x + 18, ly, stationTierColor(menuTier),
+              fmt("СТАНЦИЯ: %d%% // %s", menuIntegrity, stationTierName(menuTier)));
+    ly += 26;
+    gfx_.text(FontId::Pixel, 15, info.x + 18, ly, pal::TextDim,
               "СИГНАЛ ПЕРЕХВАЧЕН · БАЗА 02-В · СЕКТОР НЕКРОПОЛИС");
 
     gfx_.text(FontId::Pixel, 16, 56, 694, pal::TextMuted, "КСЕНОМОРФОЛОГИЯ / ЭКЗИСТЕНЦИАЛЬНЫЙ АНАЛИЗ · v1.0");
@@ -454,6 +459,14 @@ void App::drawHub() {
     gfx_.gradientRect(Rect{0, 0, 800, SCREEN_H}, rgba(2, 8, 14, 100), rgba(2, 8, 14, 0), true);
     drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.45f, 0.75f);
     gfx_.vignette(0.35f);
+    const int stationIntegrity = clampInt(profile_.stationIntegrity, 0, STATION_MAX_INTEGRITY);
+    const StationTier stationState = stationTier(stationIntegrity);
+    if (stationState == StationTier::Critical) {
+        const float pulse = 0.5f + 0.5f * std::sin(time_ * 3.4f);
+        gfx_.fillRect(Rect{0, 0, SCREEN_W, SCREEN_H}, rgba(150, 12, 28, 14 + static_cast<int>(pulse * 16.0f)));
+    } else if (stationState == StationTier::Emergency) {
+        gfx_.fillRect(Rect{0, 0, SCREEN_W, SCREEN_H}, rgba(120, 72, 12, 10));
+    }
 
     gfx_.text(FontId::Bold, 36, 48, 23, pal::White, "ОРБИТАЛЬНАЯ СТАНЦИЯ «КАЛЛИСТО-II»", TextAlign::Left, true);
     gfx_.text(FontId::Pixel, 21, 50, 72, pal::Cyan,
@@ -471,7 +484,8 @@ void App::drawHub() {
         while (fs > 11 && gfx_.textWidth(FontId::Pixel, fs, hubToast_) > 470.0f) --fs;
         gfx_.text(FontId::Pixel, fs, 808, 128, hubToastColor_, hubToast_, TextAlign::Right);
     } else {
-        gfx_.text(FontId::Pixel, 15, 808, 128, pal::TextMuted, "1–7 — ПОКУПКА · ←→ — ЧЕЛНОК", TextAlign::Right);
+        gfx_.text(FontId::Pixel, 15, 808, 128, pal::TextMuted, "1–7 — ПОКУПКА · R — РЕМОНТ · ←→ — ЧЕЛНОК",
+                  TextAlign::Right);
     }
 
     // Shuttle tabs: every shuttle has its own upgrade track.
@@ -536,26 +550,88 @@ void App::drawHub() {
         gfx_.hitRegion(r, ACT_HUB_UPGRADE + i, hubUnlocked && !maxed);
     }
 
-    // Station condition panel.
-    Rect st{48, 584, 760, 108};
-    gfx_.panel(st, rgba(5, 18, 27, 228), pal::Border, true);
-    gfx_.text(FontId::Pixel, 20, st.x + 16, st.y + 9, pal::Cyan, "СОСТОЯНИЕ СТАНЦИИ");
-    int energyPct = clampInt(18 + profile_.bank / 12, 18, 95);
-    struct BarData {
-        const char* label;
-        int pct;
-        Color color;
-    } bars[3] = {{"ЖИЗНЕОБЕСПЕЧЕНИЕ", 62, pal::Green},
-                 {"ЭНЕРГОСЕТЬ", energyPct, energyPct < 35 ? pal::Red : (energyPct < 60 ? pal::Amber : pal::Green)},
-                 {"КОРПУС", 71, pal::Cyan}};
-    for (int b = 0; b < 3; ++b) {
-        float bx = st.x + 16 + b * 244.0f;
-        gfx_.text(FontId::Pixel, 16, bx, st.y + 38, pal::TextDim,
-                  fmt("%s  %d%%", bars[b].label, bars[b].pct));
-        Rect bar{bx, st.y + 64, 224, 8};
+    // Station condition panel: one real integrity scale, its immediate effect
+    // on the next dive, the wear forecast and an interactive repair button.
+    {
+        Rect st{48, 578, 760, 124};
+        const Color stateColor = stationTierColor(stationState);
+        gfx_.panel(st, rgba(5, 18, 27, 232), withAlpha(stateColor, 180), true);
+        gfx_.fillRect(Rect{st.x, st.y, 4, st.h}, stateColor);
+        gfx_.text(FontId::Bold, 20, st.x + 18, st.y + 6, stateColor, "СОСТОЯНИЕ СТАНЦИИ", TextAlign::Left, true);
+        gfx_.text(FontId::Bold, 18, st.right() - 16, st.y + 8, stateColor, stationTierName(stationState),
+                  TextAlign::Right);
+
+        if (stationState == StationTier::Critical) {
+            const float pulse = 0.5f + 0.5f * std::sin(time_ * 4.2f);
+            gfx_.glow(st.x + 110, st.y + 43, 150.0f,
+                      withAlpha(pal::Red, 18 + static_cast<int>(pulse * 22.0f)), 1.0f);
+        }
+        gfx_.text(FontId::Bold, 24, st.x + 18, st.y + 29, stateColor, fmt("ЦЕЛОСТНОСТЬ %d%%", stationIntegrity),
+                  TextAlign::Left, true);
+
+        Rect bar{st.x + 16, st.y + 61, 434, 14};
         gfx_.fillRect(bar, rgba(8, 28, 38, 255));
-        gfx_.fillRect(Rect{bar.x, bar.y, bar.w * bars[b].pct / 100.0f, bar.h}, bars[b].color);
+        gfx_.fillRect(Rect{bar.x, bar.y, bar.w * stationIntegrity / 100.0f, bar.h}, stateColor);
+        for (int tick : {STATION_CRITICAL_MIN, STATION_EMERGENCY_MIN, STATION_STABLE_MIN}) {
+            float tx = bar.x + bar.w * tick / 100.0f;
+            gfx_.fillRect(Rect{tx, bar.y, 1.0f, bar.h}, rgba(2, 9, 15, 190));
+        }
         gfx_.rectOutline(bar, pal::Border, 1.0f);
+
+        Color effectColor = pal::TextDim;
+        std::string effectText;
+        switch (stationState) {
+            case StationTier::Stable:
+                effectColor = pal::Green;
+                effectText = fmt("ЭФФЕКТ: +%d К ЗАПАСУ КИСЛОРОДА", STATION_STABLE_OXYGEN);
+                break;
+            case StationTier::Working:
+                effectText = "ЭФФЕКТ: БЕЗ ШТРАФОВ И БОНУСОВ";
+                break;
+            case StationTier::Emergency:
+                effectColor = pal::Amber;
+                effectText = fmt("ЭФФЕКТ: −%d КИСЛОРОДА · −%d ЭНЕРГИИ", STATION_EMERGENCY_OXYGEN,
+                                 STATION_EMERGENCY_ENERGY);
+                break;
+            case StationTier::Critical:
+                effectColor = pal::Red;
+                effectText = fmt("ЭФФЕКТ: −%d КИСЛОРОДА · −%d ЭНЕРГИИ", STATION_CRITICAL_OXYGEN,
+                                 STATION_CRITICAL_ENERGY);
+                break;
+            case StationTier::Collapsed:
+                effectColor = pal::Red;
+                effectText = "СТАНЦИЯ УНИЧТОЖЕНА";
+                break;
+        }
+        gfx_.text(FontId::Regular, 16, st.x + 18, st.y + 79, effectColor, effectText);
+
+        const bool collapseThreat = stationState == StationTier::Critical &&
+                                    stationIntegrity <= stationMinWear() &&
+                                    profile_.bank < STATION_REPAIR_COST;
+        if (collapseThreat) {
+            gfx_.text(FontId::Regular, 16, st.x + 18, st.y + 98, pal::Red,
+                      "БЕЗ РЕМОНТА СЛЕДУЮЩИЙ СПУСК МОЖЕТ СТАТЬ ПОСЛЕДНИМ");
+        } else {
+            gfx_.text(FontId::Regular, 16, st.x + 18, st.y + 98, pal::TextDim,
+                      fmt("ИЗНОС: %d + ГЛУБИНА (%d–%d) · ГИБЕЛЬ +%d", STATION_WEAR_BASE, 1,
+                          STATION_WEAR_DEPTH_CAP, STATION_WEAR_DEATH));
+        }
+
+        const int missing = STATION_MAX_INTEGRITY - stationIntegrity;
+        const int affordablePoints = std::max(0, profile_.bank) / STATION_REPAIR_COST;
+        const int repairAmount =
+            std::min({STATION_REPAIR_STEP, std::max(0, missing), affordablePoints});
+        const int repairCost = repairAmount * STATION_REPAIR_COST;
+        const bool canRepair = repairAmount > 0;
+        std::string repairLabel;
+        if (missing <= 0) repairLabel = "ЦЕЛОСТНОСТЬ 100%";
+        else if (repairAmount <= 0) repairLabel = fmt("НУЖНО %d ТРИТИЯ", STATION_REPAIR_COST);
+        else repairLabel = fmt("РЕМОНТ +%d · %d ТРИТИЯ", repairAmount, repairCost);
+        gfx_.button(Rect{st.x + 476, st.y + 38, 268, 42}, repairLabel, ACT_HUB_REPAIR, ButtonStyle::Primary,
+                    canRepair, 18);
+        gfx_.text(FontId::Regular, 16, st.x + 610, st.y + 87, canRepair ? pal::CyanBright : pal::TextDim,
+                  fmt("%d ТРИТИЯ = +1%% · [R]", STATION_REPAIR_COST),
+                  TextAlign::Center);
     }
 
     // Dossier panel.
@@ -912,8 +988,11 @@ void App::drawHelp() {
         "У каждого челнока свои [Q] и [X]: щит, рывок, маскировка, лечение или термозалп. Ульта требует полного "
         "заряда, который растёт каждый ход, за убийства, полученный урон и применение [Q].",
         "На девятом секторе Пожиратель Глубин охраняет Сердце Тритона. Победите его и сделайте выбор.",
-        "Улучшения в доке «Каллисто-II» покупаются отдельно для каждого челнока и остаются навсегда. Новые челноки "
-        "открываются за глубину, хроники, завершённые погружения и концовки.",
+        "Улучшения в доке «Каллисто-II» покупаются отдельно для каждого челнока и сохраняются до гибели станции. "
+        "Новые челноки открываются за глубину, хроники, завершённые погружения и концовки.",
+        "Целостность станции падает каждым погружением: износ = 5 + глубина (до 9), гибель добавляет +3. В доке "
+        "чините станцию клавишей R: 3 трития = +1%. Ниже 50% начинаются штрафы к кислороду и энергии, ниже 25% — "
+        "критический режим. На нуле «Каллисто-II» гибнет и стирает весь прогресс.",
         "«Бездна» — контракт транспортного конвоя, доступный после всех трёх концовок: биомы повторяются бесконечно, "
         "каждый круг опаснее, а рекорд глубины хранится в профиле.",
         "Транспортный конвой приходит в док ежедневно на полчаса. Его событие и таймеры — на главной справа вверху; "

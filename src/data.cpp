@@ -946,6 +946,62 @@ int upgradeCost(int upgradeId, int currentLevel) {
     return defs[upgradeId].baseCost + defs[upgradeId].costStep * currentLevel;
 }
 
+StationTier stationTier(int integrity) {
+    if (integrity <= 0) return StationTier::Collapsed;
+    if (integrity < STATION_CRITICAL_MIN) return StationTier::Critical;
+    if (integrity < STATION_EMERGENCY_MIN) return StationTier::Emergency;
+    if (integrity < STATION_STABLE_MIN) return StationTier::Working;
+    return StationTier::Stable;
+}
+
+const char* stationTierName(StationTier tier) {
+    switch (tier) {
+        case StationTier::Stable: return "ШТАТНЫЙ РЕЖИМ";
+        case StationTier::Working: return "РАБОЧИЙ РЕЖИМ";
+        case StationTier::Emergency: return "АВАРИЙНЫЙ РЕЖИМ";
+        case StationTier::Critical: return "КРИТИЧЕСКИЙ РЕЖИМ";
+        case StationTier::Collapsed: return "КОЛЛАПС";
+    }
+    return "КОЛЛАПС";
+}
+
+Color stationTierColor(StationTier tier) {
+    switch (tier) {
+        case StationTier::Stable: return pal::Green;
+        case StationTier::Working: return pal::Cyan;
+        case StationTier::Emergency: return pal::Amber;
+        case StationTier::Critical: return pal::Red;
+        case StationTier::Collapsed: return pal::Crimson;
+    }
+    return pal::Red;
+}
+
+int stationWear(int sectorReached, bool died) {
+    return STATION_WEAR_BASE + clampInt(sectorReached, 1, STATION_WEAR_DEPTH_CAP) +
+           (died ? STATION_WEAR_DEATH : 0);
+}
+
+int stationMinWear() {
+    return STATION_WEAR_BASE + 1;
+}
+
+int stationOxygenDelta(int integrity) {
+    switch (stationTier(integrity)) {
+        case StationTier::Stable: return STATION_STABLE_OXYGEN;
+        case StationTier::Emergency: return -STATION_EMERGENCY_OXYGEN;
+        case StationTier::Critical: return -STATION_CRITICAL_OXYGEN;
+        default: return 0;
+    }
+}
+
+int stationEnergyDelta(int integrity) {
+    switch (stationTier(integrity)) {
+        case StationTier::Emergency: return -STATION_EMERGENCY_ENERGY;
+        case StationTier::Critical: return -STATION_CRITICAL_ENERGY;
+        default: return 0;
+    }
+}
+
 const ModifierDef& modDef(int id) {
     const auto& defs = modDefs();
     if (id < 0 || id >= static_cast<int>(defs.size())) return defs[0];

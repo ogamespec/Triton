@@ -1408,8 +1408,10 @@ void App::drawPlay() {
 // ---------------------------------------------------------------------------
 
 void App::drawSummary() {
+    const bool stationLost = summary_.kind == SummaryKind::StationLost;
     SDL_Texture* bg = gfx_.titleBg();
-    if (summary_.mode == GameMode::LavaReefs && gfx_.lavaBg()) bg = gfx_.lavaBg();
+    if (stationLost && gfx_.stationBg()) bg = gfx_.stationBg();
+    else if (summary_.mode == GameMode::LavaReefs && gfx_.lavaBg()) bg = gfx_.lavaBg();
     gfx_.drawBackground(bg, 0.58f);
     gfx_.backdrop(0.2f);
     drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.45f, 0.8f);
@@ -1419,8 +1421,9 @@ void App::drawSummary() {
     gfx_.glow(p.cx(), p.cy(), 480.0f, withAlpha(summary_.color, 26), 1.0f);
     gfx_.panel(p, rgba(4, 15, 23, 244), pal::BorderHi, true);
     gfx_.text(FontId::Pixel, 20, p.x + 34, p.y + 20, pal::TextDim,
-              summary_.mode == GameMode::Campaign ? "ПРОТОКОЛ ПОГРУЖЕНИЯ // ЗАВЕРШЁН"
-                                                 : "ПРОТОКОЛ КОНТРАКТА // ЗАВЕРШЁН");
+              stationLost ? "ПРОТОКОЛ СТАНЦИИ // АВАРИЯ"
+                          : (summary_.mode == GameMode::Campaign ? "ПРОТОКОЛ ПОГРУЖЕНИЯ // ЗАВЕРШЁН"
+                                                                 : "ПРОТОКОЛ КОНТРАКТА // ЗАВЕРШЁН"));
     gfx_.text(FontId::Bold, 54, p.x + 32, p.y + 42, summary_.color, summary_.title, TextAlign::Left, true);
     gfx_.text(FontId::Pixel, 26, p.x + 34, p.y + 108, pal::Amber, summary_.subtitle, TextAlign::Left, true);
     gfx_.fillRect(Rect{p.x + 32, p.y + 144, p.w - 64, 1}, withAlpha(pal::Border, 210));
@@ -1444,7 +1447,10 @@ void App::drawSummary() {
         boxes[i].label = label;
         boxes[i].value = value;
     };
-    if (summary_.mode == GameMode::Abyss) {
+    if (stationLost) {
+        // No run statistics here: the whole profile (archive included) has
+        // already been reset, so the only message is the loss itself.
+    } else if (summary_.mode == GameMode::Abyss) {
         setBox(0, "СЕКТОР БЕЗДНЫ", fmt("%02d", summary_.sector));
         setBox(1, "ТРИТИЙ В ТРЮМЕ", fmt("%d", summary_.carried));
         setBox(2, "ВЫНЕСЕНО НА БАЗУ", fmt("%d (%d%%)", summary_.banked, summary_.bankPercent));
@@ -1473,17 +1479,30 @@ void App::drawSummary() {
         setBox(4, "ПОВЕРЖЕНО ВРАГОВ", fmt("%d", summary_.kills));
         setBox(5, "ХРОНИК ОТКРЫТО", fmt("%d", summary_.loreFound));
     }
-    for (int i = 0; i < 6; ++i) {
-        int col = i % 3, row = i / 3;
-        Rect bx{p.x + 34 + col * 296.0f, statsY + row * 50.0f, 278.0f, 42.0f};
-        gfx_.fillRect(bx, rgba(3, 12, 19, 232));
-        gfx_.rectOutline(bx, pal::Border, 1.0f);
-        gfx_.text(FontId::Pixel, 16, bx.x + 12, bx.y + 7, pal::TextDim, boxes[i].label);
-        gfx_.text(FontId::Pixel, 23, bx.right() - 12, bx.y + 8, pal::White, boxes[i].value, TextAlign::Right, true);
+    if (stationLost) {
+        Rect r{p.x + 34, statsY, p.w - 68, 78};
+        gfx_.fillRect(r, rgba(36, 9, 16, 232));
+        gfx_.rectOutline(r, pal::Crimson, 1.0f);
+        gfx_.fillRect(Rect{r.x, r.y, 4, r.h}, pal::Red);
+        gfx_.text(FontId::Bold, 28, r.cx(), r.y + 10, pal::Red, "ВЕСЬ ПРОГРЕСС СТЁРТ", TextAlign::Center, true);
+        gfx_.text(FontId::Pixel, 16, r.cx(), r.y + 49, pal::Amber,
+                  "ТРИТИЙ · УЛУЧШЕНИЯ · ХРОНИКИ · БЕСТИАРИЙ · КОНЦОВКИ · КОНТРАКТЫ · РЕКОРДЫ",
+                  TextAlign::Center);
+    } else {
+        for (int i = 0; i < 6; ++i) {
+            int col = i % 3, row = i / 3;
+            Rect bx{p.x + 34 + col * 296.0f, statsY + row * 50.0f, 278.0f, 42.0f};
+            gfx_.fillRect(bx, rgba(3, 12, 19, 232));
+            gfx_.rectOutline(bx, pal::Border, 1.0f);
+            gfx_.text(FontId::Pixel, 16, bx.x + 12, bx.y + 7, pal::TextDim, boxes[i].label);
+            gfx_.text(FontId::Pixel, 23, bx.right() - 12, bx.y + 8, pal::White, boxes[i].value, TextAlign::Right,
+                      true);
+        }
     }
 
-    gfx_.button(Rect{p.cx() - 190, p.y + p.h - 66, 380, 44}, "В ДОК «КАЛЛИСТО-II» [Enter]", ACT_SUMMARY_CONTINUE,
-                ButtonStyle::Primary, true, 21);
+    gfx_.button(Rect{p.cx() - 190, p.y + p.h - 66, 380, 44},
+                stationLost ? "НАЧАТЬ ЗАНОВО [Enter]" : "В ДОК «КАЛЛИСТО-II» [Enter]", ACT_SUMMARY_CONTINUE,
+                stationLost ? ButtonStyle::Danger : ButtonStyle::Primary, true, 21);
 }
 
 // ---------------------------------------------------------------------------

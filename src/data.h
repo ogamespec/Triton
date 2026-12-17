@@ -27,6 +27,36 @@ constexpr int OXYGEN_POCKET_REFILL = 20;
 constexpr int OXYGEN_POCKET_MIN_CHARGES = 2;
 constexpr int OXYGEN_POCKET_MAX_CHARGES = 3;
 
+// Station condition is a meta-progression timer. Every completed dive wears
+// the station down; tritium brought back to the dock can repair it. A low
+// condition changes the next dive's starting resources, and an unrepaired
+// station at zero ends the whole campaign.
+constexpr int STATION_MAX_INTEGRITY = 100;
+constexpr int STATION_INITIAL_INTEGRITY = 35;
+constexpr int STATION_REPAIR_STEP = 10;
+constexpr int STATION_REPAIR_COST = 3;  // tritium per 1% of integrity
+constexpr int STATION_WEAR_BASE = 5;
+constexpr int STATION_WEAR_DEPTH_CAP = 9;
+constexpr int STATION_WEAR_DEATH = 3;
+constexpr int STATION_STABLE_MIN = 75;
+constexpr int STATION_EMERGENCY_MIN = 50;
+constexpr int STATION_CRITICAL_MIN = 25;
+constexpr int STATION_STABLE_OXYGEN = 10;
+constexpr int STATION_EMERGENCY_OXYGEN = 15;
+constexpr int STATION_CRITICAL_OXYGEN = 30;
+constexpr int STATION_EMERGENCY_ENERGY = 1;
+constexpr int STATION_CRITICAL_ENERGY = 2;
+
+enum class StationTier : uint8_t { Collapsed = 0, Critical, Emergency, Working, Stable };
+
+StationTier stationTier(int integrity);
+const char* stationTierName(StationTier tier);
+Color stationTierColor(StationTier tier);
+int stationWear(int sectorReached, bool died);
+int stationMinWear();
+int stationOxygenDelta(int integrity);
+int stationEnergyDelta(int integrity);
+
 enum ShuttleId : int {
     SH_BATH = 0,
     SH_DRAGONFLY,

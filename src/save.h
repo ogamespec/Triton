@@ -7,6 +7,7 @@ namespace triton {
 
 struct Profile {
     int bank = 0;
+    int stationIntegrity = STATION_INITIAL_INTEGRITY;
     // Upgrades are bought separately for every shuttle (shuttle id, upgrade id).
     std::array<std::array<int, U_COUNT>, SHUTTLE_COUNT> upgrades{};
     std::array<bool, 16> lore{};
