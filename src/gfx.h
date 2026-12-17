@@ -131,7 +131,8 @@ private:
         stbtt_fontinfo info{};
         int ascent = 0, descent = 0, lineGap = 0;
         bool valid = false;
-        bool crisp = false;
+        // Horizontal stretch for fonts whose native advance is too condensed.
+        float widthScale = 1.0f;
     };
     struct Glyph {
         SDL_Texture* tex = nullptr;

@@ -279,7 +279,7 @@ CMakeLists.txt          конфигурация сборки, FetchContent SDL3
 CMakePresets.json       пресеты VS2026 / Release / Debug
 build.cmd               скрипт сборки (release/debug/clean)
 assets/
-  fonts/                Play (Regular/Bold), Handjet + тексты лицензий SIL OFL
+  fonts/                Play (Regular/Bold), Handjet UI + тексты лицензий SIL OFL
   images/               title_bg, station_bg, transport_bg и lava_bg (подготовлены из арта design/)
 design/                 исходные материалы дизайна
 src/
@@ -351,6 +351,9 @@ src/
   `размер × масштаб окна` и выводятся 1:1, поэтому текст не проходит через nearest-neighbor увеличение; спрайты и
   плитки по-прежнему используют nearest-neighbor, а мышь пересчитывается в логические координаты с учётом DPI и
   letterbox.
+- Шрифт интерфейса Handjet — статический экземпляр вариативного Handjet с осями `wght=550`, `ELGR=2`, `ELSH=6.9`.
+  Он растрируется с антиалиасингом и горизонтальным растяжением 1.15 (`FontFace::widthScale`), поэтому пиксельные
+  надписи выглядят мягче и пропорциональнее. Play Regular/Bold отвечают за основной текст, заголовки и кнопки.
 - FOV считается трассировкой 720 лучей с шагом 0.08 клетки; враги используют поле BFS-расстояний от игрока и
   обновляют его раз в ход, что даёт быстрый и предсказуемый поиск пути.
 - Улучшения хранятся матрицей `Profile::upgrades[челнок][модуль]` (5 × 7) и сериализуются одной строкой из 35 чисел;
@@ -416,8 +419,8 @@ src/
 
 ## Лицензии и благодарности
 
-- Шрифты **Play** (Jonas Hecksher) и **Handjet** (Rosetta Leung, David Březina) распространяются по SIL Open Font
-  License 1.1; тексты лицензий лежат в `assets/fonts/`.
+- Шрифты **Play** (Jonas Hecksher) и **Handjet** (Rosetta Leung, David Březina; статический UI-экземпляр) распространяются
+  по SIL Open Font License 1.1; тексты лицензий лежат в `assets/fonts/`.
 - **stb_truetype** — public domain / MIT (Sean Barrett).
 - **SDL 3.4.22** — zlib license (libsdl.org).
 - Фоны меню, станции, транспортного конвоя и Лавовых рифов подготовлены из иллюстраций, предоставленных в папке

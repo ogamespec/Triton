@@ -557,8 +557,8 @@ void App::drawHub() {
         const Color stateColor = stationTierColor(stationState);
         gfx_.panel(st, rgba(5, 18, 27, 232), withAlpha(stateColor, 180), true);
         gfx_.fillRect(Rect{st.x, st.y, 4, st.h}, stateColor);
-        gfx_.text(FontId::Bold, 20, st.x + 18, st.y + 6, stateColor, "СОСТОЯНИЕ СТАНЦИИ", TextAlign::Left, true);
-        gfx_.text(FontId::Bold, 18, st.right() - 16, st.y + 8, stateColor, stationTierName(stationState),
+        gfx_.text(FontId::Pixel, 20, st.x + 16, st.y + 8, stateColor, "СОСТОЯНИЕ СТАНЦИИ");
+        gfx_.text(FontId::Pixel, 19, st.right() - 16, st.y + 8, stateColor, stationTierName(stationState),
                   TextAlign::Right);
 
         if (stationState == StationTier::Critical) {
@@ -566,8 +566,7 @@ void App::drawHub() {
             gfx_.glow(st.x + 110, st.y + 43, 150.0f,
                       withAlpha(pal::Red, 18 + static_cast<int>(pulse * 22.0f)), 1.0f);
         }
-        gfx_.text(FontId::Bold, 24, st.x + 18, st.y + 29, stateColor, fmt("ЦЕЛОСТНОСТЬ %d%%", stationIntegrity),
-                  TextAlign::Left, true);
+        gfx_.text(FontId::Pixel, 24, st.x + 16, st.y + 31, stateColor, fmt("ЦЕЛОСТНОСТЬ %d%%", stationIntegrity));
 
         Rect bar{st.x + 16, st.y + 61, 434, 14};
         gfx_.fillRect(bar, rgba(8, 28, 38, 255));
@@ -603,16 +602,16 @@ void App::drawHub() {
                 effectText = "СТАНЦИЯ УНИЧТОЖЕНА";
                 break;
         }
-        gfx_.text(FontId::Regular, 16, st.x + 18, st.y + 79, effectColor, effectText);
+        gfx_.text(FontId::Pixel, 17, st.x + 16, st.y + 78, effectColor, effectText);
 
         const bool collapseThreat = stationState == StationTier::Critical &&
                                     stationIntegrity <= stationMinWear() &&
                                     profile_.bank < STATION_REPAIR_COST;
         if (collapseThreat) {
-            gfx_.text(FontId::Regular, 16, st.x + 18, st.y + 98, pal::Red,
+            gfx_.text(FontId::Pixel, 16, st.x + 16, st.y + 98, pal::Red,
                       "БЕЗ РЕМОНТА СЛЕДУЮЩИЙ СПУСК МОЖЕТ СТАТЬ ПОСЛЕДНИМ");
         } else {
-            gfx_.text(FontId::Regular, 16, st.x + 18, st.y + 98, pal::TextDim,
+            gfx_.text(FontId::Pixel, 16, st.x + 16, st.y + 98, pal::TextDim,
                       fmt("ИЗНОС: %d + ГЛУБИНА (%d–%d) · ГИБЕЛЬ +%d", STATION_WEAR_BASE, 1,
                           STATION_WEAR_DEPTH_CAP, STATION_WEAR_DEATH));
         }
@@ -629,7 +628,7 @@ void App::drawHub() {
         else repairLabel = fmt("РЕМОНТ +%d · %d ТРИТИЯ", repairAmount, repairCost);
         gfx_.button(Rect{st.x + 476, st.y + 38, 268, 42}, repairLabel, ACT_HUB_REPAIR, ButtonStyle::Primary,
                     canRepair, 18);
-        gfx_.text(FontId::Regular, 16, st.x + 610, st.y + 87, canRepair ? pal::CyanBright : pal::TextDim,
+        gfx_.text(FontId::Pixel, 16, st.x + 610, st.y + 87, canRepair ? pal::CyanBright : pal::TextDim,
                   fmt("%d ТРИТИЯ = +1%% · [R]", STATION_REPAIR_COST),
                   TextAlign::Center);
     }

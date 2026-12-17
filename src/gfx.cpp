@@ -68,12 +68,14 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
     struct FontSpec {
         FontId id;
         const char* file;
-        bool crisp;
+        float widthScale;
     };
+    // Handjet is a modular, very condensed font; the UI instance is the
+    // medium-weight, fine-grid, rounded variant and is widened slightly.
     const FontSpec specs[3] = {
-        {FontId::Regular, "fonts/Play-Regular.ttf", false},
-        {FontId::Bold, "fonts/Play-Bold.ttf", false},
-        {FontId::Pixel, "fonts/Handjet.ttf", true},
+        {FontId::Regular, "fonts/Play-Regular.ttf", 1.0f},
+        {FontId::Bold, "fonts/Play-Bold.ttf", 1.0f},
+        {FontId::Pixel, "fonts/Handjet.ttf", 1.15f},
     };
     for (const auto& spec : specs) {
         std::string path = joinPath(assetDir_, spec.file);
@@ -93,7 +95,7 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
         }
         stbtt_GetFontVMetrics(&face.info, &face.ascent, &face.descent, &face.lineGap);
         face.valid = true;
-        face.crisp = spec.crisp;
+        face.widthScale = spec.widthScale;
     }
 
     // Glow, vignette, backgrounds.
@@ -516,17 +518,17 @@ Gfx::Glyph& Gfx::glyph(FontId font, int size, uint32_t codepoint) {
         return res.first->second;
     }
     float scale = stbtt_ScaleForPixelHeight(&f.info, static_cast<float>(raster64) / 64.0f);
+    float scaleX = scale * f.widthScale;
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-    stbtt_GetCodepointBitmapBox(&f.info, codepoint, scale, scale, &x0, &y0, &x1, &y1);
+    stbtt_GetCodepointBitmapBox(&f.info, codepoint, scaleX, scale, &x0, &y0, &x1, &y1);
     if (x1 > x0 && y1 > y0) {
         int w = x1 - x0, h = y1 - y0;
         if (w > 0 && h > 0) {
             std::vector<unsigned char> bmp(static_cast<size_t>(w) * h, 0);
-            stbtt_MakeCodepointBitmap(&f.info, bmp.data(), w, h, w, scale, scale, codepoint);
+            stbtt_MakeCodepointBitmap(&f.info, bmp.data(), w, h, w, scaleX, scale, codepoint);
             PixelArt art(w, h);
             for (int i = 0; i < w * h; ++i) {
                 int a = bmp[i];
-                if (f.crisp) a = a > 86 ? 255 : 0;
                 art.px[i] = packRGBA(rgba(255, 255, 255, a));
             }
             g.tex = artToTexture(art, false);
@@ -545,6 +547,7 @@ float Gfx::textWidth(FontId font, int size, const std::string& s) {
     FontFace& f = fonts_[static_cast<int>(font)];
     if (!f.valid || s.empty()) return 0.0f;
     float scale = fontScale(font, size);
+    float scaleX = scale * f.widthScale;
     float maxW = 0.0f;
     size_t i = 0;
     float w = 0.0f;
@@ -557,10 +560,10 @@ float Gfx::textWidth(FontId font, int size, const std::string& s) {
             prev = 0;
             continue;
         }
-        if (prev) w += stbtt_GetCodepointKernAdvance(&f.info, prev, cp) * scale;
+        if (prev) w += stbtt_GetCodepointKernAdvance(&f.info, prev, cp) * scaleX;
         int adv = 0, lsb = 0;
         stbtt_GetCodepointHMetrics(&f.info, cp, &adv, &lsb);
-        w += adv * scale;
+        w += adv * scaleX;
         prev = cp;
     }
     maxW = std::max(maxW, w);
@@ -580,6 +583,7 @@ int Gfx::text(FontId font, int size, float x, float y, Color color, const std::s
     FontFace& f = fonts_[static_cast<int>(font)];
     if (!f.valid || s.empty()) return 0;
     float scale = fontScale(font, size);
+    float scaleX = scale * f.widthScale;
     float drawScale = pixelScale_;
     int ascent = static_cast<int>(std::lround(f.ascent * scale * drawScale));
     int step = static_cast<int>(std::lround(lineStep(font, size)));
@@ -602,7 +606,7 @@ int Gfx::text(FontId font, int size, float x, float y, Color color, const std::s
         size_t i = 0;
         while (i < line.size()) {
             uint32_t cp = utf8Next(line, i);
-            if (prev) pen += stbtt_GetCodepointKernAdvance(&f.info, prev, cp) * scale * drawScale;
+            if (prev) pen += stbtt_GetCodepointKernAdvance(&f.info, prev, cp) * scaleX * drawScale;
             Glyph& g = glyph(font, size, cp);
             if (g.hasBitmap && g.tex) {
                 SDL_FRect dst{ (static_cast<float>(std::lround(pen)) + g.xoff) / drawScale,
@@ -615,7 +619,7 @@ int Gfx::text(FontId font, int size, float x, float y, Color color, const std::s
             }
             int adv = 0, lsb = 0;
             stbtt_GetCodepointHMetrics(&f.info, cp, &adv, &lsb);
-            pen += adv * scale * drawScale;
+            pen += adv * scaleX * drawScale;
             prev = cp;
         }
     };
