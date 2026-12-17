@@ -37,12 +37,11 @@ inline float nextNoise(uint32_t& state) {
 // Voices
 // ---------------------------------------------------------------------------
 
-enum VoiceType : uint8_t { V_PAD = 0, V_PLUCK, V_BASS, V_THUMP, V_LEAD };
-enum PluckShape : uint8_t { P_GLASS = 0, P_MALLET, P_BELL };
-enum EventKind : uint8_t { EV_GLASS = 0, EV_MALLET, EV_BELL, EV_THUMP, EV_BASSPULSE, EV_LEAD, EV_KIND_COUNT };
+enum VoiceType : uint8_t { V_PAD = 0, V_ARP, V_SHIMMER, V_BASS, V_THUMP, V_LEAD };
+enum EventKind : uint8_t { EV_ARP = 0, EV_SHIMMER, EV_THUMP, EV_BASSPULSE, EV_LEAD, EV_KIND_COUNT };
 
 struct Voice {
-    uint8_t type = V_PLUCK;
+    uint8_t type = V_ARP;
     uint8_t shape = 0;
     double start = 0.0;
     double dur = 1.0;
@@ -64,6 +63,18 @@ struct Voice {
     float glideRate = 14.0f;
     float noiseLp = 0.0f;
     uint32_t noiseState = 0x9e3779b9u;
+};
+
+// One-cycle wavetables shared by all voices of a track. Keeping the tonal
+// layers in small tables makes the soundtrack cheap enough to render on the
+// main thread alongside the game.
+struct ToneTables {
+    std::array<float, kTableSize + 1> pad{};
+    std::array<float, kTableSize + 1> air{};
+    std::array<float, kTableSize + 1> lead{};
+    std::array<float, kTableSize + 1> bass{};
+    std::array<float, kTableSize + 1> synth{};
+    std::array<float, kTableSize + 1> shimmer{};
 };
 
 // Attack, optional exponential decay to a sustain level, then a smooth release.
@@ -91,8 +102,7 @@ float tableSample(const float* table, double phase) {
     return a + (table[i + 1] - a) * frac;
 }
 
-float voiceSample(Voice& v, double age, const float* padTable, const float* airTable, const float* leadTable,
-                  const float* bassTable) {
+float voiceSample(Voice& v, double age, const ToneTables& tables) {
     const double lfo = 2.0 * kPi * (v.lfoRate * age) + v.lfoPhase;
     const float lfoSin = (v.pitchDepth != 0.0f || v.ampDepth != 0.0f) ? static_cast<float>(std::sin(lfo)) : 0.0f;
     switch (v.type) {
@@ -101,7 +111,17 @@ float voiceSample(Voice& v, double age, const float* padTable, const float* airT
             if (v.pitchDepth != 0.0f) inc *= 1.0 + v.pitchDepth * lfoSin;
             v.phase += inc;
             if (v.phase >= 1.0) v.phase -= 1.0;
-            const float* table = v.shape == 0 ? padTable : airTable;
+            const float* table = (v.shape == 0 ? tables.pad : tables.air).data();
+            return tableSample(table, v.phase) * (1.0f + v.ampDepth * lfoSin);
+        }
+        case V_ARP:
+        case V_SHIMMER: {
+            // Analogue-style detuned synth notes with a slow chorus LFO.
+            double inc = v.step;
+            if (v.pitchDepth != 0.0f) inc *= 1.0 + v.pitchDepth * lfoSin;
+            v.phase += inc;
+            if (v.phase >= 1.0) v.phase -= 1.0;
+            const float* table = (v.type == V_ARP ? tables.synth : tables.shimmer).data();
             return tableSample(table, v.phase) * (1.0f + v.ampDepth * lfoSin);
         }
         case V_LEAD: {
@@ -109,32 +129,12 @@ float voiceSample(Voice& v, double age, const float* padTable, const float* airT
             if (v.pitchDepth != 0.0f) inc *= 1.0 + v.pitchDepth * lfoSin;
             v.phase += inc;
             if (v.phase >= 1.0) v.phase -= 1.0;
-            return tableSample(leadTable, v.phase) * (1.0f + v.ampDepth * lfoSin);
+            return tableSample(tables.lead.data(), v.phase) * (1.0f + v.ampDepth * lfoSin);
         }
         case V_BASS: {
             v.phase += v.step;
             if (v.phase >= 1.0) v.phase -= 1.0;
-            return tableSample(bassTable, v.phase);
-        }
-        case V_PLUCK: {
-            v.phase += v.step;
-            if (v.phase >= 1.0) v.phase -= 1.0;
-            const double th = 2.0 * kPi * v.phase;
-            const double x = age - v.attack;
-            float s = static_cast<float>(std::sin(th));
-            if (v.shape == P_GLASS) {
-                s += 0.30f * static_cast<float>(std::exp(-x * 2.4)) * static_cast<float>(std::sin(2.004 * th + 0.3));
-                s += 0.12f * static_cast<float>(std::exp(-x * 4.8)) * static_cast<float>(std::sin(3.012 * th + 0.7));
-                s += 0.05f * static_cast<float>(std::exp(-x * 8.5)) * static_cast<float>(std::sin(4.21 * th + 0.2));
-            } else if (v.shape == P_MALLET) {
-                s += 0.22f * static_cast<float>(std::exp(-x * 7.0)) * static_cast<float>(std::sin(3.94 * th + 0.2));
-                s += 0.06f * static_cast<float>(std::exp(-x * 16.0)) * static_cast<float>(std::sin(9.35 * th + 0.5));
-            } else {
-                s += 0.36f * static_cast<float>(std::exp(-x * 1.4)) * static_cast<float>(std::sin(2.76 * th + 0.4));
-                s += 0.15f * static_cast<float>(std::exp(-x * 2.9)) * static_cast<float>(std::sin(5.40 * th + 0.9));
-                s += 0.065f * static_cast<float>(std::exp(-x * 5.5)) * static_cast<float>(std::sin(8.93 * th + 0.3));
-            }
-            return s * 0.72f;
+            return tableSample(tables.bass.data(), v.phase);
         }
         case V_THUMP: {
             const double f = v.freq * (1.0 + v.glide * std::exp(-age * v.glideRate));
@@ -252,23 +252,6 @@ struct Reverb {
     }
 };
 
-struct Svf {
-    float low = 0.0f, band = 0.0f;
-    float lowpass(float in, float f, float damp) {
-        low += f * band;
-        const float high = in - low - damp * band;
-        band += f * high;
-        return low;
-    }
-    float bandpass(float in, float f, float damp) {
-        low += f * band;
-        const float high = in - low - damp * band;
-        band += f * high;
-        return band;
-    }
-    void clear() { low = band = 0.0f; }
-};
-
 // ---------------------------------------------------------------------------
 // Compositions
 // ---------------------------------------------------------------------------
@@ -295,38 +278,46 @@ struct TrackDef {
     int chordCount;
     const EventDef* events;
     int eventCount;
+    const EventDef* perc;
+    int percCount;
     float padGain, padAttack, padRelease, padDetune, padBright;
     float bassGain, bassAttack, bassRelease;
     float eventGain[EV_KIND_COUNT];
     float thumpFreq, thumpGlide;
     double delayBeats;
     float delayFeedback, delayWet;
-    float bedGain, bedAirGain, bedCutoff, bedAirCutoff, bedQ, bedRate;
-    uint32_t rngSeed;
 };
 
-// --- Main menu: warm, slow, D minor -----------------------------------------
-// Dm(add9) | Bbmaj7 | Fmaj9 | C(add9) — 60 BPM, one chord per 8 beats.
+// --- Main menu: cosmic Dm9 / Bbmaj7#11, 70 BPM, two bars per chord ----------
+// Wide eighth-note arpeggios with legato envelopes and long reverb/delay tails.
 constexpr ChordDef kMenuChords[] = {
-    {{50, 53, 57, 64}, 4, 38, 76},  // Dm(add9): D3 F3 A3 E4, bass D2, air E5
-    {{46, 53, 57, 62}, 4, 34, 69},  // Bbmaj7:    Bb2 F3 A3 D4, bass Bb1, air A4
-    {{48, 57, 64, 67}, 4, 41, 72},  // Fmaj9:     C3 A3 E4 G4, bass F2, air C5
-    {{48, 55, 62, 64}, 4, 36, 74},  // C(add9):   C3 G3 D4 E4, bass C2, air D5
+    {{50, 53, 57, 60, 64}, 5, 38, 76},  // Dm9:       D3 F3 A3 C4 E4, bass D2, air E5
+    {{46, 53, 57, 62, 64}, 5, 34, 76},  // Bbmaj7#11: Bb2 F3 A3 D4 E4, bass Bb1, air E5
 };
 constexpr EventDef kMenuEvents[] = {
-    {0.0, 74, 0.62f, EV_GLASS, 0.0},  {1.0, 69, 0.46f, EV_GLASS, 0.0},  {2.0, 65, 0.40f, EV_GLASS, 0.0},
-    {2.5, 76, 0.46f, EV_GLASS, 0.0},  {4.0, 74, 0.50f, EV_GLASS, 0.0},  {5.5, 69, 0.38f, EV_GLASS, 0.0},
-    {6.5, 72, 0.42f, EV_GLASS, 0.0},  {8.0, 70, 0.58f, EV_GLASS, 0.0},  {9.0, 65, 0.40f, EV_GLASS, 0.0},
-    {10.0, 74, 0.46f, EV_GLASS, 0.0}, {11.0, 72, 0.38f, EV_GLASS, 0.0}, {12.0, 69, 0.50f, EV_GLASS, 0.0},
-    {13.5, 65, 0.36f, EV_GLASS, 0.0}, {15.0, 74, 0.38f, EV_GLASS, 0.0}, {16.0, 72, 0.58f, EV_GLASS, 0.0},
-    {17.0, 69, 0.40f, EV_GLASS, 0.0}, {18.0, 65, 0.40f, EV_GLASS, 0.0}, {19.0, 67, 0.40f, EV_GLASS, 0.0},
-    {20.0, 69, 0.50f, EV_GLASS, 0.0}, {21.5, 76, 0.42f, EV_GLASS, 0.0}, {23.0, 72, 0.38f, EV_GLASS, 0.0},
-    {24.0, 67, 0.54f, EV_GLASS, 0.0}, {25.0, 64, 0.40f, EV_GLASS, 0.0}, {26.0, 74, 0.46f, EV_GLASS, 0.0},
-    {27.0, 72, 0.40f, EV_GLASS, 0.0}, {28.0, 74, 0.44f, EV_GLASS, 0.0}, {29.0, 76, 0.50f, EV_GLASS, 0.0},
-    {30.5, 67, 0.36f, EV_GLASS, 0.0}, {31.5, 62, 0.30f, EV_GLASS, 0.0},
+    // "Deep space" Dm9 (bars 1-2): D2 A2 E3 F3 A3 C4 E4 A3, eighth notes.
+    // The wide D2 -> E3 leap and the E over D minor give the feeling of scale.
+    {0.0, 38, 0.62f, EV_ARP, 0.0},      {0.5, 45, 0.42f, EV_ARP, 0.0},      {1.0, 52, 0.40f, EV_ARP, 0.0},
+    {1.5, 53, 0.46f, EV_ARP, 0.0},      {2.0, 57, 0.38f, EV_ARP, 0.0},      {2.5, 60, 0.44f, EV_ARP, 0.0},
+    {3.0, 64, 0.50f, EV_ARP, 0.0},      {3.5, 57, 0.38f, EV_ARP, 0.0},      {3.5, 81, 0.18f, EV_SHIMMER, 0.0},
+    {4.0, 38, 0.54f, EV_ARP, 0.0},      {4.5, 45, 0.36f, EV_ARP, 0.0},      {5.0, 52, 0.34f, EV_ARP, 0.0},
+    {5.5, 53, 0.40f, EV_ARP, 0.0},      {6.0, 57, 0.33f, EV_ARP, 0.0},      {6.5, 60, 0.38f, EV_ARP, 0.0},
+    {7.0, 64, 0.44f, EV_ARP, 0.0},      {7.5, 57, 0.33f, EV_ARP, 0.0},
+    // Lydian tension Bbmaj7#11 (bars 3-4): Bb1 F2 D3 E3 A3 D4 E4 A3.
+    // E natural over Bb is the tritone (#11) that colours the alien sky.
+    {8.0, 34, 0.62f, EV_ARP, 0.0},      {8.5, 41, 0.42f, EV_ARP, 0.0},      {9.0, 50, 0.40f, EV_ARP, 0.0},
+    {9.5, 52, 0.46f, EV_ARP, 0.0},      {10.0, 57, 0.38f, EV_ARP, 0.0},     {10.5, 62, 0.44f, EV_ARP, 0.0},
+    {11.0, 64, 0.50f, EV_ARP, 0.0},     {11.5, 57, 0.38f, EV_ARP, 0.0},     {11.5, 86, 0.16f, EV_SHIMMER, 0.0},
+    {12.0, 34, 0.54f, EV_ARP, 0.0},     {12.5, 41, 0.36f, EV_ARP, 0.0},     {13.0, 50, 0.34f, EV_ARP, 0.0},
+    {13.5, 52, 0.40f, EV_ARP, 0.0},     {14.0, 57, 0.33f, EV_ARP, 0.0},     {14.5, 62, 0.38f, EV_ARP, 0.0},
+    {15.0, 64, 0.44f, EV_ARP, 0.0},     {15.5, 57, 0.33f, EV_ARP, 0.0},
+};
+constexpr EventDef kMenuPerc[] = {
+    // Just a barely-there low heartbeat at the start of each bar.
+    {0.0, 0, 0.32f, EV_THUMP, 0.0}, {4.0, 0, 0.22f, EV_THUMP, 0.0},
 };
 
-// --- Station / hub: gentle mallet motion, A minor ---------------------------
+// --- Station / hub: calm synth arpeggio, A minor ----------------------------
 // Am(add9) | Fmaj9 | Cmaj9 | G(add9) — 66 BPM.
 constexpr ChordDef kStationChords[] = {
     {{45, 52, 60, 64, 71}, 5, 33, 71},  // Am(add9): A2 E3 C4 E4 B4, bass A1, air B4
@@ -335,28 +326,25 @@ constexpr ChordDef kStationChords[] = {
     {{43, 50, 59, 62, 69}, 5, 31, 69},  // G(add9):  G2 D3 B3 D4 A4, bass G1, air A4
 };
 constexpr EventDef kStationEvents[] = {
-    {0.0, 69, 0.55f, EV_MALLET, 0.0},  {0.0, 0, 0.38f, EV_THUMP, 0.0},
-    {1.0, 64, 0.42f, EV_MALLET, 0.0},  {1.5, 71, 0.35f, EV_MALLET, 0.0},
-    {2.5, 72, 0.42f, EV_GLASS, 0.0},   {4.0, 69, 0.45f, EV_MALLET, 0.0},
-    {4.0, 0, 0.30f, EV_THUMP, 0.0},    {5.0, 76, 0.38f, EV_BELL, 0.0},
-    {6.5, 71, 0.32f, EV_MALLET, 0.0},  {8.0, 72, 0.55f, EV_MALLET, 0.0},
-    {8.0, 0, 0.38f, EV_THUMP, 0.0},    {8.5, 69, 0.35f, EV_MALLET, 0.0},
-    {9.5, 65, 0.40f, EV_MALLET, 0.0},  {10.5, 67, 0.36f, EV_MALLET, 0.0},
-    {12.0, 69, 0.46f, EV_MALLET, 0.0}, {12.0, 0, 0.30f, EV_THUMP, 0.0},
-    {13.0, 76, 0.36f, EV_GLASS, 0.0},  {14.5, 72, 0.34f, EV_MALLET, 0.0},
-    {16.0, 76, 0.50f, EV_BELL, 0.0},   {16.0, 0, 0.38f, EV_THUMP, 0.0},
-    {17.0, 67, 0.38f, EV_MALLET, 0.0}, {17.5, 72, 0.38f, EV_MALLET, 0.0},
-    {18.5, 71, 0.38f, EV_MALLET, 0.0}, {20.0, 74, 0.44f, EV_MALLET, 0.0},
-    {20.0, 0, 0.30f, EV_THUMP, 0.0},   {21.0, 67, 0.32f, EV_MALLET, 0.0},
-    {22.0, 76, 0.38f, EV_GLASS, 0.0},  {23.5, 74, 0.30f, EV_MALLET, 0.0},
-    {24.0, 74, 0.52f, EV_MALLET, 0.0}, {24.0, 0, 0.38f, EV_THUMP, 0.0},
-    {24.5, 71, 0.36f, EV_MALLET, 0.0}, {25.5, 67, 0.38f, EV_MALLET, 0.0},
-    {26.5, 69, 0.38f, EV_MALLET, 0.0}, {28.0, 71, 0.42f, EV_MALLET, 0.0},
-    {28.0, 0, 0.30f, EV_THUMP, 0.0},   {29.0, 74, 0.36f, EV_GLASS, 0.0},
-    {30.5, 67, 0.30f, EV_MALLET, 0.0}, {31.5, 69, 0.28f, EV_MALLET, 0.0},
+    {0.0, 69, 0.55f, EV_ARP, 0.0},     {1.0, 64, 0.34f, EV_ARP, 0.0},     {2.0, 72, 0.40f, EV_ARP, 0.0},
+    {2.5, 71, 0.28f, EV_ARP, 0.0},     {3.5, 81, 0.22f, EV_SHIMMER, 0.0}, {4.0, 76, 0.48f, EV_ARP, 0.0},
+    {5.0, 69, 0.34f, EV_ARP, 0.0},     {6.0, 72, 0.40f, EV_ARP, 0.0},     {6.5, 71, 0.28f, EV_ARP, 0.0},
+    {8.0, 72, 0.55f, EV_ARP, 0.0},     {9.0, 69, 0.34f, EV_ARP, 0.0},     {10.0, 65, 0.40f, EV_ARP, 0.0},
+    {10.5, 67, 0.28f, EV_ARP, 0.0},    {11.5, 86, 0.20f, EV_SHIMMER, 0.0}, {12.0, 76, 0.48f, EV_ARP, 0.0},
+    {13.0, 72, 0.34f, EV_ARP, 0.0},    {14.0, 69, 0.40f, EV_ARP, 0.0},    {14.5, 67, 0.28f, EV_ARP, 0.0},
+    {16.0, 76, 0.55f, EV_ARP, 0.0},    {17.0, 72, 0.34f, EV_ARP, 0.0},    {18.0, 67, 0.40f, EV_ARP, 0.0},
+    {18.5, 74, 0.28f, EV_ARP, 0.0},    {19.5, 79, 0.22f, EV_SHIMMER, 0.0}, {20.0, 71, 0.48f, EV_ARP, 0.0},
+    {21.0, 76, 0.34f, EV_ARP, 0.0},    {22.0, 72, 0.40f, EV_ARP, 0.0},    {22.5, 74, 0.28f, EV_ARP, 0.0},
+    {24.0, 74, 0.55f, EV_ARP, 0.0},    {25.0, 71, 0.34f, EV_ARP, 0.0},    {26.0, 67, 0.40f, EV_ARP, 0.0},
+    {26.5, 69, 0.28f, EV_ARP, 0.0},    {27.5, 86, 0.20f, EV_SHIMMER, 0.0}, {28.0, 74, 0.48f, EV_ARP, 0.0},
+    {29.0, 67, 0.34f, EV_ARP, 0.0},    {30.0, 71, 0.40f, EV_ARP, 0.0},    {30.5, 69, 0.28f, EV_ARP, 0.0},
+};
+constexpr EventDef kStationPerc[] = {
+    {0.0, 0, 0.38f, EV_THUMP, 0.0}, {2.0, 0, 0.23f, EV_THUMP, 0.0},
+    {4.0, 0, 0.30f, EV_THUMP, 0.0}, {6.0, 0, 0.23f, EV_THUMP, 0.0},
 };
 
-// --- Dive: deep, spacious, D minor with a suspended last chord --------------
+// --- Dive: deep, spacious synth layer, D minor with a suspended last chord --
 // Dm9 | Bbmaj7 | Gm9 | A7sus4 — 52 BPM.
 constexpr ChordDef kDiveChords[] = {
     {{50, 53, 57, 60, 64}, 5, 38, 69},  // Dm9:    D3 F3 A3 C4 E4, bass D2, air A4
@@ -365,36 +353,36 @@ constexpr ChordDef kDiveChords[] = {
     {{45, 52, 57, 62, 67}, 5, 33, 76},  // A7sus4: A2 E3 A3 D4 G4, bass A1, air E5
 };
 constexpr EventDef kDiveEvents[] = {
-    {0.0, 0, 0.55f, EV_THUMP, 0.0},    {0.0, 74, 0.50f, EV_GLASS, 0.0},
-    {0.5, 62, 0.52f, EV_LEAD, 4.5},    {0.75, 0, 0.28f, EV_THUMP, 0.0},
-    {1.5, 69, 0.35f, EV_GLASS, 0.0},   {3.0, 65, 0.34f, EV_GLASS, 0.0},
-    {5.0, 76, 0.38f, EV_BELL, 0.0},    {6.0, 64, 0.48f, EV_LEAD, 2.5},
-    {6.5, 69, 0.30f, EV_GLASS, 0.0},   {8.0, 0, 0.50f, EV_THUMP, 0.0},
-    {8.0, 65, 0.48f, EV_GLASS, 0.0},   {8.5, 62, 0.50f, EV_LEAD, 4.5},
-    {8.75, 0, 0.26f, EV_THUMP, 0.0},   {9.0, 74, 0.40f, EV_GLASS, 0.0},
-    {11.0, 69, 0.34f, EV_GLASS, 0.0},  {12.5, 70, 0.42f, EV_GLASS, 0.0},
-    {14.0, 65, 0.30f, EV_GLASS, 0.0},  {14.5, 57, 0.44f, EV_LEAD, 2.5},
-    {16.0, 0, 0.50f, EV_THUMP, 0.0},   {16.0, 67, 0.48f, EV_GLASS, 0.0},
-    {16.5, 58, 0.50f, EV_LEAD, 4.5},   {16.75, 0, 0.26f, EV_THUMP, 0.0},
-    {17.5, 74, 0.40f, EV_GLASS, 0.0},  {19.0, 70, 0.36f, EV_GLASS, 0.0},
-    {21.0, 69, 0.32f, EV_GLASS, 0.0},  {22.0, 57, 0.44f, EV_LEAD, 3.0},
-    {22.5, 67, 0.30f, EV_GLASS, 0.0},  {24.0, 0, 0.50f, EV_THUMP, 0.0},
-    {24.0, 69, 0.46f, EV_GLASS, 0.0},  {24.5, 55, 0.50f, EV_LEAD, 4.5},
-    {24.75, 0, 0.26f, EV_THUMP, 0.0},  {25.5, 76, 0.38f, EV_GLASS, 0.0},
-    {27.0, 74, 0.36f, EV_GLASS, 0.0},  {28.5, 67, 0.34f, EV_GLASS, 0.0},
-    {30.0, 69, 0.30f, EV_GLASS, 0.0},  {30.0, 62, 0.44f, EV_LEAD, 3.0},
+    // Slow 3+3+2 pulse: 0 . . 1.5 . 3 . 4 . . 5.5 . 7 .
+    {0.0, 74, 0.50f, EV_ARP, 0.0},     {0.5, 62, 0.52f, EV_LEAD, 4.5},    {1.5, 65, 0.34f, EV_ARP, 0.0},
+    {2.5, 81, 0.20f, EV_SHIMMER, 0.0}, {3.0, 69, 0.40f, EV_ARP, 0.0},     {4.0, 76, 0.46f, EV_ARP, 0.0},
+    {5.5, 72, 0.34f, EV_ARP, 0.0},     {6.0, 64, 0.48f, EV_LEAD, 2.5},    {7.0, 69, 0.40f, EV_ARP, 0.0},
+    {8.0, 65, 0.48f, EV_ARP, 0.0},     {8.5, 62, 0.50f, EV_LEAD, 4.5},    {9.5, 74, 0.36f, EV_ARP, 0.0},
+    {10.5, 86, 0.18f, EV_SHIMMER, 0.0}, {11.0, 69, 0.40f, EV_ARP, 0.0},   {12.0, 70, 0.46f, EV_ARP, 0.0},
+    {13.5, 65, 0.34f, EV_ARP, 0.0},    {14.5, 57, 0.44f, EV_LEAD, 2.5},   {15.0, 74, 0.40f, EV_ARP, 0.0},
+    {16.0, 67, 0.48f, EV_ARP, 0.0},    {16.5, 58, 0.50f, EV_LEAD, 4.5},   {17.5, 74, 0.36f, EV_ARP, 0.0},
+    {18.5, 81, 0.20f, EV_SHIMMER, 0.0}, {19.0, 70, 0.40f, EV_ARP, 0.0},   {20.0, 65, 0.46f, EV_ARP, 0.0},
+    {21.5, 69, 0.34f, EV_ARP, 0.0},    {22.0, 57, 0.44f, EV_LEAD, 3.0},   {23.0, 67, 0.40f, EV_ARP, 0.0},
+    {24.0, 69, 0.48f, EV_ARP, 0.0},    {24.5, 55, 0.50f, EV_LEAD, 4.5},   {25.5, 76, 0.36f, EV_ARP, 0.0},
+    {26.5, 81, 0.20f, EV_SHIMMER, 0.0}, {27.0, 74, 0.40f, EV_ARP, 0.0},   {28.0, 67, 0.46f, EV_ARP, 0.0},
+    {29.5, 74, 0.34f, EV_ARP, 0.0},    {30.0, 62, 0.44f, EV_LEAD, 3.0},   {31.0, 69, 0.40f, EV_ARP, 0.0},
+};
+constexpr EventDef kDivePerc[] = {
+    {0.0, 0, 0.48f, EV_THUMP, 0.0}, {0.75, 0, 0.24f, EV_THUMP, 0.0},
+    {2.0, 0, 0.34f, EV_THUMP, 0.0}, {2.75, 0, 0.18f, EV_THUMP, 0.0},
+    {4.0, 0, 0.42f, EV_THUMP, 0.0}, {4.75, 0, 0.22f, EV_THUMP, 0.0},
+    {6.0, 0, 0.34f, EV_THUMP, 0.0}, {6.75, 0, 0.18f, EV_THUMP, 0.0},
 };
 
 const TrackDef& menuDef() {
     static const TrackDef def{
-        60.0, 8, kMenuChords, 4, kMenuEvents, static_cast<int>(std::size(kMenuEvents)),
-        0.038f, 2.6f, 4.2f, 5.5f, 1.12f,  // pad
-        0.052f, 1.2f, 2.2f,               // bass
-        {0.210f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+        70.0, 8, kMenuChords, 2, kMenuEvents, static_cast<int>(std::size(kMenuEvents)),
+        kMenuPerc, static_cast<int>(std::size(kMenuPerc)),
+        0.031f, 2.6f, 4.2f, 5.5f, 1.12f,  // pad
+        0.048f, 1.2f, 2.2f,               // bass
+        {0.230f, 0.080f, 0.100f, 0.0f, 0.0f},
         62.0f, 1.0f,
-        0.75, 0.45f, 0.35f,               // delay
-        0.16f, 0.055f, 520.0f, 1900.0f, 1.1f, 0.045f,  // noise bed
-        0x1A2B3C4Du,
+        1.0, 0.45f, 0.32f,                // delay
     };
     return def;
 }
@@ -402,13 +390,12 @@ const TrackDef& menuDef() {
 const TrackDef& stationDef() {
     static const TrackDef def{
         66.0, 8, kStationChords, 4, kStationEvents, static_cast<int>(std::size(kStationEvents)),
-        0.034f, 2.2f, 3.6f, 5.0f, 1.00f,
-        0.044f, 0.9f, 1.6f,
-        {0.170f, 0.190f, 0.170f, 0.055f, 0.0f, 0.0f},
+        kStationPerc, static_cast<int>(std::size(kStationPerc)),
+        0.030f, 2.2f, 3.6f, 5.0f, 1.00f,
+        0.042f, 0.9f, 1.6f,
+        {0.230f, 0.100f, 0.100f, 0.0f, 0.0f},
         64.0f, 0.9f,
-        0.75, 0.42f, 0.32f,
-        0.13f, 0.045f, 380.0f, 1400.0f, 1.2f, 0.050f,
-        0x2B3C4D5Eu,
+        0.5, 0.38f, 0.28f,
     };
     return def;
 }
@@ -416,13 +403,12 @@ const TrackDef& stationDef() {
 const TrackDef& diveDef() {
     static const TrackDef def{
         52.0, 8, kDiveChords, 4, kDiveEvents, static_cast<int>(std::size(kDiveEvents)),
-        0.040f, 4.0f, 6.0f, 7.0f, 0.82f,
-        0.055f, 2.0f, 3.0f,
-        {0.180f, 0.0f, 0.160f, 0.070f, 0.0f, 0.130f},
+        kDivePerc, static_cast<int>(std::size(kDivePerc)),
+        0.036f, 4.0f, 6.0f, 7.0f, 0.82f,
+        0.052f, 2.0f, 3.0f,
+        {0.240f, 0.100f, 0.120f, 0.0f, 0.140f},
         56.0f, 1.1f,
-        1.5, 0.48f, 0.42f,
-        0.17f, 0.045f, 260.0f, 900.0f, 1.4f, 0.032f,
-        0x3C4D5E6Fu,
+        1.0, 0.44f, 0.38f,
     };
     return def;
 }
@@ -447,27 +433,14 @@ struct TrackRuntime {
     int eventIdx = 0;
     std::vector<Voice> voices;
     PingPongDelay delay;
-    Svf lowFilter[2];
-    Svf airFilter[2];
-    std::array<float, kTableSize + 1> padTable_{};
-    std::array<float, kTableSize + 1> airTable_{};
-    std::array<float, kTableSize + 1> leadTable_{};
-    std::array<float, kTableSize + 1> bassTable_{};
-    uint32_t rng = 0x1234567u;
-    float fLow = 0.0f, fAir = 0.0f, dampLow = 1.25f, dampAir = 1.0f;
+    ToneTables tables;
     double beatDur = 1.0, chordSeconds = 8.0, loopBeats = 32.0;
-    double bedW1 = 0.0, bedW2 = 0.0;
 
     void configure(const TrackDef* d) {
         def = d;
         beatDur = 60.0 / d->bpm;
         chordSeconds = d->beatsPerChord * beatDur;
         loopBeats = static_cast<double>(d->chordCount * d->beatsPerChord);
-        fLow = 2.0f * static_cast<float>(std::sin(kPi * d->bedCutoff / kSampleRate));
-        fAir = 2.0f * static_cast<float>(std::sin(kPi * d->bedAirCutoff / kSampleRate));
-        dampAir = 1.0f / std::max(0.3f, d->bedQ);
-        bedW1 = 2.0 * kPi * d->bedRate;
-        bedW2 = bedW1 * 0.41;
         delay.configure(d->delayBeats * beatDur);
         voices.reserve(128);
         for (int i = 0; i < kTableSize; ++i) {
@@ -482,23 +455,40 @@ struct TrackRuntime {
                 return s * 0.52f;
             };
             const float b = d->padBright;
-            padTable_[static_cast<size_t>(i)] = padWave(b);
-            airTable_[static_cast<size_t>(i)] = padWave(b * 1.15f);
+            tables.pad[static_cast<size_t>(i)] = padWave(b);
+            tables.air[static_cast<size_t>(i)] = padWave(b * 1.15f);
             float lead = static_cast<float>(std::sin(th));
             lead += 0.34f * b * static_cast<float>(std::sin(2.0 * th + 0.3));
             lead += 0.16f * b * static_cast<float>(std::sin(3.0 * th + 0.6));
             lead += 0.075f * b * static_cast<float>(std::sin(4.0 * th + 0.9));
             lead += 0.035f * b * static_cast<float>(std::sin(5.0 * th + 1.2));
-            leadTable_[static_cast<size_t>(i)] = lead * 0.58f;
+            tables.lead[static_cast<size_t>(i)] = lead * 0.58f;
             float bass = static_cast<float>(std::sin(th));
             bass += 0.20f * static_cast<float>(std::sin(2.0 * th + 0.2));
             bass += 0.06f * static_cast<float>(std::sin(3.0 * th + 0.4));
-            bassTable_[static_cast<size_t>(i)] = bass * 0.75f;
+            tables.bass[static_cast<size_t>(i)] = bass * 0.75f;
+            // Cosmic synth arpeggio: warm band-limited saw, rounded on top.
+            float synth = static_cast<float>(std::sin(th));
+            synth += 0.45f * b * static_cast<float>(std::sin(2.0 * th + 0.15));
+            synth += 0.22f * b * static_cast<float>(std::sin(3.0 * th + 0.35));
+            synth += 0.12f * b * static_cast<float>(std::sin(4.0 * th + 0.55));
+            synth += 0.06f * b * static_cast<float>(std::sin(5.0 * th + 0.85));
+            synth += 0.03f * b * b * static_cast<float>(std::sin(6.0 * th + 1.1));
+            tables.synth[static_cast<size_t>(i)] = synth * 0.60f;
+            // Soft glassy halo for sparse "star" notes.
+            float shimmer = static_cast<float>(std::sin(th));
+            shimmer += 0.28f * b * static_cast<float>(std::sin(2.0 * th + 0.5));
+            shimmer += 0.12f * b * static_cast<float>(std::sin(3.0 * th + 0.9));
+            shimmer += 0.05f * b * static_cast<float>(std::sin(4.0 * th + 1.4));
+            shimmer += 0.025f * b * b * static_cast<float>(std::sin(5.0 * th + 0.7));
+            tables.shimmer[static_cast<size_t>(i)] = shimmer * 0.58f;
         }
-        padTable_[kTableSize] = padTable_[0];
-        airTable_[kTableSize] = airTable_[0];
-        leadTable_[kTableSize] = leadTable_[0];
-        bassTable_[kTableSize] = bassTable_[0];
+        tables.pad[kTableSize] = tables.pad[0];
+        tables.air[kTableSize] = tables.air[0];
+        tables.lead[kTableSize] = tables.lead[0];
+        tables.bass[kTableSize] = tables.bass[0];
+        tables.synth[kTableSize] = tables.synth[0];
+        tables.shimmer[kTableSize] = tables.shimmer[0];
         reset();
     }
 
@@ -510,11 +500,6 @@ struct TrackRuntime {
         eventIdx = 0;
         voices.clear();
         delay.clear();
-        for (int i = 0; i < 2; ++i) {
-            lowFilter[i].clear();
-            airFilter[i].clear();
-        }
-        rng = def ? def->rngSeed : 1u;
         active = false;
     }
 
@@ -600,35 +585,49 @@ struct TrackRuntime {
 
     void scheduleEvent(const EventDef& ev, double t, int index) {
         const float pan = autoPan(index, ev.midi, ev.kind);
+        if (ev.kind == EV_ARP || ev.kind == EV_SHIMMER) {
+            const bool shimmer = ev.kind == EV_SHIMMER;
+            for (int side = 0; side < 2; ++side) {
+                Voice v;
+                v.type = shimmer ? V_SHIMMER : V_ARP;
+                v.start = t;
+                v.freq = midiHz(ev.midi);
+                v.detune = static_cast<float>(side == 0 ? -1 : 1) * (shimmer ? 9.0f : 6.5f);
+                v.step = (v.freq / kSampleRate) * std::pow(2.0, v.detune / 1200.0);
+                v.phase = std::fmod(0.23 * (ev.midi + 1) + 0.37 * side + 0.11 * index, 1.0);
+                // Keep the low end of wide arpeggios under the sustained bass.
+                const float lowScale = shimmer ? 1.0f : (ev.midi <= 45 ? 0.60f : (ev.midi <= 52 ? 0.80f : 1.0f));
+                v.gain = def->eventGain[ev.kind] * ev.vel * 0.62f * lowScale;
+                if (shimmer) {
+                    v.attack = 0.20f;
+                    v.decay = 0.85f;
+                    v.sustain = 0.55f;
+                    v.release = 2.2f;
+                    v.dur = 2.2 * beatDur + v.release;
+                    v.pan = std::clamp(pan * 0.75f + (side == 0 ? -0.38f : 0.38f), -0.95f, 0.95f);
+                    v.lfoRate = 0.63f + 0.19f * (index % 3) + 0.07f * side;
+                    v.lfoPhase = 0.6 * index + 1.7 * side;
+                    v.ampDepth = 0.16f;
+                    v.pitchDepth = 0.0020f;
+                } else {
+                    v.attack = 0.03f;
+                    v.decay = 0.45f;
+                    v.sustain = 0.12f;
+                    v.release = 1.05f;
+                    v.dur = 1.7 * beatDur + v.release;
+                    v.pan = std::clamp(pan + (side == 0 ? -0.32f : 0.32f), -0.95f, 0.95f);
+                    v.lfoRate = 0.09f + 0.025f * (index % 4) + 0.013f * side;
+                    v.lfoPhase = 0.8 * index + 1.3 * side;
+                    v.ampDepth = 0.11f;
+                    v.pitchDepth = 0.0015f;
+                }
+                voices.push_back(v);
+            }
+            return;
+        }
         Voice v;
         v.start = t;
         switch (ev.kind) {
-            case EV_GLASS:
-            case EV_MALLET:
-            case EV_BELL: {
-                v.type = V_PLUCK;
-                v.shape = ev.kind == EV_GLASS ? P_GLASS : (ev.kind == EV_MALLET ? P_MALLET : P_BELL);
-                v.freq = midiHz(ev.midi);
-                v.step = v.freq / kSampleRate;
-                v.attack = 0.005f;
-                v.sustain = 0.0f;
-                if (v.shape == P_GLASS) {
-                    v.decay = 1.5f;
-                    v.release = 0.25f;
-                } else if (v.shape == P_MALLET) {
-                    v.decay = 0.75f;
-                    v.release = 0.18f;
-                } else {
-                    v.decay = 2.0f;
-                    v.release = 0.35f;
-                }
-                v.dur = v.decay * 5.0 + v.release;
-                v.gain = def->eventGain[ev.kind] * ev.vel;
-                v.pan = pan;
-                v.phase = 0.0;
-                v.detune = 0.0f;
-                break;
-            }
             case EV_THUMP: {
                 v.type = V_THUMP;
                 v.freq = def->thumpFreq;
@@ -641,7 +640,8 @@ struct TrackRuntime {
                 v.dur = 0.9f;
                 v.gain = def->eventGain[EV_THUMP] * ev.vel;
                 v.pan = 0.0f;
-                v.noiseState = 0x9e3779b9u ^ (static_cast<uint32_t>(index) * 7919u);
+                v.noiseState = 0x9e3779b9u ^ (static_cast<uint32_t>(index) * 7919u) ^
+                               (static_cast<uint32_t>(t * kSampleRate) * 40503u);
                 break;
             }
             case EV_BASSPULSE: {
@@ -686,6 +686,9 @@ struct TrackRuntime {
             const ChordDef& chord = def->chords[chordIdx];
             schedulePad(chord, nextChordTime);
             scheduleBass(chord, nextChordTime);
+            for (int k = 0; k < def->percCount; ++k) {
+                scheduleEvent(def->perc[k], nextChordTime + def->perc[k].beat * beatDur, k);
+            }
             nextChordTime += chordSeconds;
             chordIdx = (chordIdx + 1) % def->chordCount;
         }
@@ -705,25 +708,8 @@ struct TrackRuntime {
     void render(float* mixL, float* mixR, int frames, float gainStart, float gainEnd) {
         if (!def) return;
         const double t0 = time;
-        const float* padTable = padTable_.data();
-        const float* airTable = airTable_.data();
-        const float* leadTable = leadTable_.data();
-        const float* bassTable = bassTable_.data();
         for (int i = 0; i < frames; ++i) {
             const double tl = t0 + i * kDt;
-            const float nL = nextNoise(rng);
-            const float nR = nextNoise(rng);
-            const float lowL = lowFilter[0].lowpass(nL, fLow, dampLow);
-            const float lowR = lowFilter[1].lowpass(nR, fLow, dampLow);
-            const float airL = airFilter[0].bandpass(nL, fAir, dampAir);
-            const float airR = airFilter[1].bandpass(nR, fAir, dampAir);
-            const float swellL = 0.66f + 0.24f * static_cast<float>(std::sin(bedW1 * tl)) +
-                                 0.10f * static_cast<float>(std::sin(bedW2 * tl + 1.3));
-            const float swellR = 0.66f + 0.24f * static_cast<float>(std::sin(bedW1 * tl + 0.9)) +
-                                 0.10f * static_cast<float>(std::sin(bedW2 * tl + 2.2));
-            const float bedL = (lowL * def->bedGain + airL * def->bedAirGain) * swellL;
-            const float bedR = (lowR * def->bedGain + airR * def->bedAirGain) * swellR;
-
             float dryL = 0.0f, dryR = 0.0f, sendL = 0.0f, sendR = 0.0f;
             for (Voice& v : voices) {
                 if (tl < v.start) continue;
@@ -731,21 +717,21 @@ struct TrackRuntime {
                 if (age >= v.dur) continue;
                 const float env = voiceEnvelope(v, age);
                 if (env <= 0.0f) continue;
-                const float s = voiceSample(v, age, padTable, airTable, leadTable, bassTable) * env * v.gain;
+                const float s = voiceSample(v, age, tables) * env * v.gain;
                 const float ang = (v.pan + 1.0f) * 0.7853981634f;
                 const float gl = std::cos(ang);
                 const float gr = std::sin(ang);
                 dryL += s * gl;
                 dryR += s * gr;
-                if (v.type == V_PLUCK) {
+                if (v.type == V_ARP || v.type == V_SHIMMER) {
                     sendL += s * gl;
                     sendR += s * gr;
                 }
             }
             float wetL = 0.0f, wetR = 0.0f;
             delay.process(sendL, sendR, def->delayFeedback, wetL, wetR);
-            const float outL = bedL + dryL + wetL * def->delayWet;
-            const float outR = bedR + dryR + wetR * def->delayWet;
+            const float outL = dryL + wetL * def->delayWet;
+            const float outR = dryR + wetR * def->delayWet;
             const float k = static_cast<float>(i + 1) / static_cast<float>(frames);
             const float g = gainStart + (gainEnd - gainStart) * k;
             mixL[i] += outL * g;

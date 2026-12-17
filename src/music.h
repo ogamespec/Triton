@@ -8,7 +8,10 @@ enum class MusicMode : int { Silent = 0, Menu, Station, Dive };
 
 // Procedural ambient soundtrack. Three generative compositions (main menu,
 // station, dive levels) are synthesized on the CPU and crossfaded when the
-// current mode changes. No external audio files are required.
+// current mode changes. The background is built only from tonal layers
+// (pads, detuned synth arpeggios, soft percussion) and reverb — no continuous
+// noise bed, so there is no constant hiss under the music. No external audio
+// files are required.
 class MusicEngine {
 public:
     MusicEngine();
