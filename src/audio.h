@@ -21,7 +21,8 @@ enum class Sfx : int {
     Alert,
     Lore,
     Confirm,
-    Boss
+    Boss,
+    Bubbling
 };
 
 class Audio {

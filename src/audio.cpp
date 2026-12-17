@@ -139,6 +139,29 @@ void Audio::play(Sfx sfx, float gain) {
             add(2, 123.5f, 92.5f, 1.0f, 0.06f, 0.08f);
             add(1, 0.0f, 0.0f, 0.7f, 0.05f);
             break;
+        case Sfx::Bubbling: {
+            // Underwater bubbling: a burst of short rising "bloops" whose pitch,
+            // spacing and stereo position are randomized (deterministic take),
+            // sitting on a soft noise wash of entrained air.
+            unsigned st = 0xB00B1E5u;
+            auto rnd = [&st]() {
+                st ^= st << 13;
+                st ^= st >> 17;
+                st ^= st << 5;
+                return static_cast<float>(static_cast<int32_t>(st)) / 2147483648.0f;
+            };
+            auto rnd01 = [&rnd]() { return 0.5f + 0.5f * rnd(); };
+            for (int i = 0; i < 15; ++i) {
+                const float f0 = std::max(140.0f, 520.0f - i * 24.0f) + rnd01() * 220.0f;
+                const float f1 = f0 * (2.1f + rnd01() * 1.7f);
+                const float dur = 0.06f + rnd01() * 0.07f;
+                const float delay = rnd01() * 1.45f;
+                const float pan = rnd01() * 1.7f - 0.85f;
+                add(0, f0, f1, dur, 0.05f + rnd01() * 0.05f, delay, pan);
+            }
+            add(1, 0.0f, 0.0f, 1.6f, 0.03f);
+            break;
+        }
     }
     if (voices_.size() > 40) voices_.erase(voices_.begin(), voices_.begin() + (voices_.size() - 40));
 }

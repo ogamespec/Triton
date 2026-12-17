@@ -326,6 +326,10 @@ void App::drawShuttle() {
         else if (gfx_.transportBg()) bg = gfx_.transportBg();
     }
     gfx_.drawBackground(bg, 0.62f);
+    // During the dive intro every dock element dissolves, leaving only the
+    // water and the shuttle itself (see drawDiveOverlay).
+    const bool diving = diveAnimActive_;
+    if (diving) gfx_.pushAlpha(1.0f - clampF(diveT_ / DIVE_FADE_T, 0.0f, 1.0f));
     gfx_.gradientRect(Rect{0, 0, SCREEN_W, 130}, rgba(2, 7, 13, 225), rgba(2, 7, 13, 60), false);
     gfx_.gradientRect(Rect{0, 520, SCREEN_W, 200}, rgba(2, 7, 13, 0), rgba(2, 7, 13, 230), false);
     drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.55f, 0.9f);
@@ -369,10 +373,15 @@ void App::drawShuttle() {
         (void)roleH;
 
         float spriteBottom = r.y + 164.0f;
-        gfx_.glow(r.cx(), spriteBottom - 30.0f, 78.0f,
-                  withAlpha(unlocked ? (sel ? sh.accent : pal::Teal) : pal::TextMuted, sel ? 80 : 38), 1.0f);
-        gfx_.spriteAnchored(sh.shipSprite, r.cx(), spriteBottom, 2.0f,
-                            !unlocked ? rgba(105, 125, 135, 255) : (sel ? pal::White : rgba(205, 225, 230, 255)));
+        const bool shipAirborne = diving && i == shuttleSelected_;
+        if (!shipAirborne) {
+            // During the dive intro the selected shuttle has already "cast off"
+            // and is drawn by drawDiveOverlay instead.
+            gfx_.glow(r.cx(), spriteBottom - 30.0f, 78.0f,
+                      withAlpha(unlocked ? (sel ? sh.accent : pal::Teal) : pal::TextMuted, sel ? 80 : 38), 1.0f);
+            gfx_.spriteAnchored(sh.shipSprite, r.cx(), spriteBottom, 2.0f,
+                                !unlocked ? rgba(105, 125, 135, 255) : (sel ? pal::White : rgba(205, 225, 230, 255)));
+        }
         gfx_.fillRect(Rect{tx, r.y + 178, cw - 28, 1}, withAlpha(pal::Border, 210));
 
         float descH = gfx_.textWrapped(FontId::Regular, 13, tx, r.y + 186, cw - 28,
@@ -447,6 +456,47 @@ void App::drawShuttle() {
         gfx_.rectOutline(tr, pal::BorderHi, 1.0f);
         gfx_.text(FontId::Pixel, 21, tr.cx(), tr.y + 6, hubToastColor_, hubToast_, TextAlign::Center, true);
     }
+    if (diving) {
+        gfx_.popAlpha();
+        drawDiveOverlay();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Dive intro cutscene overlay
+// ---------------------------------------------------------------------------
+
+void App::drawDiveOverlay() {
+    const auto& shuttles = shuttleDefs();
+    const ShuttleDef& sh = shuttles[static_cast<size_t>(clampInt(shuttleSelected_, 0, static_cast<int>(shuttles.size()) - 1))];
+
+    // The water grows darker as the shuttle sinks away from the dock lights.
+    const float veil = clampF((diveT_ - DIVE_MOVE_T0) / (DIVE_SINK_T0 - DIVE_MOVE_T0), 0.0f, 1.0f);
+    if (veil > 0.0f) gfx_.fillRect(Rect{0, 0, SCREEN_W, SCREEN_H}, rgba(1, 6, 12, static_cast<int>(veil * 70)));
+
+    // Ambient bubbles quicken for the descent.
+    const float ramp = clampF(diveT_ / DIVE_ANIM_T, 0.0f, 1.0f);
+    drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.55f + 0.45f * ramp, 0.9f + 0.7f * ramp);
+
+    // Exhaust bubbles released by the hull while it sinks.
+    for (const DiveBubble& b : diveBubbles_) {
+        const float p = 1.0f - b.life / b.maxLife;
+        const int alpha = clampInt(static_cast<int>(
+                                       190.0f * clampF(p / 0.12f, 0.0f, 1.0f) *
+                                       (1.0f - clampF((p - 0.65f) / 0.35f, 0.0f, 1.0f))),
+                                   0, 255);
+        if (alpha <= 0) continue;
+        gfx_.glow(b.x, b.y, b.r * 4.5f, withAlpha(pal::Cyan, alpha / 2), 1.0f);
+        gfx_.circle(b.x, b.y, b.r, rgba(150, 232, 238, std::min(210, alpha + 50)));
+        gfx_.ring(b.x, b.y, b.r + 0.8f, withAlpha(pal::CyanBright, std::min(170, alpha / 2)));
+    }
+
+    // The shuttle itself: enlarged to the centre, then sinking below the screen.
+    const DivePose pose = diveShuttlePose(diveT_);
+    const float w = gfx_.spriteW(sh.shipSprite) * pose.scale;
+    const float h = gfx_.spriteH(sh.shipSprite) * pose.scale;
+    gfx_.glow(pose.cx, pose.cy, w * 0.8f, withAlpha(sh.accent, 40), 1.0f);
+    gfx_.sprite(sh.shipSprite, pose.cx - w * 0.5f, pose.cy - h * 0.5f, pose.scale, pal::White, 255, false);
 }
 
 // ---------------------------------------------------------------------------

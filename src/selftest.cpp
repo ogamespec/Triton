@@ -160,6 +160,15 @@ struct BotOutcome {
     std::string tail;
 };
 
+// The dive intro is time-driven; drag the frame clock forward until the run starts.
+void finishDiveAnimation(App& app) {
+    const uint64_t freq = SDL_GetPerformanceFrequency();
+    for (int i = 0; i < 400 && app.diveAnimActive_; ++i) {
+        app.perfLast_ -= freq / 20;  // force the clamped ~0.05 s step per update()
+        app.update();
+    }
+}
+
 BotOutcome runBot(Profile& prof, int shuttle, uint64_t seed, int maxTurns, bool boosted = false) {
     BotOutcome out;
     Game g;
@@ -1353,6 +1362,32 @@ int runSelfTestMode(const std::string& reportPath) {
         app.dispatchAction(ACT_ARCHIVE_BACK);
         t.check(app.screen_ == Screen::Menu, "Архив: ACT_ARCHIVE_BACK возвращает в меню");
 
+        // Dive intro animation: the shuttle screen dissolves before the run starts.
+        App dv;
+        dv.options_.noSave = true;
+        dv.profile_ = Profile{};
+        dv.setScreen(Screen::Shuttle);
+        dv.dispatchAction(ACT_SHUTTLE_START);
+        t.check(dv.diveAnimActive_ && dv.screen_ == Screen::Shuttle && dv.game.level.w == 0,
+                "Погружение: старт запускает анимацию вместо мгновенного перехода");
+        dv.diveT_ = DIVE_MOVE_T1;
+        dv.updateDiveAnim(0.0f);
+        t.check(dv.diveAnimActive_ && dv.screen_ == Screen::Shuttle,
+                "Погружение: переход происходит только в конце таймлайна");
+        t.check(dv.diveBloopPlayed_, "Погружение: булькающий звук включается на старте спуска");
+        finishDiveAnimation(dv);
+        t.check(!dv.diveAnimActive_ && dv.screen_ == Screen::Play && dv.game.level.w > 0,
+                "Погружение: после анимации стартует обычный спуск");
+        // A locked shuttle must not trigger the animation.
+        App dl;
+        dl.options_.noSave = true;
+        dl.profile_ = Profile{};
+        dl.setScreen(Screen::Shuttle);
+        dl.shuttleSelected_ = SH_NAUTILUS;
+        dl.dispatchAction(ACT_SHUTTLE_START);
+        t.check(!dl.diveAnimActive_ && dl.screen_ == Screen::Shuttle && !dl.hubToast_.empty(),
+                "Погружение: закрытый челнок показывает предупреждение без анимации");
+
         // Event panel on the main menu, contract board and starting contracts.
         const int eventStart = eventDefs()[0].startSecondsOfDay;
         const int eventDuration = eventDefs()[0].durationSeconds;
@@ -1404,6 +1439,7 @@ int runSelfTestMode(const std::string& reportPath) {
         ev.shuttleSelected_ = 0;
         const int bankBefore = ev.profile_.bank;
         ev.dispatchAction(ACT_SHUTTLE_START);
+        finishDiveAnimation(ev);
         t.check(ev.screen_ == Screen::Play && ev.game.mode == GameMode::Abyss && ev.game.sector == 1 &&
                     ev.profile_.bank == bankBefore - contractDefs()[0].fee && ev.profile_.abyssRuns == 1,
                 "Контракт: старт Бездны списывает фрахт и запускает режим");
@@ -1431,6 +1467,7 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(lv.screen_ == Screen::Shuttle && lv.contractIndex_ == 1, "Лавовые рифы: контракт выбран");
         lv.shuttleSelected_ = 0;
         lv.dispatchAction(ACT_SHUTTLE_START);
+        finishDiveAnimation(lv);
         t.check(lv.screen_ == Screen::Play && lv.game.mode == GameMode::LavaReefs && lv.profile_.lavaRuns == 1,
                 "Лавовые рифы: контракт стартует");
         lv.game.turnsTaken = 123;
@@ -1458,6 +1495,7 @@ int runSelfTestMode(const std::string& reportPath) {
         cd.dispatchAction(ACT_CONTRACTS_ACCEPT + 2);
         cd.shuttleSelected_ = 0;
         cd.dispatchAction(ACT_SHUTTLE_START);
+        finishDiveAnimation(cd);
         t.check(cd.screen_ == Screen::Play && cd.game.mode == GameMode::CoreDefense && cd.profile_.coreRuns == 1 &&
                     cd.profile_.bank == 300 - contractDefs()[2].fee,
                 "Защита Ядра: контракт стартует и списывает фрахт");
@@ -2194,6 +2232,20 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.setScreen(Screen::Shuttle);
     app.time_ = 3.6f;
     shot(app, directory, "02_shuttle");
+
+    // Dive intro: menus dissolve, the shuttle glides to the centre and sinks.
+    app.beginDive();
+    app.time_ = 3.7f;
+    app.diveT_ = 0.5f;
+    shot(app, directory, "02a_dive_fade");
+    app.diveT_ = 1.6f;
+    shot(app, directory, "02b_dive_center");
+    app.diveT_ = DIVE_SINK_T0;
+    for (int i = 0; i < 16; ++i) app.updateDiveAnim(0.05f);  // ~0.8 s of bubble emission
+    app.time_ = 3.8f;
+    shot(app, directory, "02c_dive_sink");
+    app.diveAnimActive_ = false;
+    app.diveBubbles_.clear();
 
     app.setScreen(Screen::Hub);
     app.time_ = 3.9f;

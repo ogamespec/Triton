@@ -443,6 +443,7 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
             break;
         }
         case Screen::Shuttle: {
+            if (diveAnimActive_) break;  // the dive intro cannot be interrupted
             const int shuttleCount = static_cast<int>(shuttleDefs().size());
             int picked = -1;
             if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_5) picked = sc - SDL_SCANCODE_1;
@@ -939,7 +940,7 @@ bool App::endingAvailable(int endingIdx) const {
     return true;
 }
 
-bool App::startNewRun() {
+bool App::validateRunStart() {
     if (!shuttleUnlocked(profile_, shuttleSelected_)) {
         const int count = static_cast<int>(shuttleDefs().size());
         const int safe = clampInt(shuttleSelected_, 0, count - 1);
@@ -949,8 +950,6 @@ bool App::startNewRun() {
                     pal::Amber);
         return false;
     }
-    GameMode missionMode = GameMode::Campaign;
-    int fee = 0;
     if (contractIndex_ >= 0) {
         const auto& defs = contractDefs();
         if (contractIndex_ >= static_cast<int>(defs.size()) || !contractUnlocked(profile_, contractIndex_) ||
@@ -960,13 +959,103 @@ bool App::startNewRun() {
             return false;
         }
         const ContractDef& def = defs[static_cast<size_t>(contractIndex_)];
-        missionMode = def.mode;
-        fee = def.fee;
-        if (profile_.bank < fee) {
+        if (profile_.bank < def.fee) {
             audio_.play(Sfx::Error, 0.7f);
-            setHubToast(fmt("Недостаточно трития для фрахта: нужно %d, на складе %d.", fee, profile_.bank), pal::Amber);
+            setHubToast(fmt("Недостаточно трития для фрахта: нужно %d, на складе %d.", def.fee, profile_.bank),
+                        pal::Amber);
             return false;
         }
+    }
+    return true;
+}
+
+void App::beginDive() {
+    if (!validateRunStart()) return;
+    // Anchor of the shuttle sprite inside its selection card (mirrors drawShuttle).
+    const int count = static_cast<int>(shuttleDefs().size());
+    const int idx = clampInt(shuttleSelected_, 0, count - 1);
+    const SpriteId ship = shuttleDefs()[static_cast<size_t>(idx)].shipSprite;
+    diveFromCx_ = 48.0f + idx * (224.0f + 16.0f) + 224.0f * 0.5f;
+    diveFromCy_ = 134.0f + 164.0f - gfx_.spriteH(ship) * 1.0f;
+    diveAnimActive_ = true;
+    diveT_ = 0.0f;
+    diveBloopPlayed_ = false;
+    diveSpawnAcc_ = 0.0f;
+    diveBubbles_.clear();
+    diveRng_ = RNG{nowSeed()};  // every dive sheds bubbles in its own pattern
+    audio_.play(Sfx::Confirm, 0.9f);
+}
+
+App::DivePose App::diveShuttlePose(float t) const {
+    const int count = static_cast<int>(shuttleDefs().size());
+    const SpriteId ship = shuttleDefs()[static_cast<size_t>(clampInt(shuttleSelected_, 0, count - 1))].shipSprite;
+    const float targetScale = 8.0f;
+    const float cxT = SCREEN_W * 0.5f, cyT = 372.0f;
+    const float mp = clampF((t - DIVE_MOVE_T0) / (DIVE_MOVE_T1 - DIVE_MOVE_T0), 0.0f, 1.0f);
+    const float e = mp * mp * (3.0f - 2.0f * mp);  // smoothstep into the centre
+    const float sp = clampF((t - DIVE_SINK_T0) / (DIVE_SINK_T1 - DIVE_SINK_T0), 0.0f, 1.0f);
+    const float q = sp * sp;  // descent accelerates with depth
+    const float sink = SCREEN_H - cyT + gfx_.spriteH(ship) * targetScale * 0.5f + 60.0f;
+    DivePose p;
+    p.cx = diveFromCx_ + (cxT - diveFromCx_) * e + std::sin((t - DIVE_SINK_T0) * 2.4f) * 9.0f * sp;
+    p.cy = diveFromCy_ + (cyT - diveFromCy_) * e + q * sink;
+    p.scale = 2.0f + (targetScale - 2.0f) * e;
+    return p;
+}
+
+void App::updateDiveAnim(float dt) {
+    diveT_ += dt;
+    if (!diveBloopPlayed_ && diveT_ >= DIVE_SINK_T0) {
+        diveBloopPlayed_ = true;
+        audio_.play(Sfx::Bubbling, 0.9f);
+    }
+    // Exhaust bubbles stream from the hull while the shuttle sinks.
+    if (diveT_ >= DIVE_SINK_T0 - 0.35f && diveT_ < DIVE_SINK_T1) {
+        diveSpawnAcc_ += dt * 34.0f;
+        const DivePose pose = diveShuttlePose(diveT_);
+        const int count = static_cast<int>(shuttleDefs().size());
+        const SpriteId ship = shuttleDefs()[static_cast<size_t>(clampInt(shuttleSelected_, 0, count - 1))].shipSprite;
+        const float halfW = gfx_.spriteW(ship) * pose.scale * 0.5f;
+        const float halfH = gfx_.spriteH(ship) * pose.scale * 0.5f;
+        while (diveSpawnAcc_ >= 1.0f) {
+            diveSpawnAcc_ -= 1.0f;
+            if (diveBubbles_.size() >= 160) break;
+            DiveBubble b;
+            b.x = pose.cx + (diveRng_.unit() * 2.0f - 1.0f) * halfW * 0.62f;
+            b.y = pose.cy - halfH * 0.1f + diveRng_.unit() * halfH * 0.55f;
+            b.vx = (diveRng_.unit() - 0.5f) * 26.0f;
+            b.vy = -(30.0f + diveRng_.unit() * 38.0f);
+            b.r = 1.4f + diveRng_.unit() * 3.0f;
+            b.maxLife = b.life = 1.1f + diveRng_.unit() * 0.9f;
+            b.phase = diveRng_.unit() * 6.2831f;
+            diveBubbles_.push_back(b);
+        }
+    } else {
+        diveSpawnAcc_ = 0.0f;
+    }
+    for (DiveBubble& b : diveBubbles_) {
+        b.life -= dt;
+        b.y += b.vy * dt;
+        b.x += (b.vx + std::sin(time_ * 3.2f + b.phase) * 16.0f) * dt;
+    }
+    diveBubbles_.erase(std::remove_if(diveBubbles_.begin(), diveBubbles_.end(),
+                                      [](const DiveBubble& b) { return b.life <= 0.0f || b.y < -30.0f; }),
+                       diveBubbles_.end());
+    if (diveT_ >= DIVE_ANIM_T) {
+        diveAnimActive_ = false;
+        diveBubbles_.clear();
+        startNewRun();
+    }
+}
+
+bool App::startNewRun() {
+    if (!validateRunStart()) return false;
+    GameMode missionMode = GameMode::Campaign;
+    int fee = 0;
+    if (contractIndex_ >= 0) {
+        const ContractDef& def = contractDefs()[static_cast<size_t>(contractIndex_)];
+        missionMode = def.mode;
+        fee = def.fee;
     }
     uint64_t seed = options_.hasSeed ? options_.seed : nowSeed();
     if (fee > 0) profile_.bank -= fee;
@@ -1369,7 +1458,7 @@ void App::dispatchAction(int action) {
             break;
         case ACT_SHUTTLE_START:
             if (screen_ == Screen::Shuttle) {
-                startNewRun();
+                beginDive();
             }
             break;
         case ACT_SHUTTLE_BACK:
@@ -1567,6 +1656,7 @@ void App::update() {
     dt = std::clamp(dt, 0.0f, 0.05f);
     dt_ = dt;
     time_ += dt;
+    if (diveAnimActive_) updateDiveAnim(dt);
     if (hubToastTime_ > 0.0f) hubToastTime_ = std::max(0.0f, hubToastTime_ - dt);
     if (screen_ == Screen::Play && game.level.w > 0) {
         game.update(dt);
@@ -1589,7 +1679,8 @@ void App::update() {
 
 void App::renderToFrame() {
     buttons_.clear();
-    gfx_.setButtons(&buttons_);
+    // The dive intro is a cutscene: no clickable regions while it plays.
+    gfx_.setButtons(diveAnimActive_ ? nullptr : &buttons_);
     gfx_.setMouse(mouseX_, mouseY_);
     gfx_.setTime(time_);
 
