@@ -34,6 +34,16 @@ public:
         music_.setMode(mode);
     }
     MusicMode mode() const { return mode_; }
+    // Palette of the dive music and the danger it should express (0 = calm, 1 = mortal).
+    void setDive(DiveScene scene, bool abyss) {
+        dive_ = scene;
+        abyss_ = abyss;
+        music_.setDive(scene, abyss);
+    }
+    void setTension(float tension) {
+        tension_ = tension;
+        music_.setTension(tension);
+    }
     void play(Sfx sfx, float gain = 1.0f);
     void update();
     bool ready() const { return ready_; }
@@ -55,6 +65,9 @@ private:
     bool ready_ = false;
     bool muted_ = false;
     MusicMode mode_ = MusicMode::Silent;
+    DiveScene dive_ = DiveScene::Biosphere;
+    bool abyss_ = false;
+    float tension_ = 0.0f;
     uint32_t rngState_ = 0x1234567u;
     std::vector<Voice> voices_;
     MusicEngine music_;

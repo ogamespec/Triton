@@ -858,6 +858,41 @@ void App::repairStation() {
                 pal::Green);
 }
 
+DiveScene App::diveScene() const {
+    if (game.isLava()) return DiveScene::LavaReefs;
+    if (game.isDefense()) return DiveScene::CoreDefense;
+    // The biome order of the campaign is the order of the dive palettes.
+    constexpr int kBiomes = static_cast<int>(DiveScene::LavaReefs);
+    return static_cast<DiveScene>(clampInt(game.level.biomeId, 0, kBiomes - 1));
+}
+
+// The danger the dive music should express: hunters already on the player, the
+// lava at the heels, a wave breaking on the core, the oxygen running out. The
+// depth and the dread of a place live in the compositions themselves; this is
+// what is happening to the player right now. On the station the dying hull
+// sets the mood.
+float App::musicTension() const {
+    if (screen_ == Screen::Play && game.inRun) {
+        float t = 0.0f;
+        int hunters = 0;
+        bool bossInRange = false;
+        for (const Enemy& e : game.enemies) {
+            if (e.hp <= 0 || !e.aggroed || !game.isEnemyVisible(e)) continue;
+            if (e.boss) bossInRange = true; else ++hunters;
+        }
+        if (hunters > 0) t = std::max(t, 0.3f + 0.1f * static_cast<float>(std::min(hunters, 5)));
+        const int oxygen = game.oxygenPercent();
+        if (oxygen < 50) t = std::max(t, 1.0f - 0.02f * static_cast<float>(oxygen));
+        if (game.isLava()) t = std::max(t, std::clamp(1.0f - (game.player.x - game.lavaFront) / 25.0f, 0.0f, 0.85f));
+        if (game.isDefense() && game.waveActive) t = std::max(t, 0.7f);
+        if (bossInRange) t = std::max(t, 0.85f);
+        if (game.oxygenLow()) t = std::max(t, 0.95f);
+        return std::clamp(t, 0.0f, 1.0f);
+    }
+    const bool aboard = screen_ == Screen::Menu || screen_ == Screen::Shuttle || screen_ == Screen::Hub;
+    return aboard ? 1.0f - static_cast<float>(profile_.stationIntegrity) / 100.0f : 0.0f;
+}
+
 void App::updateAudioMode() {
     MusicMode mode = MusicMode::Menu;
     switch (screen_) {
@@ -867,6 +902,8 @@ void App::updateAudioMode() {
         case Screen::Help: mode = helpReturn_ == Screen::Hub ? MusicMode::Station : MusicMode::Menu; break;
         default: mode = MusicMode::Station; break;
     }
+    audio_.setDive(diveScene(), game.isAbyss());
+    audio_.setTension(musicTension());
     audio_.setMode(mode);
 }
 
@@ -1674,6 +1711,8 @@ void App::update() {
         }
     }
     updateMouseFromState();
+    // Cheap when nothing changed: it follows the sector, the biome and the danger.
+    updateAudioMode();
     audio_.update();
 }
 

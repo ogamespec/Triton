@@ -10,6 +10,10 @@ namespace triton {
 namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr int CHUNK = 1024;
+// The music keeps its own headroom; the effects sit on top of it, well clear of
+// its average level so a shot or a sonar ping is never buried under a pad.
+constexpr float kMusicGain = 0.62f;
+constexpr float kSfxGain = 0.98f;
 }  // namespace
 
 bool Audio::init() {
@@ -30,6 +34,8 @@ bool Audio::init() {
     ready_ = true;
     rngState_ = 0x1234567u;
     music_.reset();
+    music_.setDive(dive_, abyss_);
+    music_.setTension(tension_);
     music_.setMode(mode_);
     return true;
 }
@@ -200,8 +206,8 @@ void Audio::renderChunk(float* out, int frames) {
             sR += sample * (1.0f + v.pan * 0.5f);
             v.t += static_cast<float>(dt);
         }
-        out[i * 2] = std::clamp((out[i * 2] + sL) * 0.62f, -1.0f, 1.0f);
-        out[i * 2 + 1] = std::clamp((out[i * 2 + 1] + sR) * 0.62f, -1.0f, 1.0f);
+        out[i * 2] = std::clamp(out[i * 2] * kMusicGain + sL * kSfxGain, -1.0f, 1.0f);
+        out[i * 2 + 1] = std::clamp(out[i * 2 + 1] * kMusicGain + sR * kSfxGain, -1.0f, 1.0f);
     }
     voices_.erase(std::remove_if(voices_.begin(), voices_.end(), [](const Voice& v) { return !v.active; }),
                   voices_.end());

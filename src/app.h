@@ -268,6 +268,8 @@ private:
     void updateMouseFromWindow(float wx, float wy);
     void updateMouseFromState();
     void updateAudioMode();
+    DiveScene diveScene() const;
+    float musicTension() const;
 
     void drawCurrent();
     void drawMenu();
