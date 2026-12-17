@@ -12,6 +12,21 @@ enum class GameMode : int { Campaign = 0, Abyss, LavaReefs, CoreDefense };
 
 constexpr int SHUTTLE_COUNT = 5;
 
+// Oxygen is the diver's life-support timer. Every turn of the dive spends
+// OXYGEN_DRAIN_PER_TURN units; firing a signature ability or an ultimate costs
+// extra OXYGEN_ABILITY_EXERTION. Below OXYGEN_LOW_PERCENT the vision narrows,
+// and an empty tank suffocates the hull every turn. Oxygen canisters restore a
+// part of the tank, while air pockets offer a few smaller breaths.
+constexpr int OXYGEN_BASE_MAX = 100;
+constexpr int OXYGEN_DRAIN_PER_TURN = 1;
+constexpr int OXYGEN_ABILITY_EXERTION = 2;
+constexpr int OXYGEN_LOW_PERCENT = 25;
+constexpr int OXYGEN_SUFFOCATION_DAMAGE = 4;
+constexpr int OXYGEN_CANISTER_REFILL = 35;
+constexpr int OXYGEN_POCKET_REFILL = 20;
+constexpr int OXYGEN_POCKET_MIN_CHARGES = 2;
+constexpr int OXYGEN_POCKET_MAX_CHARGES = 3;
+
 enum ShuttleId : int {
     SH_BATH = 0,
     SH_DRAGONFLY,
@@ -140,6 +155,7 @@ struct ShuttleDef {
     int abilityCost = 2;
     int abilityCd = 4;
     int ultimateCost = 4;
+    int oxygenDelta = 0;
     int hpDelta = 0;
     int energyDelta = 0;
     int dmgDelta = 0;

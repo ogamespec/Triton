@@ -372,7 +372,7 @@ int runSelfTestMode(const std::string& reportPath) {
             minOpen = std::min(minOpen, openRatio);
             maxOpen = std::max(maxOpen, openRatio);
             if (openRatio < 0.16f) fail("слишком мало открытого пространства");
-            int nodes = 0, terminals = 0, tritium = 0, objects = 0;
+            int nodes = 0, terminals = 0, tritium = 0, objects = 0, oxygenObjects = 0, airPockets = 0;
             for (const Tile& tile : lv.tiles) {
                 if (tile.obj == ObjType::None) continue;
                 ++objects;
@@ -383,10 +383,19 @@ int runSelfTestMode(const std::string& reportPath) {
                     if (tile.type != TileType::Floor) fail("тритий лежит не на полу");
                 } else if (tile.obj == ObjType::Terminal) {
                     ++terminals;
+                } else if (tile.obj == ObjType::Oxygen) {
+                    ++oxygenObjects;
+                    if (tile.type != TileType::Floor) fail("кислородный баллон лежит не на полу");
+                } else if (tile.obj == ObjType::AirPocket) {
+                    ++airPockets;
+                    if (tile.type != TileType::Floor) fail("воздушный карман расположен не на полу");
+                    if (tile.amount <= 0) fail("воздушный карман без вдохов");
                 }
             }
             if (nodes < 4) fail("слишком мало залежей трития: " + std::to_string(nodes));
             if (terminals < 1) fail("нет терминалов");
+            if (oxygenObjects < 1) fail("нет кислородных баллонов");
+            if (airPockets < 1) fail("нет воздушных карманов");
             totalTerminals += terminals;
             totalTritium += tritium;
             totalKnownNodes += nodes;
@@ -648,6 +657,143 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(fg.countLoreTotal() == loreUnlockedCount(*fg.profile), "Подсчёт открытых хроник доступен игре");
     }
 
+    // Oxygen: the dive's timer, hypoxia, suffocation, refills and exertion.
+    {
+        for (int sh = 0; sh < static_cast<int>(shuttleDefs().size()); ++sh) {
+            Profile sp;
+            Game sg;
+            sg.newRun(sp, sh, 3100u + static_cast<uint64_t>(sh));
+            t.check(sg.player.maxOxygen ==
+                            OXYGEN_BASE_MAX + shuttleDefs()[static_cast<size_t>(sh)].oxygenDelta &&
+                        sg.player.oxygen == sg.player.maxOxygen,
+                    "Кислород: шаттл " + std::to_string(sh) + " стартует с полным резервуаром");
+        }
+
+        Profile prof;
+        Game g;
+        g.newRun(prof, SH_DRAGONFLY, 3201u);
+        prepareOpenArena(g);
+        g.player.oxygen = g.player.maxOxygen;
+        const int oxBefore = g.player.oxygen;
+        g.waitTurn();
+        t.check(g.player.oxygen == oxBefore - OXYGEN_DRAIN_PER_TURN,
+                "Кислород: каждый ход погружения тратит одну единицу");
+        const int fullFov = g.effectiveFov();
+        g.player.oxygen = std::max(1, g.player.maxOxygen * OXYGEN_LOW_PERCENT / 100);
+        t.check(g.oxygenLow() && g.effectiveFov() == std::max(2, fullFov - 1),
+                "Кислород: на пороге 25% начинается гипоксия и обзор сужается");
+        g.player.oxygen = 1;
+        g.player.hp = g.player.maxHp;
+        g.player.shield = g.player.shieldTurns = 0;
+        g.enemies.clear();
+        const int hpBeforeSuffocation = g.player.hp;
+        g.waitTurn();
+        t.check(g.player.hp == hpBeforeSuffocation - OXYGEN_SUFFOCATION_DAMAGE,
+                "Кислород: при нулевом запасе удушье отнимает корпус каждый ход");
+        bool suffocationLogged = false;
+        for (const LogEntry& entry : g.logs) {
+            if (entry.text.find("Кислород исчерпан") != std::string::npos) suffocationLogged = true;
+        }
+        t.check(suffocationLogged, "Кислород: об исчерпании сообщается в журнале");
+
+        Game pick;
+        pick.newRun(prof, SH_DRAGONFLY, 3202u);
+        prepareOpenArena(pick);
+        pick.player.oxygen = 40;
+        int canX = pick.player.x + 1, canY = pick.player.y;
+        pick.level.at(canX, canY).obj = ObjType::Oxygen;
+        pick.level.at(canX, canY).amount = 1;
+        bool reachedCan = pick.tryMove(1, 0);
+        t.check(reachedCan &&
+                    pick.player.oxygen == 40 + OXYGEN_CANISTER_REFILL - OXYGEN_DRAIN_PER_TURN &&
+                    pick.level.at(canX, canY).obj == ObjType::None,
+                "Кислородный баллон: восполняет часть запаса и расходуется");
+
+        pick.player.oxygen = pick.player.maxOxygen - 10;
+        int capX = pick.player.x + 1, capY = pick.player.y;
+        pick.level.at(capX, capY).obj = ObjType::Oxygen;
+        pick.level.at(capX, capY).amount = 1;
+        bool reachedCap = pick.tryMove(1, 0);
+        t.check(reachedCap && pick.player.oxygen == pick.player.maxOxygen - OXYGEN_DRAIN_PER_TURN,
+                "Кислородный баллон: не поднимает запас выше максимума");
+
+        pick.player.oxygen = pick.player.maxOxygen;
+        int fullX = pick.player.x + 1, fullY = pick.player.y;
+        pick.level.at(fullX, fullY).obj = ObjType::Oxygen;
+        pick.level.at(fullX, fullY).amount = 1;
+        bool reachedFull = pick.tryMove(1, 0);
+        t.check(reachedFull && pick.level.at(fullX, fullY).obj == ObjType::Oxygen &&
+                    pick.player.oxygen == pick.player.maxOxygen - OXYGEN_DRAIN_PER_TURN,
+                "Кислородный баллон: при полном резервуаре остаётся на клетке");
+
+        Tile& pocketTile = pick.level.at(pick.player.x, pick.player.y);
+        pocketTile.obj = ObjType::AirPocket;
+        pocketTile.amount = 2;
+        pick.player.oxygen = 20;
+        int pocketBefore = pick.player.oxygen;
+        pick.interact();
+        t.check(pick.player.oxygen == pocketBefore + OXYGEN_POCKET_REFILL - OXYGEN_DRAIN_PER_TURN &&
+                    pocketTile.obj == ObjType::AirPocket && pocketTile.amount == 1,
+                "Воздушный карман: E даёт частичный вдох и расходует заряд");
+        pocketBefore = pick.player.oxygen;
+        pick.interact();
+        t.check(pick.player.oxygen == pocketBefore + OXYGEN_POCKET_REFILL - OXYGEN_DRAIN_PER_TURN &&
+                    pocketTile.obj == ObjType::None,
+                "Воздушный карман: после последнего вдоха исчезает");
+
+        pocketTile.obj = ObjType::AirPocket;
+        pocketTile.amount = 3;
+        pick.player.oxygen = pick.player.maxOxygen;
+        const int fullTurn = pick.turn;
+        pick.interact();
+        t.check(pick.player.oxygen == pick.player.maxOxygen && pocketTile.obj == ObjType::AirPocket &&
+                    pocketTile.amount == 3 && pick.turn == fullTurn,
+                "Воздушный карман: при полном резервуаре не тратится и не тратит ход");
+
+        Game ab;
+        ab.newRun(prof, SH_BATH, 3203u);
+        prepareOpenArena(ab);
+        ab.player.oxygen = ab.player.maxOxygen;
+        ab.player.energy = ab.player.maxEnergy;
+        ab.player.abilityCd = 0;
+        const int oxSignature = ab.player.oxygen;
+        bool signatureOk = ab.signatureAbility();
+        t.check(signatureOk &&
+                    ab.player.oxygen == oxSignature - OXYGEN_DRAIN_PER_TURN - OXYGEN_ABILITY_EXERTION,
+                "Кислород: сигнатурное умение [Q] дополнительно тратит кислород");
+
+        Game ub;
+        ub.newRun(prof, SH_BATH, 3204u);
+        prepareOpenArena(ub);
+        ub.player.oxygen = ub.player.maxOxygen;
+        ub.player.energy = ub.player.maxEnergy;
+        ub.player.ultCharge = ub.ultimateChargeNeed();
+        const int oxUltimate = ub.player.oxygen;
+        bool ultimateOk = ub.ultimateAbility();
+        t.check(ultimateOk &&
+                    ub.player.oxygen == oxUltimate - OXYGEN_DRAIN_PER_TURN - OXYGEN_ABILITY_EXERTION,
+                "Кислород: ультимативная способность [X] дополнительно тратит кислород");
+
+        Game sec;
+        sec.newRun(prof, SH_DRAGONFLY, 3205u);
+        clearPendingRequests(sec);
+        sec.player.oxygen = 10;
+        sec.player.x = sec.level.exitX;
+        sec.player.y = sec.level.exitY;
+        sec.interact();
+        t.check(sec.sector == 2 && sec.player.oxygen == sec.player.maxOxygen,
+                "Кислород: спуск в следующий сектор заполняет резервуар");
+
+        Profile abyssProf;
+        Game abyssGame;
+        abyssGame.newRun(abyssProf, SH_DRAGONFLY, 3206u, GameMode::Abyss);
+        const int abyssOxygen = abyssGame.player.maxOxygen;
+        abyssGame.loadSector(10);
+        t.check(abyssGame.player.maxOxygen == abyssOxygen + 10 &&
+                    abyssGame.player.oxygen == abyssGame.player.maxOxygen,
+                "Кислород: адаптация Бездны за круг увеличивает резервуар");
+    }
+
     // --- Abyss: endless post-game mode ------------------------------------
     t.report << "\n[4] Бездна (бесконечный режим)\n";
     {
@@ -768,9 +914,14 @@ int runSelfTestMode(const std::string& reportPath) {
             if (!lv.at(x, lv.h / 2).walkable()) bandOpen = false;
         t.check(bandOpen, "Лавовые рифы: центральная полоса свободна");
         int nodes = 0;
+        int lavaOxygen = 0, lavaPockets = 0;
         for (const Tile& tile : lv.tiles)
             if (tile.obj == ObjType::Tritium) ++nodes;
+            else if (tile.obj == ObjType::Oxygen) ++lavaOxygen;
+            else if (tile.obj == ObjType::AirPocket) ++lavaPockets;
         t.check(nodes >= 10, "Лавовые рифы: на карте есть залежи трития");
+        t.check(lavaOxygen > 0, "Лавовые рифы: на карте есть кислородные баллоны");
+        t.check(lavaPockets > 0, "Лавовые рифы: на карте есть воздушные карманы");
         const int oldW = lv.w;
         RNG extRng(0x9988ULL);
         extendLavaReefsLevel(lv, extRng, 40);
@@ -779,10 +930,13 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(dist2[static_cast<size_t>(lv.idx(lv.w - 2, lv.h / 2))] < INF,
                 "Лавовые рифы: новая часть достижима");
         int newNodes = 0;
+        int newOxygen = 0;
         for (int y = 0; y < lv.h; ++y)
             for (int x = oldW; x < lv.w; ++x)
                 if (lv.at(x, y).obj == ObjType::Tritium) ++newNodes;
+                else if (lv.at(x, y).obj == ObjType::Oxygen) ++newOxygen;
         t.check(newNodes > 0, "Лавовые рифы: в новой части есть тритий");
+        t.check(newOxygen > 0, "Лавовые рифы: в новой части есть кислородные баллоны");
         Tile lavaTile;
         lavaTile.type = TileType::Lava;
         t.check(!lavaTile.walkable(), "Лава непроходима для игрока и врагов");
@@ -872,14 +1026,21 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(dist[static_cast<size_t>(lv.idx(lv.startX, lv.startY))] < INF,
                 "Защита Ядра: старт достижим от Ядра");
         int isolatedNodes = 0, totalNodes = 0;
+        int defenseOxygen = 0, defensePockets = 0;
         for (int y = 0; y < lv.h; ++y)
             for (int x = 0; x < lv.w; ++x)
                 if (lv.at(x, y).obj == ObjType::Tritium) {
                     ++totalNodes;
                     if (dist[static_cast<size_t>(lv.idx(x, y))] >= INF) ++isolatedNodes;
+                } else if (lv.at(x, y).obj == ObjType::Oxygen) {
+                    ++defenseOxygen;
+                } else if (lv.at(x, y).obj == ObjType::AirPocket) {
+                    ++defensePockets;
                 }
         t.check(totalNodes >= 10, "Защита Ядра: в пещерах достаточно трития");
         t.check(isolatedNodes >= 6, "Защита Ядра: пещеры изолированы породой");
+        t.check(defenseOxygen > 0, "Защита Ядра: в породе и камере есть кислородные баллоны");
+        t.check(defensePockets > 0, "Защита Ядра: в породе и камере есть воздушные карманы");
         bool farFloor = false;
         for (int y = 0; y < lv.h && !farFloor; ++y)
             for (int x = 0; x < lv.w && !farFloor; ++x) {
@@ -2005,6 +2166,30 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.snapCamera();
     app.time_ = 7.2f;
     shot(app, directory, "19_play_geyser");
+
+    // Oxygen under pressure: low tank, a canister and an air pocket nearby.
+    app.contractIndex_ = -1;
+    app.shuttleSelected_ = SH_BATH;
+    app.options_.seed = 20261222ULL;
+    app.startNewRun();
+    prepareOpenArena(app.game);
+    {
+        const int px = app.game.player.x, py = app.game.player.y;
+        app.game.level.at(px + 1, py).obj = ObjType::Oxygen;
+        app.game.level.at(px + 1, py).amount = 1;
+        app.game.level.at(px - 1, py).obj = ObjType::AirPocket;
+        app.game.level.at(px - 1, py).amount = 2;
+        app.game.level.at(px, py + 1).obj = ObjType::Oxygen;
+        app.game.level.at(px, py + 1).amount = 1;
+    }
+    app.game.player.hp = app.game.player.maxHp;
+    app.game.player.oxygen = 18;
+    app.game.computeFOV();
+    clearPendingRequests(app.game);
+    app.setScreen(Screen::Play);
+    app.snapCamera();
+    app.time_ = 7.6f;
+    shot(app, directory, "20_oxygen_low");
 
     app.contractIndex_ = -1;
     app.setScreen(Screen::Menu);

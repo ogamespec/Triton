@@ -12,6 +12,8 @@ enum class ObjType : uint8_t {
     Repair,
     Cell,
     Antidote,
+    Oxygen,
+    AirPocket,
     Artifact,
     Terminal,
     Exit,

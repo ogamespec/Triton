@@ -196,7 +196,7 @@ public:
     void dispatchAction(int action);
     bool startNewRun();
     void finishRun(SummaryKind kind, int endingIdx = -1);
-    void afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSector);
+    void afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSector, int prevOxygen);
     bool endingAvailable(int endingIdx) const;
     void chooseEnding(int endingIdx);
     void openArchive(Screen from);

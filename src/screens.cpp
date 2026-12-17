@@ -69,6 +69,8 @@ SpriteId objectSprite(ObjType obj) {
         case ObjType::Repair: return SpriteId::ObjRepair;
         case ObjType::Cell: return SpriteId::ObjCell;
         case ObjType::Antidote: return SpriteId::ObjAntidote;
+        case ObjType::Oxygen: return SpriteId::ObjOxygen;
+        case ObjType::AirPocket: return SpriteId::ObjAirPocket;
         case ObjType::Artifact: return SpriteId::ObjArtifact;
         case ObjType::Terminal: return SpriteId::ObjTerminal;
         case ObjType::Exit: return SpriteId::ObjExit;
@@ -83,6 +85,8 @@ Color objectGlow(ObjType obj) {
         case ObjType::Repair: return pal::Green;
         case ObjType::Cell: return pal::Amber;
         case ObjType::Antidote: return pal::Green;
+        case ObjType::Oxygen: return pal::CyanBright;
+        case ObjType::AirPocket: return pal::Cyan;
         case ObjType::Artifact: return pal::Yellow;
         case ObjType::Terminal: return pal::CyanBright;
         case ObjType::Exit: return pal::Violet;
@@ -877,7 +881,7 @@ void App::drawHelp() {
         {"R", "электрический разряд по соседям (3 энергии)"},
         {"Q", "особое умение выбранного челнока"},
         {"X", "ульта челнока после полного заряда"},
-        {"E", "действие: терминал, разлом, Сердце Тритона"},
+        {"E", "действие: терминал, разлом, Сердце Тритона, воздушный карман"},
         {"1 / 2 / 3", "ремкомплект / энергоячейка / антидот"},
         {"4 / 5", "турели «Защиты Ядра»; ЛКМ — установка"},
         {"SPACE", "пропустить ход"},
@@ -897,6 +901,9 @@ void App::drawHelp() {
         "Девять секторов. В каждом — случайная планировка, аномалия и своя фауна. Найдите разлом и нажмите E, "
         "чтобы погрузиться глубже.",
         "Тритий — топливо, валюта и ключ к финалу. Залежи светятся, а враги оставляют тритий после гибели.",
+        "Кислород — таймер погружения: −1 каждый ход и ещё −2 за умение [Q] или [X]. Ниже 25% — гипоксия "
+        "(обзор −1), на нуле удушье отнимает корпус каждый ход. Кислородный баллон восполняет +35, воздушный "
+        "карман (E) — +20 за вдох. В новом секторе резервуар снова полон.",
         "Терминалы Древних открывают хроники. Четыре открытые хроники нужны для сигнала бедствия.",
         "Гибель сохраняет 20% трития (плюс 15% за каждый уровень аварийного контейнера). Экстренное всплытие "
         "сохраняет 70%.",
@@ -1004,6 +1011,8 @@ void App::drawMiniMap(const Rect& area, bool detailed) {
                     case ObjType::Terminal: oc = pal::Magenta; break;
                     case ObjType::Exit: oc = pal::Green; break;
                     case ObjType::Core: oc = pal::Yellow; break;
+                    case ObjType::Oxygen: oc = pal::CyanBright; break;
+                    case ObjType::AirPocket: oc = pal::Teal; break;
                     case ObjType::Artifact: oc = pal::Amber; break;
                     default: oc = pal::Green; break;
                 }

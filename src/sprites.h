@@ -28,6 +28,8 @@ enum class SpriteId : int {
     ObjRepair,
     ObjCell,
     ObjAntidote,
+    ObjOxygen,
+    ObjAirPocket,
     ObjArtifact,
     ObjTerminal,
     ObjExit,

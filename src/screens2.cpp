@@ -13,6 +13,8 @@ SpriteId objectSprite2(ObjType obj) {
         case ObjType::Repair: return SpriteId::ObjRepair;
         case ObjType::Cell: return SpriteId::ObjCell;
         case ObjType::Antidote: return SpriteId::ObjAntidote;
+        case ObjType::Oxygen: return SpriteId::ObjOxygen;
+        case ObjType::AirPocket: return SpriteId::ObjAirPocket;
         case ObjType::Artifact: return SpriteId::ObjArtifact;
         case ObjType::Terminal: return SpriteId::ObjTerminal;
         case ObjType::Exit: return SpriteId::ObjExit;
@@ -27,6 +29,8 @@ Color objectGlow2(ObjType obj) {
         case ObjType::Repair: return pal::Green;
         case ObjType::Cell: return pal::Amber;
         case ObjType::Antidote: return pal::Green;
+        case ObjType::Oxygen: return pal::CyanBright;
+        case ObjType::AirPocket: return pal::Cyan;
         case ObjType::Artifact: return pal::Yellow;
         case ObjType::Terminal: return pal::CyanBright;
         case ObjType::Exit: return pal::Violet;
@@ -702,6 +706,18 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
                                 hoverTitle_ = "Антидот";
                                 hoverBody_ = "Нажмите 3, чтобы снять яд и страх и восстановить 10 корпуса.";
                                 break;
+                            case ObjType::Oxygen:
+                                hoverTitle_ = "Кислородный баллон";
+                                hoverBody_ = fmt("Ступите на клетку, чтобы восполнить %d кислорода (не выше максимума). "
+                                                 "При полном резервуаре баллон остаётся на месте.",
+                                                 OXYGEN_CANISTER_REFILL);
+                                break;
+                            case ObjType::AirPocket:
+                                hoverTitle_ = "Воздушный карман";
+                                hoverBody_ =
+                                    fmt("Нажмите E, чтобы вдохнуть: +%d кислорода. Осталось вдохов: %d.",
+                                        OXYGEN_POCKET_REFILL, std::max(0, t.amount));
+                                break;
                             case ObjType::Artifact:
                                 hoverTitle_ = "Осколок И'Тарров";
                                 hoverBody_ = "Реликвия Древних. +1 к урону до конца погружения.";
@@ -1034,6 +1050,14 @@ void App::drawPlay() {
             prompt = "E — ПОГРУЗИТЬСЯ В СЛЕДУЮЩИЙ СЕКТОР";
         } else if (pt.obj == ObjType::Terminal) {
             prompt = "E — РАСШИФРОВАТЬ ТЕРМИНАЛ";
+        } else if (pt.obj == ObjType::AirPocket) {
+            if (game.player.oxygen < game.player.maxOxygen) {
+                prompt = fmt("E — ВДОХНУТЬ КИСЛОРОД (+%d)", OXYGEN_POCKET_REFILL);
+                pcol = pal::CyanBright;
+            } else {
+                prompt = "ВОЗДУШНЫЙ КАРМАН · РЕЗЕРВУАР ПОЛОН";
+                pcol = pal::TextDim;
+            }
         } else if (pt.obj == ObjType::Core) {
             if (game.bossAlive()) {
                 prompt = "СЕРДЦЕ ТРИТОНА ЗАБЛОКИРОВАНО";
@@ -1264,13 +1288,13 @@ void App::drawPlay() {
         secLine = fmt("ЛАВОВЫЕ РИФЫ · ХОД %d", game.turnsTaken);
     else
         secLine = game.wave > 0 ? fmt("ЗАЩИТА ЯДРА · ВОЛНА %d", game.wave) : "ЗАЩИТА ЯДРА · ПОДГОТОВКА";
-    gfx_.text(FontId::Pixel, fitFont(FontId::Pixel, 22, 362.0f, secLine), 16, 7.0f, pal::Cyan, secLine,
+    gfx_.text(FontId::Pixel, fitFont(FontId::Pixel, 22, 288.0f, secLine), 16, 7.0f, pal::Cyan, secLine,
               TextAlign::Left, true);
-    gfx_.text(FontId::Bold, fitFont(FontId::Bold, 18, 362.0f, lv.name), 16, 34.0f, pal::Text, lv.name,
+    gfx_.text(FontId::Bold, fitFont(FontId::Bold, 18, 288.0f, lv.name), 16, 34.0f, pal::Text, lv.name,
               TextAlign::Left, true);
 
     // Hull.
-    float hpX = 388.0f, hpY = 26.0f, hpW = 180.0f, hpH = 16.0f;
+    float hpX = 312.0f, hpY = 26.0f, hpW = 110.0f, hpH = 16.0f;
     gfx_.text(FontId::Pixel, 19, hpX, 6.0f, pal::TextDim, "КОРПУС");
     gfx_.fillRect(Rect{hpX, hpY, hpW, hpH}, rgba(7, 24, 34, 255));
     float hpRatio = std::clamp(static_cast<float>(game.player.hp) / static_cast<float>(std::max(1, game.player.maxHp)), 0.0f, 1.0f);
@@ -1284,13 +1308,35 @@ void App::drawPlay() {
     gfx_.text(FontId::Bold, 19, hpX + hpW + 10.0f, hpY - 4.0f, pal::White,
               fmt("%d / %d", game.player.hp, game.player.maxHp), TextAlign::Left, true);
 
+    // Oxygen tank: the dive's life-support timer.
+    float oxX = 512.0f, oxY = hpY, oxW = 110.0f;
+    float oxRatio = std::clamp(static_cast<float>(game.player.oxygen) /
+                                   static_cast<float>(std::max(1, game.player.maxOxygen)),
+                               0.0f, 1.0f);
+    Color oxCol = oxRatio > 0.5f ? pal::Cyan : (oxRatio > 0.25f ? pal::Amber : pal::Red);
+    Color oxLabelCol = game.player.oxygen <= 0 ? pal::Red : (game.oxygenLow() ? pal::Amber : pal::TextDim);
+    gfx_.text(FontId::Pixel, 19, oxX, 6.0f, oxLabelCol, "КИСЛОРОД");
+    gfx_.fillRect(Rect{oxX, oxY, oxW, hpH}, rgba(7, 24, 34, 255));
+    gfx_.fillRect(Rect{oxX + 1, oxY + 1, (oxW - 2) * oxRatio, hpH - 2}, oxCol);
+    gfx_.rectOutline(Rect{oxX, oxY, oxW, hpH}, pal::Border, 1.0f);
+    if (game.oxygenLow()) {
+        float pulse = 0.5f + 0.5f * std::sin(time_ * 8.0f);
+        gfx_.glow(oxX + oxW * 0.5f, oxY + hpH * 0.5f, 74.0f, withAlpha(pal::Red, 20 + static_cast<int>(35.0f * pulse)),
+                  1.0f);
+        gfx_.rectOutline(Rect{oxX - 1, oxY - 1, oxW + 2, hpH + 2},
+                         withAlpha(pal::Red, 100 + static_cast<int>(120.0f * pulse)), 1.0f);
+    }
+    const std::string oxygenText = fmt("%d / %d", game.player.oxygen, game.player.maxOxygen);
+    gfx_.text(FontId::Bold, fitFont(FontId::Bold, 19, 88.0f, oxygenText), oxX + oxW + 8.0f, oxY - 4.0f,
+              game.oxygenLow() ? oxCol : pal::White, oxygenText, TextAlign::Left, true);
+
     // Energy pips.
-    float enX = 696.0f, enY = 26.0f;
+    float enX = 724.0f, enY = 26.0f;
     gfx_.text(FontId::Pixel, 19, enX, 6.0f, pal::TextDim, "ЭНЕРГИЯ");
-    gfx_.text(FontId::Pixel, 18, enX + 204.0f, 6.0f, pal::CyanBright,
+    gfx_.text(FontId::Pixel, 18, enX + 172.0f, 6.0f, pal::CyanBright,
               fmt("%d / %d", game.player.energy, game.player.maxEnergy), TextAlign::Right);
     for (int k = 0; k < game.player.maxEnergy && k < 18; ++k) {
-        Rect pip{enX + k * 14.0f, enY, 10.0f, 15.0f};
+        Rect pip{enX + k * 9.0f, enY, 8.0f, 15.0f};
         bool on = k < game.player.energy;
         gfx_.fillRect(pip, on ? (k + 1 == game.player.energy ? pal::CyanBright : pal::Cyan) : rgba(8, 28, 38, 255));
         gfx_.rectOutline(pip, on ? pal::CyanBright : pal::Border, 1.0f);
@@ -1319,6 +1365,8 @@ void App::drawPlay() {
         gfx_.text(FontId::Pixel, 17, stX, 46.0f, color, text);
         stX += gfx_.textWidth(FontId::Pixel, 17, text) + 14.0f;
     };
+    if (game.player.oxygen <= 0) statusChip("УДУШЬЕ", pal::Red);
+    else if (game.oxygenLow()) statusChip(fmt("ГИПОКСИЯ %d%%", game.oxygenPercent()), pal::Amber);
     if (game.player.shield > 0) statusChip(fmt("ЩИТ %d", game.player.shield), pal::CyanBright);
     if (game.player.stealthTurns > 0) statusChip(fmt("ТЕНЬ %d", game.player.stealthTurns), pal::Violet);
     if (game.player.symbiosisTurns > 0) statusChip(fmt("СИМБИОЗ %d", game.player.symbiosisTurns), pal::Green);
@@ -1332,14 +1380,15 @@ void App::drawPlay() {
         if (abilityRowQ.contains(mouseX_, mouseY_)) {
             hoverActive_ = true;
             hoverTitle_ = fmt("[Q] %s · ур. %d / 3", shuttle.abilityName.c_str(), game.shuttleAbilityRank());
-            hoverBody_ = shuttle.abilityDesc;
+            hoverBody_ = shuttle.abilityDesc + fmt("\nНагрузка: −%d кислорода.", OXYGEN_ABILITY_EXERTION);
             hoverX_ = mouseX_;
             hoverY_ = mouseY_;
         } else if (abilityRowX.contains(mouseX_, mouseY_)) {
             hoverActive_ = true;
             hoverTitle_ = fmt("[X] %s · ур. %d / 3", shuttle.ultimateName.c_str(), game.shuttleUltRank());
             hoverBody_ = shuttle.ultimateDesc;
-            hoverBody_ += fmt("\nЗаряд: %d / %d.", game.player.ultCharge, ultNeed);
+            hoverBody_ +=
+                fmt("\nЗаряд: %d / %d.\nНагрузка: −%d кислорода.", game.player.ultCharge, ultNeed, OXYGEN_ABILITY_EXERTION);
             hoverX_ = mouseX_;
             hoverY_ = mouseY_;
         }
@@ -1509,18 +1558,19 @@ void App::drawMapOverlay() {
     } items[] = {
         {pal::White, "ПИЛОТ"}, {pal::Red, "ВРАГИ"}, {pal::Cyan, "ТРИТИЙ"}, {pal::Magenta, "ТЕРМИНАЛ"},
         {pal::Green, "РАЗЛОМ"}, {pal::Yellow, "ЯДРО"}, {pal::Green, "КИСЛОТА"}, {pal::Teal, "ВОДА"},
+        {pal::CyanBright, "КИСЛОРОД"}, {pal::Teal, "ВОЗДУХ"},
     };
     float lx = p.x + 40.0f, ly = p.y + 544.0f;
-    for (int i = 0; i < 8; ++i) {
-        if (i == 4) {
+    for (const auto& it : items) {
+        float itemW = 16.0f + gfx_.textWidth(FontId::Pixel, 18, it.label) + 26.0f;
+        if (lx + itemW > p.x + p.w - 32.0f) {
             lx = p.x + 40.0f;
             ly += 21.0f;
         }
-        const auto& it = items[i];
         gfx_.fillRect(Rect{lx, ly + 4.0f, 10.0f, 10.0f}, it.color);
         gfx_.rectOutline(Rect{lx, ly + 4.0f, 10.0f, 10.0f}, withAlpha(pal::White, 90), 1.0f);
         gfx_.text(FontId::Pixel, 18, lx + 16.0f, ly, pal::TextDim, it.label);
-        lx += 16.0f + gfx_.textWidth(FontId::Pixel, 18, it.label) + 26.0f;
+        lx += itemW;
     }
     gfx_.button(Rect{p.cx() - 120, p.y + p.h - 42, 240, 32}, "ЗАКРЫТЬ [M]", ACT_MAP_CLOSE, ButtonStyle::Primary, true,
                 19);

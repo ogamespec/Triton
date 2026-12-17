@@ -433,6 +433,8 @@ const char* objectDisplayName(ObjType obj) {
         case ObjType::Repair: return "Ремкомплект";
         case ObjType::Cell: return "Энергоячейка";
         case ObjType::Antidote: return "Антидот";
+        case ObjType::Oxygen: return "Кислородный баллон";
+        case ObjType::AirPocket: return "Воздушный карман";
         case ObjType::Artifact: return "Осколок И'Тарров";
         case ObjType::Terminal: return "Терминал Древних";
         case ObjType::Exit: return "Разлом погружения";
@@ -706,9 +708,14 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
     int repairCount = 1 + rng.range(0, 1) + (sector <= 2 ? 1 : 0);
     int cellCount = 1 + rng.range(0, 1);
     int antidoteCount = rng.chance(0.6f) ? 1 : 0;
+    int oxygenCount = 2 + rng.range(0, 1) + (sector <= 2 ? 1 : 0) + (finalSector ? 1 : 0);
+    int pocketCount = 1 + (rng.chance(0.5f) ? 1 : 0);
     for (int i = 0; i < repairCount; ++i) placeObject(ObjType::Repair, 1, 2, 1, 2, 500);
     for (int i = 0; i < cellCount; ++i) placeObject(ObjType::Cell, 1, 2, 1, 2, 500);
     for (int i = 0; i < antidoteCount; ++i) placeObject(ObjType::Antidote, 1, 2, 1, 2, 500);
+    for (int i = 0; i < oxygenCount; ++i) placeObject(ObjType::Oxygen, 1, 2, 1, 2, 600);
+    for (int i = 0; i < pocketCount; ++i)
+        placeObject(ObjType::AirPocket, rng.range(OXYGEN_POCKET_MIN_CHARGES, OXYGEN_POCKET_MAX_CHARGES), 3, 1, 3, 700);
     float artifactChance = finalSector ? 0.3f : (params.abyss ? 0.65f : 0.4f);
     if (rng.chance(artifactChance)) placeObject(ObjType::Artifact, 1, 3, 2, 3, 700);
 
@@ -870,6 +877,10 @@ LevelBuildResult buildLavaReefsLevel(uint64_t seed) {
     for (int i = 0; i < 2; ++i) lavaPlaceObject(lv, rng, ObjType::Repair, 1, 8, lv.w - 2);
     for (int i = 0; i < 2; ++i) lavaPlaceObject(lv, rng, ObjType::Cell, 1, 8, lv.w - 2);
     if (rng.chance(0.7f)) lavaPlaceObject(lv, rng, ObjType::Antidote, 1, 8, lv.w - 2);
+    for (int i = 0; i < 5; ++i) lavaPlaceObject(lv, rng, ObjType::Oxygen, 1, 8, lv.w - 2);
+    for (int i = 0; i < 2; ++i)
+        lavaPlaceObject(lv, rng, ObjType::AirPocket, rng.range(OXYGEN_POCKET_MIN_CHARGES, OXYGEN_POCKET_MAX_CHARGES),
+                        8, lv.w - 2);
     if (rng.chance(0.5f)) lavaPlaceObject(lv, rng, ObjType::Artifact, 1, 8, lv.w - 2);
     lv.exitX = lv.w - 2;
     lv.exitY = lv.h / 2;
@@ -890,6 +901,10 @@ void extendLavaReefsLevel(Level& lv, RNG& rng, int extraColumns) {
     if (rng.chance(0.55f)) lavaPlaceObject(lv, rng, ObjType::Repair, 1, oldW + 1, lv.w - 2);
     if (rng.chance(0.45f)) lavaPlaceObject(lv, rng, ObjType::Cell, 1, oldW + 1, lv.w - 2);
     if (rng.chance(0.35f)) lavaPlaceObject(lv, rng, ObjType::Antidote, 1, oldW + 1, lv.w - 2);
+    for (int i = 0; i < 2; ++i) lavaPlaceObject(lv, rng, ObjType::Oxygen, 1, oldW + 1, lv.w - 2);
+    if (rng.chance(0.7f))
+        lavaPlaceObject(lv, rng, ObjType::AirPocket, rng.range(OXYGEN_POCKET_MIN_CHARGES, OXYGEN_POCKET_MAX_CHARGES),
+                        oldW + 1, lv.w - 2);
 }
 
 LevelBuildResult buildCoreDefenseLevel(uint64_t seed) {
@@ -1027,6 +1042,9 @@ LevelBuildResult buildCoreDefenseLevel(uint64_t seed) {
         if (rng.chance(0.35f)) placeInCave(ObjType::Repair, 1);
         if (rng.chance(0.30f)) placeInCave(ObjType::Cell, 1);
         if (rng.chance(0.20f)) placeInCave(ObjType::Antidote, 1);
+        if (rng.chance(0.55f)) placeInCave(ObjType::Oxygen, 1);
+        if (rng.chance(0.40f))
+            placeInCave(ObjType::AirPocket, rng.range(OXYGEN_POCKET_MIN_CHARGES, OXYGEN_POCKET_MAX_CHARGES));
         if (artifactsPlaced == 0 && cavesMade >= 2 && rng.chance(0.5f)) {
             placeInCave(ObjType::Artifact, 1);
             artifactsPlaced = 1;
@@ -1040,6 +1058,17 @@ LevelBuildResult buildCoreDefenseLevel(uint64_t seed) {
                 }
         }
         ++cavesMade;
+    }
+
+    // The core chamber keeps a small emergency air supply so the first waves
+    // cannot starve the defender before the caves are reached.
+    if (lv.at(cx - 6, cy + 4).type == TileType::Floor && lv.at(cx - 6, cy + 4).obj == ObjType::None) {
+        lv.at(cx - 6, cy + 4).obj = ObjType::Oxygen;
+        lv.at(cx - 6, cy + 4).amount = 1;
+    }
+    if (lv.at(cx + 6, cy + 4).type == TileType::Floor && lv.at(cx + 6, cy + 4).obj == ObjType::None) {
+        lv.at(cx + 6, cy + 4).obj = ObjType::AirPocket;
+        lv.at(cx + 6, cy + 4).amount = OXYGEN_POCKET_MIN_CHARGES;
     }
 
     for (Tile& t : lv.tiles) {

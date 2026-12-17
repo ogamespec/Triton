@@ -648,27 +648,30 @@ void App::handlePlayKey(int sc) {
 void App::doMove(int dx, int dy) {
     int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
     int prevSector = game.sector;
+    int prevOxygen = game.player.oxygen;
     bool hadEnemy = game.enemyAt(game.player.x + dx, game.player.y + dy) != nullptr;
     bool ok = game.tryMove(dx, dy);
     if (ok) {
         if (hadEnemy) audio_.play(Sfx::Hit, 0.85f);
         else audio_.play(Sfx::UiMove, 0.35f);
     }
-    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector, prevOxygen);
 }
 
 void App::doFireHarpoon(int tx, int ty) {
     int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
     int prevSector = game.sector;
+    int prevOxygen = game.player.oxygen;
     bool ok = game.fireHarpoonAt(tx, ty);
     if (ok) audio_.play(Sfx::Shoot, 0.9f);
     else audio_.play(Sfx::Error, 0.7f);
-    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector, prevOxygen);
 }
 
 void App::doAimAt(int tx, int ty) {
     int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
     int prevSector = game.sector;
+    int prevOxygen = game.player.oxygen;
     const AimKind kind = game.aimKind;
     bool ok = game.fireAimedAt(tx, ty);
     if (ok) {
@@ -681,12 +684,13 @@ void App::doAimAt(int tx, int ty) {
     } else {
         audio_.play(Sfx::Error, 0.7f);
     }
-    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector, prevOxygen);
 }
 
 void App::doSignatureAbility() {
     int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
     int prevSector = game.sector;
+    int prevOxygen = game.player.oxygen;
     const bool wasTargeting = game.targeting;
     bool ok = game.signatureAbility();
     if (ok) {
@@ -703,12 +707,13 @@ void App::doSignatureAbility() {
     } else {
         audio_.play(Sfx::Error, 0.7f);
     }
-    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector, prevOxygen);
 }
 
 void App::doUltimate() {
     int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
     int prevSector = game.sector;
+    int prevOxygen = game.player.oxygen;
     const bool wasTargeting = game.targeting;
     bool ok = game.ultimateAbility();
     if (ok) {
@@ -724,55 +729,65 @@ void App::doUltimate() {
     } else {
         audio_.play(Sfx::Error, 0.7f);
     }
-    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector, prevOxygen);
 }
 
 void App::doSonar() {
     int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
     int prevSector = game.sector;
+    int prevOxygen = game.player.oxygen;
     bool ok = game.sonarPulse();
     if (ok) audio_.play(Sfx::Sonar, 1.0f);
     else audio_.play(Sfx::Error, 0.7f);
-    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector, prevOxygen);
 }
 
 void App::doShock() {
     int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
     int prevSector = game.sector;
+    int prevOxygen = game.player.oxygen;
     bool ok = game.shockBurst();
     if (ok) audio_.play(Sfx::Shock, 0.9f);
     else audio_.play(Sfx::Error, 0.7f);
-    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector, prevOxygen);
 }
 
 void App::doWait() {
     int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
     int prevSector = game.sector;
+    int prevOxygen = game.player.oxygen;
     game.waitTurn();
-    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector, prevOxygen);
 }
 
 void App::doUseItem(int idx) {
     int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
     int prevSector = game.sector;
+    int prevOxygen = game.player.oxygen;
     bool ok = game.useItem(idx);
     if (ok) audio_.play(Sfx::Heal, 0.9f);
     else audio_.play(Sfx::Error, 0.7f);
-    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector, prevOxygen);
 }
 
 void App::doInteract() {
     int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
     int prevSector = game.sector;
+    int prevOxygen = game.player.oxygen;
     size_t prevLogs = game.logs.size();
+    const Tile& beforeTile = game.level.at(game.player.x, game.player.y);
+    const int pocketChargesBefore = beforeTile.obj == ObjType::AirPocket ? beforeTile.amount : -1;
     game.interact();
     bool special = game.requestLore || game.requestFinalChoice || game.sector != prevSector;
-    bool reward = game.carriedTritium > prevTrit;
+    const Tile& afterTile = game.level.at(game.player.x, game.player.y);
+    bool pocketUsed = pocketChargesBefore >= 0 &&
+                      (afterTile.obj == ObjType::None || afterTile.amount < pocketChargesBefore);
+    bool reward = game.carriedTritium > prevTrit || game.player.oxygen > prevOxygen || pocketUsed;
     if (!special && !reward && (game.logs.size() != prevLogs || true)) audio_.play(Sfx::Error, 0.45f);
-    afterGameAction(prevHp, prevTrit, prevKills, prevSector);
+    afterGameAction(prevHp, prevTrit, prevKills, prevSector, prevOxygen);
 }
 
-void App::afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSector) {
+void App::afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSector, int prevOxygen) {
     (void)prevKills;
     if (screen_ != Screen::Play) return;
     if (game.requestLore) {
@@ -802,7 +817,7 @@ void App::afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSe
         audio_.play(Sfx::Descend, 0.9f);
         return;
     }
-    if (game.carriedTritium > prevTritium) audio_.play(Sfx::Pickup, 0.75f);
+    if (game.carriedTritium > prevTritium || game.player.oxygen > prevOxygen) audio_.play(Sfx::Pickup, 0.75f);
     else if (game.player.hp < prevHp) audio_.play(Sfx::Hurt, 0.9f);
 }
 

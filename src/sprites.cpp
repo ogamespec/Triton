@@ -1253,6 +1253,64 @@ PixelArt makeAntidote() {
     return a;
 }
 
+PixelArt makeOxygen() {
+    PixelArt a(16, 16);
+    addGlow(a, 8, 8, 7.4f, withAlpha(t, 45), 1.0f);
+    // Valve and neck.
+    rect(a, 6, 1, 9, 2, K);
+    rect(a, 7, 1, 8, 1, S);
+    rect(a, 6, 3, 9, 3, s);
+    // Cylinder body.
+    rect(a, 4, 4, 11, 14, K);
+    rect(a, 5, 5, 10, 13, N);
+    rect(a, 5, 6, 10, 12, c);
+    rect(a, 5, 6, 10, 8, C);
+    rect(a, 5, 6, 5, 12, t);
+    rect(a, 10, 7, 10, 12, c);
+    rect(a, 4, 14, 11, 14, K);
+    // Metal collar and valve wheel.
+    rect(a, 4, 9, 11, 9, S);
+    rect(a, 4, 9, 4, 9, N);
+    dot(a, 9, 9, w);
+    line(a, 11, 9, 13, 7, K, 2);
+    line(a, 11, 9, 13, 7, S, 1);
+    dot(a, 13, 6, T);
+    // Small oxygen ring on the tank.
+    circle(a, 8.0f, 11.2f, 2.0f, K);
+    circle(a, 8.0f, 11.2f, 1.3f, T);
+    circle(a, 8.0f, 11.2f, 0.6f, c);
+    // Escaping bubbles.
+    dot(a, 2, 5, withAlpha(T, 210), true);
+    dot(a, 2, 3, withAlpha(t, 170), true);
+    dot(a, 13, 3, withAlpha(T, 180), true);
+    return a;
+}
+
+PixelArt makeAirPocket() {
+    PixelArt a(16, 16);
+    addGlow(a, 8, 8, 8.0f, withAlpha(T, 40), 1.0f);
+    // Vent mouth at the bottom.
+    ellipse(a, 8.0f, 14.2f, 5.2f, 1.8f, K);
+    ellipse(a, 8.0f, 13.8f, 4.3f, 1.3f, N);
+    ellipse(a, 8.0f, 13.5f, 2.8f, 0.8f, c);
+    // Main air bubble.
+    circle(a, 8.0f, 8.2f, 4.7f, K);
+    circle(a, 8.0f, 8.2f, 3.9f, withAlpha(c, 235), true);
+    circle(a, 8.0f, 8.2f, 3.0f, withAlpha(C, 155), true);
+    arc(a, 8.0f, 8.2f, 2.9f, 195, 265, withAlpha(T, 220), 1, true);
+    dot(a, 6, 6, W);
+    dot(a, 5, 7, withAlpha(W, 180), true);
+    // Smaller bubbles leaving the pocket.
+    circle(a, 12.6f, 4.2f, 1.7f, K);
+    circle(a, 12.6f, 4.2f, 1.0f, withAlpha(C, 210), true);
+    dot(a, 12, 3, T);
+    circle(a, 3.2f, 5.4f, 1.2f, K);
+    circle(a, 3.2f, 5.4f, 0.6f, withAlpha(t, 210), true);
+    dot(a, 9, 2, withAlpha(T, 170), true);
+    dot(a, 8, 1, withAlpha(T, 110), true);
+    return a;
+}
+
 PixelArt makeArtifact() {
     PixelArt a(16, 16);
     addGlow(a, 8, 8, 8.0f, withAlpha(y, 55), 1.0f);
@@ -3671,6 +3729,8 @@ PixelArt spriteArt(SpriteId id) {
         case SpriteId::ObjRepair: return makeRepair();
         case SpriteId::ObjCell: return makeCell();
         case SpriteId::ObjAntidote: return makeAntidote();
+        case SpriteId::ObjOxygen: return makeOxygen();
+        case SpriteId::ObjAirPocket: return makeAirPocket();
         case SpriteId::ObjArtifact: return makeArtifact();
         case SpriteId::ObjTerminal: return makeTerminal();
         case SpriteId::ObjExit: return makeExit();

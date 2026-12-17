@@ -55,6 +55,7 @@ struct PlayerState {
     int x = 0, y = 0;
     int hp = 70, maxHp = 70;
     int energy = 9, maxEnergy = 9;
+    int oxygen = OXYGEN_BASE_MAX, maxOxygen = OXYGEN_BASE_MAX;
     int dmg = 7;
     int range = 6;
     int fovBase = 6;
@@ -132,6 +133,8 @@ public:
     int sectorsCleared = 0;
     // Turns left until the thermal vents erupt (1 means "at the end of this turn").
     int ventCountdown = VENT_FIRST_DELAY;
+    // Extra oxygen spent by the actions of the current turn (abilities).
+    int oxygenExertion = 0;
 
     // Lava Reefs.
     int lavaFront = 0;        // columns strictly left of this are lava
@@ -169,6 +172,9 @@ public:
     int effectiveFov() const;
     int effectiveSonarRadius() const;
     int effectiveAggro() const;
+    int oxygenPercent() const;
+    bool oxygenLow() const;
+    int oxygenDrainPerTurn() const;
     const ShuttleDef& currentShuttle() const;
     SpriteId playerSprite() const;
     int shuttleAbilityRank() const;
@@ -266,6 +272,7 @@ private:
     void breakStealth();
     void knockbackEnemy(int idx, int dx, int dy, int steps);
     void applyBurn(int idx, int turns, int damage);
+    void drainOxygen(int amount);
 };
 
 }  // namespace triton

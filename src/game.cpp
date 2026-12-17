@@ -68,6 +68,9 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     player.maxEnergy = 9 + upg[U_REACTOR] + sh.energyDelta;
     if (player.maxEnergy < 3) player.maxEnergy = 3;
     player.energy = player.maxEnergy;
+    player.maxOxygen = OXYGEN_BASE_MAX + sh.oxygenDelta;
+    if (player.maxOxygen < 40) player.maxOxygen = 40;
+    player.oxygen = player.maxOxygen;
     player.dmg = 7 + upg[U_HARPOON] + sh.dmgDelta;
     if (player.dmg < 2) player.dmg = 2;
     player.range = 6 + sh.rangeDelta;
@@ -88,6 +91,7 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     player.shield = player.shieldTurns = 0;
     player.stealthTurns = 0;
     player.symbiosisTurns = player.symbiosisHeal = 0;
+    oxygenExertion = 0;
 
     seedValue = static_cast<int>(seed & 0x7fffffff);
     rng = RNG(seed);
@@ -163,6 +167,7 @@ void Game::loadSector(int newSector) {
     player.x = level.startX;
     player.y = level.startY;
     ventCountdown = VENT_FIRST_DELAY;
+    oxygenExertion = 0;
     player.lastDx = 0;
     player.lastDy = -1;
     player.poison = 0;
@@ -178,6 +183,7 @@ void Game::loadSector(int newSector) {
     player.energyTick = 0;
     player.regenCounter = 0;
     player.hitFlash = 0.0f;
+    player.oxygen = player.maxOxygen;
     if (sector > 1) {
         player.energy = std::min(player.maxEnergy, player.energy + 2);
     }
@@ -205,14 +211,16 @@ void Game::loadSector(int newSector) {
         player.maxHp += 12;
         player.hp = std::min(player.maxHp, player.hp + 12);
         player.dmg += 1;
+        player.maxOxygen += 10;
+        player.oxygen = std::min(player.maxOxygen, player.oxygen + 10);
         bool energyUp = false;
         if (abyssCycle() % 3 == 0 && player.maxEnergy < 18) {
             player.maxEnergy += 1;
             player.energy = std::min(player.maxEnergy, player.energy + 1);
             energyUp = true;
         }
-        addLog(energyUp ? "Абиссальная адаптация: корпус +12, урон +1, запас энергии +1."
-                        : "Абиссальная адаптация: корпус +12, урон +1.",
+        addLog(energyUp ? "Абиссальная адаптация: корпус +12, урон +1, запас энергии +1, кислород +10."
+                        : "Абиссальная адаптация: корпус +12, урон +1, кислород +10.",
                pal::Green);
         addFloat(player.x + 0.5f, player.y + 0.3f, "АДАПТАЦИЯ", pal::Green, 17.0f);
     }
@@ -231,6 +239,7 @@ void Game::resetLevelRuntime() {
     player.x = level.startX;
     player.y = level.startY;
     ventCountdown = VENT_FIRST_DELAY;
+    oxygenExertion = 0;
     player.lastDx = 0;
     player.lastDy = -1;
     player.poison = 0;
@@ -246,6 +255,7 @@ void Game::resetLevelRuntime() {
     player.energyTick = 0;
     player.regenCounter = 0;
     player.hitFlash = 0.0f;
+    player.oxygen = player.maxOxygen;
 }
 
 void Game::loadLavaLevel() {
@@ -359,9 +369,21 @@ void Game::update(float dt) {
 int Game::effectiveFov() const {
     int r = player.fovBase;
     if (player.blind > 0) r -= 2;
+    if (oxygenLow()) r -= 1;
     if (level.modifierId == MOD_DARK) r -= 1;
     return std::max(2, r);
 }
+
+int Game::oxygenPercent() const {
+    if (player.maxOxygen <= 0) return 0;
+    return clampInt(player.oxygen * 100 / player.maxOxygen, 0, 100);
+}
+
+bool Game::oxygenLow() const {
+    return player.maxOxygen > 0 && player.oxygen * 100 <= player.maxOxygen * OXYGEN_LOW_PERCENT;
+}
+
+int Game::oxygenDrainPerTurn() const { return OXYGEN_DRAIN_PER_TURN; }
 
 int Game::effectiveSonarRadius() const {
     return player.sonarRadius + (level.modifierId == MOD_ECHO ? 2 : 0);
@@ -726,6 +748,29 @@ void Game::hurtPlayer(int damage, const std::string& cause) {
     }
 }
 
+void Game::drainOxygen(int amount) {
+    if (amount <= 0 || player.hp <= 0) return;
+    const int before = player.oxygen;
+    const bool wasLow = player.maxOxygen > 0 && before * 100 <= player.maxOxygen * OXYGEN_LOW_PERCENT;
+    player.oxygen = std::max(0, player.oxygen - amount);
+    if (!wasLow && player.oxygen > 0 && oxygenLow()) {
+        addLog(fmt("Кислород на исходе (%d%%): гипоксия сужает обзор. Ищите кислородный баллон или воздушный карман.",
+                   oxygenPercent()),
+               pal::Amber);
+        addFloat(player.x + 0.5f, player.y - 0.2f, "КИСЛОРОД НА ИСХОДЕ", pal::Amber, 15.0f);
+    }
+    if (player.oxygen <= 0) {
+        player.oxygen = 0;
+        if (before > 0) {
+            addLog("Кислород исчерпан — удушье разрушает корпус.", pal::Red);
+            addFloat(player.x + 0.5f, player.y - 0.2f, "УДУШЬЕ", pal::Red, 19.0f);
+            addRing(player.x + 0.5f, player.y + 0.5f, pal::Red, 1.8f, 0.5f);
+            shakeTime = std::max(shakeTime, 0.2f);
+        }
+        hurtPlayer(OXYGEN_SUFFOCATION_DAMAGE, "Удушье");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Player actions
 // ---------------------------------------------------------------------------
@@ -766,6 +811,23 @@ void Game::pickupAt(int x, int y) {
             addLog("Осколок И'Тарров вживляется в гарпун: урон +1 до конца погружения.", pal::Yellow);
             addFloat(x + 0.5f, y + 0.35f, "УРОН +1", pal::Yellow, 18.0f);
             addRing(x + 0.5f, y + 0.5f, pal::Yellow, 1.6f, 0.5f);
+            t.obj = ObjType::None;
+            t.amount = 0;
+            break;
+        }
+        case ObjType::Oxygen: {
+            const int missing = player.maxOxygen - player.oxygen;
+            if (missing <= 0) {
+                addLog("Кислородный баллон: резервуар полон — баллон остался на месте.", pal::TextDim);
+                break;
+            }
+            const int gained = std::min(OXYGEN_CANISTER_REFILL, missing);
+            player.oxygen += gained;
+            addLog(fmt("Кислородный баллон: +%d кислорода (%d / %d).", gained, player.oxygen, player.maxOxygen),
+                   pal::CyanBright);
+            addFloat(x + 0.5f, y + 0.35f, fmt("+%d кислорода", gained), pal::CyanBright, 16.0f);
+            addRing(x + 0.5f, y + 0.5f, pal::CyanBright, 1.6f, 0.45f);
+            addSparks(x + 0.5f, y + 0.5f, pal::Cyan, 7, 0.9f);
             t.obj = ObjType::None;
             t.amount = 0;
             break;
@@ -1116,6 +1178,7 @@ bool Game::fireDashAt(int tx, int ty) {
     addLog(fmt("Фазовый рывок: %d клеток.", dist), sh.accent);
     pickupAt(tx, ty);
     addUltCharge(5);
+    oxygenExertion += OXYGEN_ABILITY_EXERTION;
     endTurn();
     return true;
 }
@@ -1170,6 +1233,7 @@ bool Game::fireThermalLanceAt(int tx, int ty) {
     addFloat(player.x + 0.5f, player.y - 0.15f, "ТЕРМОЗАЛП", pal::Orange, 15.0f);
     addSparks(endX, endY, pal::Orange, 10, 1.5f);
     addUltCharge(5);
+    oxygenExertion += OXYGEN_ABILITY_EXERTION;
     endTurn();
     return true;
 }
@@ -1230,6 +1294,7 @@ bool Game::fireVoidHarpoonAt(int tx, int ty) {
     addFloat(player.x + 0.5f, player.y - 0.2f, "ПУСТОТА", sh.accent, 17.0f);
     shakeTime = std::max(shakeTime, 0.35f);
     player.ultCharge = 0;
+    oxygenExertion += OXYGEN_ABILITY_EXERTION;
     endTurn();
     return true;
 }
@@ -1237,6 +1302,7 @@ bool Game::fireVoidHarpoonAt(int tx, int ty) {
 void Game::executeSignatureAbility() {
     const ShuttleDef& sh = currentShuttle();
     const int rank = shuttleAbilityRank();
+    oxygenExertion += OXYGEN_ABILITY_EXERTION;
     switch (shuttleIdx) {
         case SH_BATH: {
             player.energy -= sh.abilityCost;
@@ -1339,6 +1405,7 @@ bool Game::executeUltimateAbility() {
         addFloat(player.x + 0.5f, player.y - 0.25f, "ТАРАН", sh.accent, 20.0f);
         shakeTime = std::max(shakeTime, 0.45f);
         player.ultCharge = 0;
+        oxygenExertion += OXYGEN_ABILITY_EXERTION;
         endTurn();
         return true;
     }
@@ -1367,6 +1434,7 @@ bool Game::executeUltimateAbility() {
         addFloat(player.x + 0.5f, player.y - 0.25f, "ШКВАЛ", sh.accent, 20.0f);
         shakeTime = std::max(shakeTime, 0.35f);
         player.ultCharge = 0;
+        oxygenExertion += OXYGEN_ABILITY_EXERTION;
         endTurn();
         return true;
     }
@@ -1401,6 +1469,7 @@ bool Game::executeUltimateAbility() {
         addSparks(player.x + 0.5f, player.y + 0.5f, sh.accent, 24, 2.0f);
         addFloat(player.x + 0.5f, player.y - 0.25f, "ЦВЕТЕНИЕ", sh.accent, 18.0f);
         player.ultCharge = 0;
+        oxygenExertion += OXYGEN_ABILITY_EXERTION;
         endTurn();
         return true;
     }
@@ -1434,6 +1503,7 @@ bool Game::executeUltimateAbility() {
         addFloat(player.x + 0.5f, player.y - 0.25f, "ИЗВЕРЖЕНИЕ", sh.accent, 19.0f);
         shakeTime = std::max(shakeTime, 0.5f);
         player.ultCharge = 0;
+        oxygenExertion += OXYGEN_ABILITY_EXERTION;
         endTurn();
         return true;
     }
@@ -1510,6 +1580,29 @@ void Game::interact() {
                 return;
             }
             requestFinalChoice = true;
+            break;
+        }
+        case ObjType::AirPocket: {
+            if (player.oxygen >= player.maxOxygen) {
+                addLog("Кислородный резервуар полон — воздушный карман не нужен.", pal::TextDim);
+                return;
+            }
+            const int gained = std::min(OXYGEN_POCKET_REFILL, player.maxOxygen - player.oxygen);
+            player.oxygen += gained;
+            int charges = std::max(1, t.amount) - 1;
+            t.amount = charges;
+            addLog(fmt("Воздушный карман: +%d кислорода (%d / %d), вдохов осталось: %d.", gained, player.oxygen,
+                       player.maxOxygen, charges),
+                   pal::CyanBright);
+            addFloat(player.x + 0.5f, player.y + 0.1f, fmt("+%d кислорода", gained), pal::CyanBright, 17.0f);
+            addRing(player.x + 0.5f, player.y + 0.5f, pal::CyanBright, 1.7f, 0.5f);
+            addSparks(player.x + 0.5f, player.y + 0.5f, pal::Cyan, 8, 1.0f);
+            if (charges <= 0) {
+                t.obj = ObjType::None;
+                t.amount = 0;
+                addLog("Воздушный карман иссяк.", pal::TextDim);
+            }
+            endTurn();
             break;
         }
         case ObjType::Terminal: {
@@ -2210,6 +2303,8 @@ void Game::endTurn() {
     if (player.hp <= 0) return;
     ++turn;
     ++turnsTaken;
+    const int exertion = oxygenExertion;
+    oxygenExertion = 0;
 
     // Terrain damage and statuses on the player.
     if (level.at(player.x, player.y).type == TileType::Acid) {
@@ -2227,6 +2322,10 @@ void Game::endTurn() {
     }
     if (player.fear > 0) --player.fear;
     if (player.blind > 0) --player.blind;
+
+    // Life support: every turn of the dive spends oxygen; abilities burn extra.
+    drainOxygen(oxygenDrainPerTurn() + exertion);
+    if (player.hp <= 0) return;
 
     // Reactor trickle charge and symbiotic regeneration.
     if (++player.energyTick >= 4) {
