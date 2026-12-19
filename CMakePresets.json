@@ -16,6 +16,28 @@
       "cacheVariables": {
         "CMAKE_CONFIGURATION_TYPES": "Debug;Release"
       }
+    },
+    {
+      "name": "linux-release",
+      "displayName": "Linux Release (Unix Makefiles)",
+      "description": "Generate Unix Makefiles in build-linux/release/ and fetch SDL3 on first configure. X11 XTEST is disabled, so libxtst-dev is not required.",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build-linux/release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SDL_X11_XTEST": "OFF"
+      }
+    },
+    {
+      "name": "linux-debug",
+      "displayName": "Linux Debug (Unix Makefiles)",
+      "description": "Generate Unix Makefiles in build-linux/debug/ and fetch SDL3 on first configure. X11 XTEST is disabled, so libxtst-dev is not required.",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build-linux/debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "SDL_X11_XTEST": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -30,6 +52,16 @@
       "displayName": "Debug",
       "configurePreset": "vs2026",
       "configuration": "Debug"
+    },
+    {
+      "name": "linux-release",
+      "displayName": "Linux Release",
+      "configurePreset": "linux-release"
+    },
+    {
+      "name": "linux-debug",
+      "displayName": "Linux Debug",
+      "configurePreset": "linux-debug"
     }
   ]
 }

@@ -245,15 +245,15 @@
 - Git и доступ в Интернет при первой настройке (CMake скачает SDL 3.4.22 через FetchContent). Если SDL3 уже установлен
   и находится через `find_package(SDL3)`, используется он.
 
-### Скрипт build.cmd (рекомендуется)
+### Скрипт build_windows.cmd (рекомендуется)
 
 В корне репозитория есть готовый скрипт — сам находит CMake из поставки VS2026 (vswhere), настраивает
 и собирает проект:
 
 ```bat
-build.cmd            сборка Release (по умолчанию)
-build.cmd debug      сборка Debug
-build.cmd clean      удалить каталог build
+build_windows.cmd            сборка Release (по умолчанию)
+build_windows.cmd debug      сборка Debug
+build_windows.cmd clean      удалить каталог build
 ```
 
 ### Через CMake-пресеты
@@ -284,6 +284,49 @@ cmake --build build --config Release
 ```
 
 После каждой сборки папка `assets/` автоматически копируется рядом с `Triton.exe`.
+
+## Сборка (Linux и WSL2)
+
+Требования:
+
+- Linux x64 (или WSL2, например Ubuntu 24.04): компилятор C++20 (g++ 13+ / clang 16+), CMake 3.24+, make, Git;
+- доступ в Интернет при первой настройке (CMake скачивает SDL 3.4.22 через FetchContent);
+- библиотеки разработки для SDL3 из исходников (X11/Wayland, EGL/GLES, аудио, D-Bus, udev). Для Ubuntu/Debian:
+
+```bash
+sudo apt install build-essential cmake git \
+  libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxrender-dev libxss-dev \
+  libwayland-dev libxkbcommon-dev libegl-dev libgles-dev libgl-dev \
+  libasound2-dev libpulse-dev libdbus-1-dev libudev-dev libdrm-dev libgbm-dev
+```
+
+В Linux-пресетах X11 XTEST отключён (`SDL_X11_XTEST=OFF`), поэтому пакет `libxtst-dev` не требуется.
+
+### Скрипт build_linux.sh
+
+```bash
+chmod +x build_linux.sh   # один раз, если файл скопирован без бита выполнения
+./build_linux.sh          # сборка Release (по умолчанию)
+./build_linux.sh debug    # сборка Debug
+./build_linux.sh clean    # удалить каталог build-linux
+./build-linux/release/Triton
+```
+
+Сборка ведётся во внешнем каталоге `build-linux/` (`release/` и `debug/` отдельно) и не конфликтует
+с Windows-сборкой в `build/`. Первый запуск занимает несколько минут: скачивается и собирается
+статическая SDL3, далее сборка инкрементальная.
+
+### Через CMake-пресеты
+
+```bash
+cmake --preset linux-release
+cmake --build --preset linux-release
+./build-linux/release/Triton
+```
+
+В WSL2 окно игры открывается через WSLg (`DISPLAY`/`WAYLAND_DISPLAY` уже настроены в WSL2 с WSLg).
+Если графическое окружение недоступно, проверка без окна выполняется командой
+`./build-linux/release/Triton --selftest`.
 
 ## Аргументы командной строки
 
@@ -323,8 +366,9 @@ cmake --build build --config Release
 
 ```
 CMakeLists.txt          конфигурация сборки, FetchContent SDL3, копирование assets
-CMakePresets.json       пресеты VS2026 / Release / Debug
-build.cmd               скрипт сборки (release/debug/clean)
+CMakePresets.json       пресеты VS2026 (release/debug) и Linux (linux-release/linux-debug)
+build_windows.cmd       скрипт сборки для Windows (release/debug/clean)
+build_linux.sh          скрипт сборки для Linux и WSL2 (release/debug/clean)
 assets/
   fonts/                Play (Regular/Bold), Handjet UI, Noto Sans SC (Regular/Bold) + тексты лицензий SIL OFL
   i18n/strings.tsv      русские исходные строки и переводы на английский, немецкий, казахский и китайский

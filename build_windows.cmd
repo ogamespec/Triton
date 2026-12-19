@@ -4,10 +4,10 @@ chcp 65001 >nul
 
 rem Сборка TRITON в Visual Studio 2026 через CMake-пресеты.
 rem Использование:
-rem   build.cmd            — собрать Release (конфигурация по умолчанию)
-rem   build.cmd release    — собрать Release
-rem   build.cmd debug      — собрать Debug
-rem   build.cmd clean      — удалить каталог build
+rem   build_windows.cmd            — собрать Release (конфигурация по умолчанию)
+rem   build_windows.cmd release    — собрать Release
+rem   build_windows.cmd debug      — собрать Debug
+rem   build_windows.cmd clean      — удалить каталог build
 
 set "CONFIG=release"
 set "CFGDIR=Release"
