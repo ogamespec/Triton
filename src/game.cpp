@@ -195,7 +195,7 @@ void Game::loadSector(int newSector) {
     else addLog(fmt("СЕКТОР %02d · %s", sector, bio.chapter.c_str()), pal::CyanBright);
     addLog(fmt("%s. %s", level.name.c_str(), bio.enterLog.c_str()), pal::Text);
     if (newAbyssRecord) addLog(fmt("Новый рекорд Бездны: сектор %02d.", sector), pal::Amber);
-    if (level.modifierId != MOD_NONE) {
+    {
         const ModifierDef& md = modDef(level.modifierId);
         addLog(fmt("Аномалия сектора — %s: %s", md.name.c_str(), md.desc.c_str()), md.color);
     }
@@ -388,6 +388,10 @@ int Game::oxygenDrainPerTurn() const { return OXYGEN_DRAIN_PER_TURN; }
 
 int Game::effectiveSonarRadius() const {
     return player.sonarRadius + (level.modifierId == MOD_ECHO ? 2 : 0);
+}
+
+int Game::sonarEnergyCost() const {
+    return std::max(1, 2 - (level.modifierId == MOD_ECHO ? 1 : 0));
 }
 
 int Game::effectiveAggro() const {
@@ -967,7 +971,7 @@ bool Game::sonarPulse() {
         addLog(fmt("Сонар перезаряжается: осталось ходов — %d.", player.sonarCd), pal::Amber);
         return false;
     }
-    int cost = std::max(1, 2 - (level.modifierId == MOD_ECHO ? 1 : 0));
+    const int cost = sonarEnergyCost();
     if (player.energy < cost) {
         addLog(fmt("Недостаточно энергии для сонара (нужно %d).", cost), pal::Amber);
         return false;

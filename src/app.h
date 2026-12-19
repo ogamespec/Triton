@@ -188,6 +188,10 @@ public:
     float hubToastTime_ = 0.0f;
     std::string hubToast_;
     Color hubToastColor_ = pal::CyanBright;
+    float playBannerTime_ = 0.0f;
+    std::string playBannerText_;
+    Color playBannerColor_ = pal::CyanBright;
+    uint64_t playBannerKey_ = 0;
     float helpScroll_ = 0.0f;
     float helpMaxScroll_ = 0.0f;
     float time_ = 0.0f;

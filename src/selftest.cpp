@@ -475,6 +475,69 @@ int runSelfTestMode(const std::string& reportPath) {
         }
     }
 
+    // Modifier effects: every sector anomaly must measurably change the sector.
+    {
+        auto buildFor = [](int mod, uint64_t seed) {
+            LevelBuildParams p;
+            p.seed = seed;
+            p.sector = 4;
+            p.biomeId = 3;
+            p.forcedModifier = mod;
+            return buildLevel(p);
+        };
+        auto countTiles = [](const LevelBuildResult& r, TileType type) {
+            int n = 0;
+            for (const Tile& tile : r.level.tiles) n += tile.type == type ? 1 : 0;
+            return n;
+        };
+        auto countObj = [](const LevelBuildResult& r, ObjType obj) {
+            int n = 0;
+            for (const Tile& tile : r.level.tiles) n += tile.obj == obj ? 1 : 0;
+            return n;
+        };
+        auto tritiumAmount = [](const LevelBuildResult& r) {
+            int n = 0;
+            for (const Tile& tile : r.level.tiles)
+                if (tile.obj == ObjType::Tritium) n += tile.amount;
+            return n;
+        };
+        struct Totals {
+            int nodes = 0, amount = 0, acid = 0, vents = 0, terminals = 0, spawns = 0;
+        };
+        Totals totals[MOD_COUNT];
+        for (int i = 0; i < 16; ++i) {
+            const uint64_t seed = 0x4D0D0000ULL + static_cast<uint64_t>(i) * 7919ULL;
+            for (int mod = 0; mod < MOD_COUNT; ++mod) {
+                const LevelBuildResult r = buildFor(mod, seed);
+                Totals& tt = totals[mod];
+                tt.nodes += countObj(r, ObjType::Tritium);
+                tt.amount += tritiumAmount(r);
+                tt.acid += countTiles(r, TileType::Acid);
+                tt.vents += countTiles(r, TileType::Vent);
+                tt.terminals += countObj(r, ObjType::Terminal);
+                tt.spawns += static_cast<int>(r.spawns.size());
+            }
+        }
+        const Totals& dark = totals[MOD_DARK];
+        const Totals& calm = totals[MOD_NONE];
+        const Totals& storm = totals[MOD_STORM];
+        const Totals& migration = totals[MOD_MIGRATION];
+        const Totals& acid = totals[MOD_ACID];
+        const Totals& signal = totals[MOD_SIGNAL];
+        const Totals& echo = totals[MOD_ECHO];
+        t.check(calm.spawns < dark.spawns && calm.acid < dark.acid, "Штиль: врагов и кислоты меньше");
+        t.check(storm.nodes > dark.nodes && storm.amount > dark.amount,
+                "Тритиевый шторм: больше залежей и трития");
+        t.check(storm.spawns > dark.spawns, "Тритиевый шторм: фауна активнее");
+        t.check(migration.spawns > dark.spawns && migration.nodes > dark.nodes,
+                "Миграция стай: больше врагов и залежей");
+        t.check(acid.acid > dark.acid && acid.vents >= dark.vents,
+                "Кислотный прилив: больше кислоты и жерл");
+        t.check(signal.terminals > dark.terminals, "Древний сигнал: лишний терминал");
+        t.check(echo.nodes == dark.nodes && echo.spawns == dark.spawns,
+                "Эхо глубин: меняет сонар, а не залежи и фауну");
+    }
+
     // --- Mechanics ---------------------------------------------------------
     t.report << "\n[3] Механика погружения\n";
     {
@@ -505,6 +568,31 @@ int runSelfTestMode(const std::string& reportPath) {
             t.check(g.player.sonarCd > 0, "Шаттл " + std::to_string(sh) + ": сонар уходит на перезарядку");
             bool secondSonar = g.sonarPulse();
             t.check(!secondSonar, "Шаттл " + std::to_string(sh) + ": повторный сонар на перезарядке блокируется");
+        }
+        {
+            Profile prof;
+            Game g;
+            g.newRun(prof, SH_DRAGONFLY, 3300u);
+            g.player.oxygen = g.player.maxOxygen;
+            g.player.blind = 0;
+            auto fovFor = [&](int mod) {
+                g.level.modifierId = mod;
+                return g.effectiveFov();
+            };
+            const int baseFov = fovFor(MOD_NONE);
+            t.check(fovFor(MOD_DARK) == std::max(2, baseFov - 1), "Густая тьма: обзор меньше на клетку");
+            g.level.modifierId = MOD_NONE;
+            const int baseSonar = g.effectiveSonarRadius();
+            const int baseAggro = g.effectiveAggro();
+            const int baseAcid = g.acidDamage();
+            const int baseSonarCost = g.sonarEnergyCost();
+            g.level.modifierId = MOD_ECHO;
+            t.check(g.effectiveSonarRadius() == baseSonar + 2 && g.sonarEnergyCost() == baseSonarCost - 1,
+                    "Эхо глубин: сонар дальше и дешевле");
+            g.level.modifierId = MOD_SIGNAL;
+            t.check(g.effectiveAggro() == baseAggro + 1, "Древний сигнал: враги замечают на клетку раньше");
+            g.level.modifierId = MOD_ACID;
+            t.check(g.acidDamage() == baseAcid + 1, "Кислотный прилив: кислота наносит больше урона");
         }
         // Shock cooldown, harpoon, item use.
         Profile prof;

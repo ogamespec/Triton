@@ -171,6 +171,7 @@ public:
 
     int effectiveFov() const;
     int effectiveSonarRadius() const;
+    int sonarEnergyCost() const;
     int effectiveAggro() const;
     int oxygenPercent() const;
     bool oxygenLow() const;

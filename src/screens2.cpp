@@ -1079,6 +1079,7 @@ void App::drawPlay() {
     // -----------------------------------------------------------------------
     // Sidebar
     // -----------------------------------------------------------------------
+    Rect anomalyLabel{};
     Rect side{PLAY_SIDEBAR_X, PLAY_SIDEBAR_Y, PLAY_SIDEBAR_W, PLAY_SIDEBAR_H};
     gfx_.panel(side, rgba(5, 18, 27, 238), pal::Border, true);
     const float sxp = 946.0f, sw = 304.0f;
@@ -1118,6 +1119,9 @@ void App::drawPlay() {
     gfx_.text(FontId::Pixel, 16, sxp, 158.0f, pal::TextDim, metaLine);
     if (!metaRight.empty()) {
         const ModifierDef& md = modDef(lv.modifierId);
+        const float nameW = gfx_.textWidth(FontId::Pixel, 16, md.name);
+        anomalyLabel = Rect{sxp + sw - nameW - 2.0f, 154.0f, nameW + 4.0f, 22.0f};
+        if (gfx_.mouseIn(anomalyLabel)) gfx_.fillRect(anomalyLabel, withAlpha(md.color, 30));
         gfx_.text(FontId::Pixel, 16, sxp + sw, 158.0f, md.color, md.name, TextAlign::Right);
     }
 
@@ -1375,9 +1379,35 @@ void App::drawPlay() {
     if (game.player.blind > 0) statusChip(fmt("ТЕМНОТА %d", game.player.blind), pal::Violet);
     if (game.player.sonarTurns > 0) statusChip(fmt("СОНАР %d", game.player.sonarTurns), pal::Cyan);
 
+    // A sector-entry banner makes the anomaly (and its effect) visible instead
+    // of hiding it in the log alone. It fades out during the last second.
+    if (playBannerTime_ > 0.0f && !playBannerText_.empty()) {
+        const float maxW = 620.0f;
+        auto lines = gfx_.wrapText(FontId::Pixel, 20, playBannerText_, maxW - 36.0f);
+        const float step = gfx_.lineStep(FontId::Pixel, 20) + 2.0f;
+        const float h = 20.0f + lines.size() * step + 10.0f;
+        const float fade = clampF(playBannerTime_ / 0.8f, 0.0f, 1.0f);
+        Rect br{mapCx - maxW * 0.5f, PLAY_FRAME_Y + 58.0f, maxW, h};
+        const int fillAlpha = static_cast<int>(232.0f * fade);
+        const int lineAlpha = static_cast<int>(220.0f * fade);
+        gfx_.glow(br.cx(), br.cy(), maxW * 0.6f, withAlpha(playBannerColor_, static_cast<int>(28.0f * fade)), 1.0f);
+        gfx_.fillRect(br, rgba(4, 17, 26, fillAlpha));
+        gfx_.rectOutline(br, withAlpha(playBannerColor_, lineAlpha), 1.0f);
+        gfx_.cornerBrackets(br, withAlpha(playBannerColor_, lineAlpha), 8.0f, 2.0f);
+        gfx_.textWrapped(FontId::Pixel, 20, br.x + 18.0f, br.y + 10.0f, maxW - 36.0f,
+                         withAlpha(pal::White, static_cast<int>(255.0f * fade)), playBannerText_, 2.0f);
+    }
+
     // Ability tooltips are drawn over the sidebar when the pointer is on [Q] or [X].
     if (overlay_ == Overlay::None && !game.targeting) {
-        if (abilityRowQ.contains(mouseX_, mouseY_)) {
+        if (!metaRight.empty() && anomalyLabel.contains(mouseX_, mouseY_)) {
+            const ModifierDef& md = modDef(lv.modifierId);
+            hoverActive_ = true;
+            hoverTitle_ = md.name;
+            hoverBody_ = md.desc;
+            hoverX_ = mouseX_;
+            hoverY_ = mouseY_;
+        } else if (abilityRowQ.contains(mouseX_, mouseY_)) {
             hoverActive_ = true;
             hoverTitle_ = fmt("[Q] %s · ур. %d / 3", shuttle.abilityName.c_str(), game.shuttleAbilityRank());
             hoverBody_ = shuttle.abilityDesc + fmt("\nНагрузка: −%d кислорода.", OXYGEN_ABILITY_EXERTION);

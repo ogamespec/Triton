@@ -635,6 +635,7 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
         }
     }
     int acidBlobs = bio.acidBlobs + (modId == MOD_ACID ? 3 : 0);
+    if (modId == MOD_NONE) acidBlobs = std::max(0, acidBlobs - 1);
     for (int b = 0; b < acidBlobs; ++b) {
         for (int t = 0; t < 60; ++t) {
             int i = rng.range(0, lv.w * lv.h - 1);
@@ -809,6 +810,9 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
     int regularCount = std::max(5, bio.enemyBase - 1) + depthTier + rng.range(0, 1) + (modId == MOD_STORM ? 1 : 0) +
                        (modId == MOD_MIGRATION ? 4 : 0);
     regularCount = std::min(regularCount, 30);
+    // MOD_NONE is the "Штиль" (calm) sector anomaly: it is a real modifier, not
+    // an absence of one, so it thins out the fauna instead of doing nothing.
+    if (modId == MOD_NONE) regularCount = std::max(4, regularCount - 2);
     const auto& pool = bio.enemyPool;
     if (!pool.empty()) {
         for (int k = 0; k < regularCount; ++k) {

@@ -798,7 +798,7 @@ const std::vector<UpgradeDef>& upgradeDefs() {
 
 const std::vector<ModifierDef>& modDefs() {
     static const std::vector<ModifierDef> base = {
-        {"ШТИЛЬ", "Спокойный сектор. Радар работает штатно.", pal::TextDim},
+        {"ШТИЛЬ", "Спокойный сектор: меньше врагов и кислоты.", pal::TextDim},
         {"ГУСТАЯ ТЬМА", "Видимость снижена на 1 клетку.", pal::Violet},
         {"ТРИТИЕВЫЙ ШТОРМ", "Трития на 50% больше, но фауна активнее.", pal::Cyan},
         {"МИГРАЦИЯ СТАЙ", "В секторе больше врагов и ещё две залежи трития.", pal::Amber},

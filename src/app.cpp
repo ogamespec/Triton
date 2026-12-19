@@ -1181,6 +1181,9 @@ bool App::startNewRun() {
     shuttleReturn_ = Screen::Hub;
     turretPlacement_ = -1;
     overlay_ = Overlay::None;
+    playBannerKey_ = 0;
+    playBannerTime_ = 0.0f;
+    playBannerText_.clear();
     screen_ = Screen::Play;
     snapCameraNext_ = true;
     snapCamera();
@@ -1768,6 +1771,23 @@ void App::update() {
     if (hubToastTime_ > 0.0f) hubToastTime_ = std::max(0.0f, hubToastTime_ - dt);
     if (screen_ == Screen::Play && game.level.w > 0) {
         game.update(dt);
+        const uint64_t bannerKey =
+            (static_cast<uint64_t>(static_cast<uint32_t>(game.mode)) << 56) |
+            (static_cast<uint64_t>(static_cast<uint32_t>(game.sector)) << 40) |
+            (static_cast<uint64_t>(game.level.seed) << 8) |
+            static_cast<uint64_t>(game.level.modifierId);
+        if (bannerKey != playBannerKey_) {
+            playBannerKey_ = bannerKey;
+            playBannerTime_ = 0.0f;
+            playBannerText_.clear();
+            if (game.mode == GameMode::Campaign || game.mode == GameMode::Abyss) {
+                const ModifierDef& md = modDef(game.level.modifierId);
+                playBannerText_ = fmt("Аномалия сектора — %s: %s", md.name.c_str(), md.desc.c_str());
+                playBannerColor_ = md.color;
+                playBannerTime_ = 6.5f;
+            }
+        }
+        if (playBannerTime_ > 0.0f) playBannerTime_ = std::max(0.0f, playBannerTime_ - dt);
         if (snapCameraNext_) {
             snapCamera();
         } else {
