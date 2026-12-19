@@ -60,6 +60,11 @@ enum class SpriteId : int {
     IconInfo,
     IconClock,
     IconTitan,
+    FlagRU,
+    FlagEN,
+    FlagDE,
+    FlagKK,
+    FlagCN,
     COUNT
 };
 

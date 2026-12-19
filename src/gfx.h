@@ -159,9 +159,17 @@ private:
 
     SDL_Texture* artToTexture(const PixelArt& art, bool linear = false);
     SDL_Texture* loadBmpTexture(const std::string& path);
+    bool loadFontFace(FontFace& face, const std::string& path, float widthScale);
     void registerOwned(SDL_Texture* tex);
     Glyph& glyph(FontId font, int size, uint32_t codepoint);
     float fontScale(FontId font, int size);
+    const FontFace* fallbackFace(FontId font) const;
+    float fallbackHeight(FontId font, int size, const FontFace& face) const;
+    bool hasGlyph(const FontFace& face, uint32_t codepoint) const;
+    int drawTextRaw(FontId font, int size, float x, float y, Color color, const std::string& s, TextAlign align,
+                    bool shadow);
+    float textWidthRaw(FontId font, int size, const std::string& s);
+    std::vector<std::string> wrapTextRaw(FontId font, int size, const std::string& s, float maxWidth);
     std::string joinPath(const std::string& a, const std::string& b) const;
     void ensureButtonsRegistered(const Rect& r, int action, bool enabled);
     int modAlpha(int a) const;
@@ -175,6 +183,11 @@ private:
 
     std::vector<SDL_Texture*> owned_;
     std::array<FontFace, 3> fonts_{};
+    // CJK fallback faces for the Regular and Bold families. The UI font
+    // (Handjet) reuses the Regular fallback; its glyphs are condensed, so the
+    // fallback is drawn slightly smaller to keep the same optical size.
+    FontFace cjkRegular_{};
+    FontFace cjkBold_{};
     std::unordered_map<uint64_t, Glyph> glyphs_;
     std::array<std::array<SDL_Texture*, 3>, static_cast<int>(SpriteId::COUNT)> spriteTex_{};
     std::array<std::array<int, 2>, static_cast<int>(SpriteId::COUNT)> spriteSize_{};

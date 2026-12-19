@@ -57,6 +57,10 @@ SDL_Rect toSDLRect(const Rect& r) {
 
 SDL_FRect toFRect(const Rect& r) { return SDL_FRect{r.x, r.y, r.w, r.h}; }
 
+// The CJK fallback is drawn at a slightly smaller optical size than the Latin
+// faces so Chinese text keeps the line height and visual density of the UI.
+float cjkOpticalScale(FontId font) { return font == FontId::Pixel ? 0.88f : 0.92f; }
+
 }  // namespace
 
 bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
@@ -78,25 +82,13 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
         {FontId::Pixel, "fonts/Handjet.ttf", 1.15f},
     };
     for (const auto& spec : specs) {
-        std::string path = joinPath(assetDir_, spec.file);
-        size_t fsize = 0;
-        void* raw = SDL_LoadFile(path.c_str(), &fsize);
-        if (!raw) {
-            SDL_Log("TRITON: cannot load font %s: %s", path.c_str(), SDL_GetError());
-            return false;
-        }
         FontFace& face = fonts_[static_cast<int>(spec.id)];
-        face.data.assign(static_cast<unsigned char*>(raw), static_cast<unsigned char*>(raw) + fsize);
-        SDL_free(raw);
-        int offset = stbtt_GetFontOffsetForIndex(face.data.data(), 0);
-        if (offset < 0 || !stbtt_InitFont(&face.info, face.data.data(), offset)) {
-            SDL_Log("TRITON: invalid font %s", path.c_str());
-            return false;
-        }
-        stbtt_GetFontVMetrics(&face.info, &face.ascent, &face.descent, &face.lineGap);
-        face.valid = true;
-        face.widthScale = spec.widthScale;
+        if (!loadFontFace(face, joinPath(assetDir_, spec.file), spec.widthScale)) return false;
     }
+    // Chinese (and other CJK glyphs missing from Play/Handjet) comes from Noto
+    // Sans SC. Regular and Bold cover all three UI faces.
+    if (!loadFontFace(cjkRegular_, joinPath(assetDir_, "fonts/NotoSansSC-Regular.ttf"), 1.0f)) return false;
+    if (!loadFontFace(cjkBold_, joinPath(assetDir_, "fonts/NotoSansSC-Bold.ttf"), 1.0f)) return false;
 
     // Glow, vignette, backgrounds.
     {
@@ -157,6 +149,26 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
             if (bt.debris[i]) SDL_SetTextureScaleMode(bt.debris[i], SDL_SCALEMODE_NEAREST);
         }
     }
+    return true;
+}
+
+bool Gfx::loadFontFace(FontFace& face, const std::string& path, float widthScale) {
+    size_t fsize = 0;
+    void* raw = SDL_LoadFile(path.c_str(), &fsize);
+    if (!raw) {
+        SDL_Log("TRITON: cannot load font %s: %s", path.c_str(), SDL_GetError());
+        return false;
+    }
+    face.data.assign(static_cast<unsigned char*>(raw), static_cast<unsigned char*>(raw) + fsize);
+    SDL_free(raw);
+    int offset = stbtt_GetFontOffsetForIndex(face.data.data(), 0);
+    if (offset < 0 || !stbtt_InitFont(&face.info, face.data.data(), offset)) {
+        SDL_Log("TRITON: invalid font %s", path.c_str());
+        return false;
+    }
+    stbtt_GetFontVMetrics(&face.info, &face.ascent, &face.descent, &face.lineGap);
+    face.valid = true;
+    face.widthScale = widthScale;
     return true;
 }
 
@@ -519,6 +531,20 @@ float Gfx::fontScale(FontId font, int size) {
     return stbtt_ScaleForPixelHeight(&f.info, static_cast<float>(std::max(1, size)));
 }
 
+const Gfx::FontFace* Gfx::fallbackFace(FontId font) const {
+    if (font == FontId::Bold && cjkBold_.valid) return &cjkBold_;
+    return cjkRegular_.valid ? &cjkRegular_ : nullptr;
+}
+
+bool Gfx::hasGlyph(const FontFace& face, uint32_t codepoint) const {
+    return face.valid && stbtt_FindGlyphIndex(&face.info, static_cast<int>(codepoint)) != 0;
+}
+
+float Gfx::fallbackHeight(FontId font, int size, const FontFace& face) const {
+    const float pixels = static_cast<float>(std::max(1, size)) * cjkOpticalScale(font);
+    return stbtt_ScaleForPixelHeight(&face.info, pixels) * static_cast<float>(face.ascent - face.descent);
+}
+
 Gfx::Glyph& Gfx::glyph(FontId font, int size, uint32_t codepoint) {
     int fi = static_cast<int>(font);
     float pixelHeight = std::max(1, size) * pixelScale_;
@@ -533,15 +559,22 @@ Gfx::Glyph& Gfx::glyph(FontId font, int size, uint32_t codepoint) {
         auto res = glyphs_.emplace(key, g);
         return res.first->second;
     }
-    float scale = stbtt_ScaleForPixelHeight(&f.info, static_cast<float>(raster64) / 64.0f);
-    float scaleX = scale * f.widthScale;
+    const FontFace* source = &f;
+    const FontFace* fb = fallbackFace(font);
+    float sourcePixels = static_cast<float>(raster64) / 64.0f;
+    if (!hasGlyph(f, codepoint) && fb && hasGlyph(*fb, codepoint)) {
+        source = fb;
+        sourcePixels = std::max(1.0f, pixelHeight * cjkOpticalScale(font));
+    }
+    float scale = stbtt_ScaleForPixelHeight(&source->info, sourcePixels);
+    float scaleX = scale * source->widthScale;
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-    stbtt_GetCodepointBitmapBox(&f.info, codepoint, scaleX, scale, &x0, &y0, &x1, &y1);
+    stbtt_GetCodepointBitmapBox(&source->info, codepoint, scaleX, scale, &x0, &y0, &x1, &y1);
     if (x1 > x0 && y1 > y0) {
         int w = x1 - x0, h = y1 - y0;
         if (w > 0 && h > 0) {
             std::vector<unsigned char> bmp(static_cast<size_t>(w) * h, 0);
-            stbtt_MakeCodepointBitmap(&f.info, bmp.data(), w, h, w, scaleX, scale, codepoint);
+            stbtt_MakeCodepointBitmap(&source->info, bmp.data(), w, h, w, scaleX, scale, codepoint);
             PixelArt art(w, h);
             for (int i = 0; i < w * h; ++i) {
                 int a = bmp[i];
@@ -559,31 +592,44 @@ Gfx::Glyph& Gfx::glyph(FontId font, int size, uint32_t codepoint) {
     return res.first->second;
 }
 
-float Gfx::textWidth(FontId font, int size, const std::string& s) {
+float Gfx::textWidthRaw(FontId font, int size, const std::string& s) {
     FontFace& f = fonts_[static_cast<int>(font)];
     if (!f.valid || s.empty()) return 0.0f;
-    float scale = fontScale(font, size);
-    float scaleX = scale * f.widthScale;
+    const FontFace* fb = fallbackFace(font);
     float maxW = 0.0f;
     size_t i = 0;
     float w = 0.0f;
     uint32_t prev = 0;
+    const FontFace* prevFont = nullptr;
     while (i < s.size()) {
         uint32_t cp = utf8Next(s, i);
         if (cp == '\n') {
             maxW = std::max(maxW, w);
             w = 0.0f;
             prev = 0;
+            prevFont = nullptr;
             continue;
         }
-        if (prev) w += stbtt_GetCodepointKernAdvance(&f.info, prev, cp) * scaleX;
+        const FontFace* source = &f;
+        if (!hasGlyph(f, cp) && fb && hasGlyph(*fb, cp)) source = fb;
+        float scale = stbtt_ScaleForPixelHeight(
+            &source->info, static_cast<float>(std::max(1, size)) *
+                               (source == &f ? 1.0f : cjkOpticalScale(font)));
+        float scaleX = scale * source->widthScale;
+        if (prev && prevFont == source)
+            w += stbtt_GetCodepointKernAdvance(&source->info, static_cast<int>(prev), static_cast<int>(cp)) * scaleX;
         int adv = 0, lsb = 0;
-        stbtt_GetCodepointHMetrics(&f.info, cp, &adv, &lsb);
+        stbtt_GetCodepointHMetrics(&source->info, static_cast<int>(cp), &adv, &lsb);
         w += adv * scaleX;
         prev = cp;
+        prevFont = source;
     }
     maxW = std::max(maxW, w);
     return maxW;
+}
+
+float Gfx::textWidth(FontId font, int size, const std::string& s) {
+    return textWidthRaw(font, size, tr(s));
 }
 
 float Gfx::lineStep(FontId font, int size) {
@@ -591,15 +637,21 @@ float Gfx::lineStep(FontId font, int size) {
     if (!f.valid) return static_cast<float>(size) * 1.25f;
     float scale = fontScale(font, size);
     float step = static_cast<float>(f.ascent - f.descent) * scale;
+    // Chinese glyphs come from the fallback face and need a taller line box,
+    // otherwise wrapped paragraphs would collide. Other languages keep the
+    // original compact rhythm of the primary fonts.
+    if (i18nLanguage() == Lang::Chinese) {
+        if (const FontFace* fb = fallbackFace(font)) step = std::max(step, fallbackHeight(font, size, *fb));
+    }
     return std::max(static_cast<float>(size), std::round(step));
 }
 
-int Gfx::text(FontId font, int size, float x, float y, Color color, const std::string& s, TextAlign align,
-              bool shadow) {
+int Gfx::drawTextRaw(FontId font, int size, float x, float y, Color color, const std::string& s, TextAlign align,
+                     bool shadow) {
     FontFace& f = fonts_[static_cast<int>(font)];
     if (!f.valid || s.empty()) return 0;
+    const FontFace* fb = fallbackFace(font);
     float scale = fontScale(font, size);
-    float scaleX = scale * f.widthScale;
     float drawScale = pixelScale_;
     int ascent = static_cast<int>(std::lround(f.ascent * scale * drawScale));
     int step = static_cast<int>(std::lround(lineStep(font, size)));
@@ -607,7 +659,7 @@ int Gfx::text(FontId font, int size, float x, float y, Color color, const std::s
     int maxW = 0;
 
     auto drawOneLine = [&](const std::string& line, float lineY, bool isShadow, Color colorIn) {
-        float w = textWidth(font, size, line);
+        float w = textWidthRaw(font, size, line);
         maxW = std::max(maxW, static_cast<int>(std::lround(w)));
         float penX = x;
         if (align == TextAlign::Center) penX = x - w * 0.5f;
@@ -619,10 +671,19 @@ int Gfx::text(FontId font, int size, float x, float y, Color color, const std::s
             baseline += shadowOff;
         }
         uint32_t prev = 0;
+        const FontFace* prevFont = nullptr;
         size_t i = 0;
         while (i < line.size()) {
             uint32_t cp = utf8Next(line, i);
-            if (prev) pen += stbtt_GetCodepointKernAdvance(&f.info, prev, cp) * scaleX * drawScale;
+            const FontFace* source = &f;
+            if (!hasGlyph(f, cp) && fb && hasGlyph(*fb, cp)) source = fb;
+            float sourceScale = stbtt_ScaleForPixelHeight(
+                &source->info, static_cast<float>(std::max(1, size)) *
+                                   (source == &f ? 1.0f : cjkOpticalScale(font)));
+            float sourceScaleX = sourceScale * source->widthScale;
+            if (prev && prevFont == source)
+                pen += stbtt_GetCodepointKernAdvance(&source->info, static_cast<int>(prev), static_cast<int>(cp)) *
+                       sourceScaleX * drawScale;
             Glyph& g = glyph(font, size, cp);
             if (g.hasBitmap && g.tex) {
                 SDL_FRect dst{ (static_cast<float>(std::lround(pen)) + g.xoff) / drawScale,
@@ -634,9 +695,10 @@ int Gfx::text(FontId font, int size, float x, float y, Color color, const std::s
                 SDL_RenderTexture(ren_, g.tex, nullptr, &dst);
             }
             int adv = 0, lsb = 0;
-            stbtt_GetCodepointHMetrics(&f.info, cp, &adv, &lsb);
-            pen += adv * scaleX * drawScale;
+            stbtt_GetCodepointHMetrics(&source->info, static_cast<int>(cp), &adv, &lsb);
+            pen += adv * sourceScaleX * drawScale;
             prev = cp;
+            prevFont = source;
         }
     };
 
@@ -654,7 +716,12 @@ int Gfx::text(FontId font, int size, float x, float y, Color color, const std::s
     return maxW;
 }
 
-std::vector<std::string> Gfx::wrapText(FontId font, int size, const std::string& s, float maxWidth) {
+int Gfx::text(FontId font, int size, float x, float y, Color color, const std::string& s, TextAlign align,
+              bool shadow) {
+    return drawTextRaw(font, size, x, y, color, tr(s), align, shadow);
+}
+
+std::vector<std::string> Gfx::wrapTextRaw(FontId font, int size, const std::string& s, float maxWidth) {
     std::vector<std::string> lines;
     if (s.empty()) {
         lines.push_back("");
@@ -686,7 +753,7 @@ std::vector<std::string> Gfx::wrapText(FontId font, int size, const std::string&
             std::function<void(const std::string&)> appendWord;
             appendWord = [&](const std::string& word) {
                 if (line.empty()) {
-                    if (textWidth(font, size, word) <= maxWidth) {
+                    if (textWidthRaw(font, size, word) <= maxWidth) {
                         line = word;
                         return;
                     }
@@ -695,7 +762,7 @@ std::vector<std::string> Gfx::wrapText(FontId font, int size, const std::string&
                     while (k < word.size()) {
                         std::string chunk = nextUtf8Chunk(word, k);
                         std::string trial = part + chunk;
-                        if (!part.empty() && textWidth(font, size, trial) > maxWidth) {
+                        if (!part.empty() && textWidthRaw(font, size, trial) > maxWidth) {
                             lines.push_back(part);
                             part = chunk;
                         } else {
@@ -705,7 +772,7 @@ std::vector<std::string> Gfx::wrapText(FontId font, int size, const std::string&
                     line = part;
                 } else {
                     std::string trial = line + " " + word;
-                    if (textWidth(font, size, trial) <= maxWidth) {
+                    if (textWidthRaw(font, size, trial) <= maxWidth) {
                         line = trial;
                     } else {
                         lines.push_back(line);
@@ -728,20 +795,25 @@ std::vector<std::string> Gfx::wrapText(FontId font, int size, const std::string&
     return lines;
 }
 
+std::vector<std::string> Gfx::wrapText(FontId font, int size, const std::string& s, float maxWidth) {
+    return wrapTextRaw(font, size, tr(s), maxWidth);
+}
+
 float Gfx::wrappedHeight(FontId font, int size, const std::string& s, float maxWidth, float lineGap) {
-    auto lines = wrapText(font, size, s, maxWidth);
+    auto lines = wrapTextRaw(font, size, tr(s), maxWidth);
     if (lines.empty()) return 0.0f;
     return lines.size() * lineStep(font, size) + (lines.size() - 1) * lineGap;
 }
 
 float Gfx::textWrapped(FontId font, int size, float x, float y, float maxWidth, Color color, const std::string& s,
                        float lineGap, bool shadow, TextAlign align) {
-    auto lines = wrapText(font, size, s, maxWidth);
+    const std::string text = tr(s);
+    auto lines = wrapTextRaw(font, size, text, maxWidth);
     float step = lineStep(font, size);
     float curY = y;
     for (size_t i = 0; i < lines.size(); ++i) {
         float px = x;
-        float w = textWidth(font, size, lines[i]);
+        float w = textWidthRaw(font, size, lines[i]);
         if (align == TextAlign::Center) px = x + w * 0.5f;
         if (align == TextAlign::Right) px = x + w;
         // text() expects x as anchor: Left -> start, Center -> center, Right -> right edge.
@@ -749,7 +821,7 @@ float Gfx::textWrapped(FontId font, int size, float x, float y, float maxWidth, 
         if (align == TextAlign::Left) anchor = x;
         else if (align == TextAlign::Right) anchor = x + maxWidth;
         (void)w;
-        text(font, size, anchor, curY, color, lines[i], align, shadow);
+        drawTextRaw(font, size, anchor, curY, color, lines[i], align, shadow);
         curY += step + (i + 1 < lines.size() ? lineGap : 0.0f);
     }
     return curY - y;
@@ -762,6 +834,7 @@ float Gfx::textWrapped(FontId font, int size, float x, float y, float maxWidth, 
 bool Gfx::button(const Rect& r, const std::string& label, int action, ButtonStyle style, bool enabled,
                  int fontSize, bool selected) {
     ensureButtonsRegistered(r, action, enabled);
+    const std::string labelText = tr(label);
     bool hover = enabled && mouseIn(r);
     Color textColor = pal::Text;
     switch (style) {
@@ -777,7 +850,7 @@ bool Gfx::button(const Rect& r, const std::string& label, int action, ButtonStyl
             rectOutline(r, enabled ? (hover ? pal::CyanBright : pal::Cyan) : pal::Border, hover ? 1.5f : 1.0f);
             if (hover) glow(r.cx(), r.cy(), r.w * 0.55f, withAlpha(pal::Cyan, 45), 1.0f);
             fillRect(Rect{r.x, r.y, 3, r.h}, enabled ? (hover ? pal::White : pal::Cyan) : pal::Border);
-            text(FontId::Bold, fontSize, r.cx() + 1, r.y + (r.h - fontSize) * 0.5f - 2, textColor, label,
+            drawTextRaw(FontId::Bold, fontSize, r.cx() + 1, r.y + (r.h - fontSize) * 0.5f - 2, textColor, labelText,
                  TextAlign::Center, true);
             break;
         }
@@ -789,7 +862,7 @@ bool Gfx::button(const Rect& r, const std::string& label, int action, ButtonStyl
                 glow(r.cx(), r.cy(), r.w * 0.55f, withAlpha(pal::Cyan, 25), 1.0f);
             }
             textColor = !enabled ? pal::TextMuted : (hover ? pal::White : pal::CyanBright);
-            text(FontId::Bold, fontSize, r.cx(), r.y + (r.h - fontSize) * 0.5f - 2, textColor, label,
+            drawTextRaw(FontId::Bold, fontSize, r.cx(), r.y + (r.h - fontSize) * 0.5f - 2, textColor, labelText,
                  TextAlign::Center, true);
             break;
         }
@@ -810,15 +883,15 @@ bool Gfx::button(const Rect& r, const std::string& label, int action, ButtonStyl
                 fillRect(Rect{ax + 3, ay - 1, 3, 2}, pal::CyanBright);
                 fillRect(Rect{ax + 6, ay, 3, 1}, pal::CyanBright);
             }
-            text(FontId::Bold, fontSize, r.x + 38, r.y + (r.h - fontSize) * 0.5f - 2,
-                 hot ? pal::White : pal::Text, label, TextAlign::Left, true);
+            drawTextRaw(FontId::Bold, fontSize, r.x + 38, r.y + (r.h - fontSize) * 0.5f - 2,
+                 hot ? pal::White : pal::Text, labelText, TextAlign::Left, true);
             break;
         }
         case ButtonStyle::Small: {
             fillRect(r, selected ? rgba(17, 74, 82, 240) : (hover ? pal::PanelHi : rgba(6, 20, 29, 220)));
             rectOutline(r, selected ? pal::CyanBright : (hover ? pal::BorderHi : pal::Border), selected ? 1.5f : 1.0f);
             textColor = !enabled ? pal::TextMuted : (selected ? pal::White : (hover ? pal::CyanBright : pal::TextDim));
-            text(FontId::Pixel, fontSize, r.cx(), r.y + (r.h - fontSize) * 0.5f - 1, textColor, label,
+            drawTextRaw(FontId::Pixel, fontSize, r.cx(), r.y + (r.h - fontSize) * 0.5f - 1, textColor, labelText,
                  TextAlign::Center, false);
             break;
         }
@@ -827,7 +900,7 @@ bool Gfx::button(const Rect& r, const std::string& label, int action, ButtonStyl
             rectOutline(r, enabled ? (hover ? pal::Red : pal::Crimson) : pal::Border, 1.0f);
             if (hover) glow(r.cx(), r.cy(), r.w * 0.55f, withAlpha(pal::Red, 30), 1.0f);
             textColor = enabled ? (hover ? pal::White : rgba(255, 170, 180, 255)) : pal::TextMuted;
-            text(FontId::Bold, fontSize, r.cx(), r.y + (r.h - fontSize) * 0.5f - 2, textColor, label,
+            drawTextRaw(FontId::Bold, fontSize, r.cx(), r.y + (r.h - fontSize) * 0.5f - 2, textColor, labelText,
                  TextAlign::Center, true);
             break;
         }

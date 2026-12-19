@@ -2154,6 +2154,98 @@ PixelArt makeIconTitan() {
     return a;
 }
 
+void fivePointStar(PixelArt& a, float cx, float cy, float outer, float inner, Color color) {
+    float vx[10], vy[10];
+    for (int i = 0; i < 10; ++i) {
+        float angle = -1.5707963f + static_cast<float>(i) * 0.62831853f;
+        float radius = (i % 2 == 0) ? outer : inner;
+        vx[i] = cx + std::cos(angle) * radius;
+        vy[i] = cy + std::sin(angle) * radius;
+    }
+    for (int i = 0; i < 10; ++i) {
+        int j = (i + 1) % 10;
+        tri(a, cx, cy, vx[i], vy[i], vx[j], vy[j], color);
+    }
+}
+
+// Flags for the language picker: 24×16 pixel sprites drawn in the same
+// palette as the rest of the UI.
+PixelArt makeFlagRU() {
+    PixelArt a(24, 16);
+    rect(a, 0, 0, 23, 4, rgba(244, 248, 252));
+    rect(a, 0, 5, 23, 9, rgba(32, 86, 178));
+    rect(a, 0, 10, 23, 15, rgba(204, 38, 58));
+    return a;
+}
+
+PixelArt makeFlagEN() {
+    PixelArt a(24, 16);
+    const Color navy = rgba(12, 38, 98);
+    const Color white = rgba(244, 248, 252);
+    const Color red = rgba(204, 38, 58);
+    rect(a, 0, 0, 23, 15, navy);
+    line(a, 0, 0, 23, 15, white, 3);
+    line(a, 23, 0, 0, 15, white, 3);
+    line(a, 0, 0, 23, 15, red, 1);
+    line(a, 23, 0, 0, 15, red, 1);
+    rect(a, 9, 0, 14, 15, white);
+    rect(a, 0, 5, 23, 10, white);
+    rect(a, 10, 0, 13, 15, red);
+    rect(a, 0, 6, 23, 9, red);
+    return a;
+}
+
+PixelArt makeFlagDE() {
+    PixelArt a(24, 16);
+    rect(a, 0, 0, 23, 4, rgba(24, 24, 28));
+    rect(a, 0, 5, 23, 10, rgba(204, 32, 46));
+    rect(a, 0, 11, 23, 15, rgba(255, 198, 52));
+    return a;
+}
+
+PixelArt makeFlagKK() {
+    PixelArt a(24, 16);
+    const Color sky = rgba(0, 168, 194);
+    const Color gold = rgba(255, 205, 64);
+    const Color deepGold = rgba(226, 168, 40);
+    rect(a, 0, 0, 23, 15, sky);
+    // Ornamental band along the hoist.
+    line(a, 3, 2, 3, 13, gold, 1);
+    for (int y = 2; y <= 13; ++y) {
+        dot(a, (y % 2 == 0) ? 1 : 5, y, gold);
+    }
+    // Sun with short rays.
+    circle(a, 15.0f, 5.4f, 3.2f, gold);
+    circle(a, 15.0f, 5.4f, 1.7f, rgba(255, 226, 118));
+    for (int i = 0; i < 8; ++i) {
+        float angle = static_cast<float>(i) * 0.78539816f;
+        dot(a, 15 + static_cast<int>(std::lround(std::cos(angle) * 4.6f)),
+            5 + static_cast<int>(std::lround(std::sin(angle) * 4.6f)), gold);
+    }
+    // Steppe eagle silhouette under the sun.
+    line(a, 9, 12, 13, 9, deepGold, 2);
+    line(a, 21, 12, 17, 9, deepGold, 2);
+    line(a, 11, 13, 14, 10, deepGold, 1);
+    line(a, 19, 13, 16, 10, deepGold, 1);
+    rect(a, 14, 10, 16, 13, deepGold);
+    dot(a, 13, 12, gold);
+    dot(a, 17, 12, gold);
+    return a;
+}
+
+PixelArt makeFlagCN() {
+    PixelArt a(24, 16);
+    const Color red = rgba(204, 32, 40);
+    const Color gold = rgba(255, 214, 64);
+    rect(a, 0, 0, 23, 15, red);
+    fivePointStar(a, 5.2f, 4.8f, 3.7f, 1.55f, gold);
+    fivePointStar(a, 10.2f, 2.5f, 1.5f, 0.62f, gold);
+    fivePointStar(a, 13.2f, 4.4f, 1.5f, 0.62f, gold);
+    fivePointStar(a, 13.2f, 7.4f, 1.5f, 0.62f, gold);
+    fivePointStar(a, 10.2f, 9.4f, 1.5f, 0.62f, gold);
+    return a;
+}
+
 PixelArt makeIcon(int which) {
     switch (which) {
         case 0: return makeIconHull();
@@ -3761,6 +3853,11 @@ PixelArt spriteArt(SpriteId id) {
         case SpriteId::IconInfo: return makeIcon(18);
         case SpriteId::IconClock: return makeIcon(19);
         case SpriteId::IconTitan: return makeIcon(20);
+        case SpriteId::FlagRU: return makeFlagRU();
+        case SpriteId::FlagEN: return makeFlagEN();
+        case SpriteId::FlagDE: return makeFlagDE();
+        case SpriteId::FlagKK: return makeFlagKK();
+        case SpriteId::FlagCN: return makeFlagCN();
         default: return PixelArt(1, 1);
     }
 }

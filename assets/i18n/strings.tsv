@@ -1,0 +1,912 @@
+# TRITON localization catalog. Columns: ru (source/key) <TAB> en <TAB> de <TAB> kk <TAB> zh
+# Escapes: \n newline, \t tab, \\ backslash. Do not edit the Russian key column.
+%s закрыт: %s.	%s locked: %s.	%s gesperrt: %s.	%s жабық: %s.	%s 未解锁：%s。
+Контракт недоступен.	Contract unavailable.	Vertrag nicht verfügbar.	Келісімшарт қолжетімсіз.	合同不可用。
+Недостаточно трития для фрахта: нужно %d, на складе %d.	Not enough tritium for the freight fee: need %d, in storage %d.	Nicht genug Tritium für die Fracht: benötigt %d, im Lager %d.	Жүк ақысына тритий жеткіліксіз: қажет %d, қоймада %d.	氚不足以支付运费：需要 %d，仓库中有 %d。
+Фрахт транспортной компании: −%d трития.	Transport company freight fee: −%d tritium.	Fracht der Transportgesellschaft: −%d Tritium.	Көлік компаниясының жүк ақысы: −%d тритий.	运输公司运费：−%d 氚。
+«Каллисто-II» в штатном режиме: +%d к запасу кислорода.	Callisto-II in nominal mode: +%d to oxygen reserve.	Callisto-II im Normalbetrieb: +%d zum Sauerstoffvorrat.	«Каллисто-II» қалыпты режимде: оттегі қорына +%d.	“卡利斯托-II”处于正常模式：氧气储备 +%d。
+Станция в аварийном режиме: запас кислорода −%d, стартовая энергия −%d.	Station in emergency mode: oxygen reserve −%d, starting energy −%d.	Station im Notbetrieb: Sauerstoffvorrat −%d, Startenergie −%d.	Станция апаттық режимде: оттегі қоры −%d, бастапқы энергия −%d.	空间站处于紧急模式：氧气储备 −%d，初始能量 −%d。
+Станция в критическом режиме: запас кислорода −%d, стартовая энергия −%d.	Station in critical mode: oxygen reserve −%d, starting energy −%d.	Station im kritischen Betrieb: Sauerstoffvorrat −%d, Startenergie −%d.	Станция критикалық режимде: оттегі қоры −%d, бастапқы энергия −%d.	空间站处于危机模式：氧气储备 −%d，初始能量 −%d。
+БЕЗДНА ПОГЛОТИЛА ПИЛОТА	THE ABYSS SWALLOWED THE PILOT	DER ABGRUND VERSCHLANG DEN PILOTEN	ТҰҢҒИЫҚ ПИЛОТТЫ ЖҰТЫП ҚОЙДЫ	深渊吞噬了驾驶员
+ПОГРУЖЕНИЕ ПРЕРВАНО	DIVE INTERRUPTED	TAUCHGANG UNTERBROCHEN	СҮҢГУ ҮЗІЛДІ	下潜中断
+Корпус разрушен на секторе %02d Бездны. Давление смыкает обломки, и сигнал маяка тонет в гуле Вечного Крика. Аварийный контейнер успел передать наверх %d%% груза — остальное останется на дне. Рекорд Бездны: сектор %02d.	Hull destroyed in sector %02d of the Abyss. Pressure closes over the wreckage, and the beacon signal drowns in the roar of the Eternal Scream. The emergency container managed to transmit %d%% of the cargo upward — the rest will remain on the seabed. Abyss record: sector %02d.	Die Hülle zerbrach in Sektor %02d des Abgrunds. Der Druck presst die Trümmer zusammen, und das Signal der Bake versinkt im Dröhnen des Ewigen Schreis. Der Notfallbehälter konnte %d%% der Fracht nach oben übertragen — der Rest bleibt auf dem Grund. Abgrund-Rekord: Sektor %02d.	Корпус Тұңғиықтың %02d-секторында бұзылды. Қысым сынықтарды біріктіріп, маяк сигналы Мәңгілік Айқайдың гуілінде батып барады. Апаттық контейнер жүктің %d%% бөлігін жоғарыға жеткізіп үлгерді — қалғаны түбінде қалады. Тұңғиық рекорды: сектор %02d.	船体在深渊扇区 %02d 被摧毁。压力合拢了残骸，信标的信号淹没在永恒尖啸的轰鸣中。应急集装箱成功向水面传回了 %d%% 的货物 — 其余的将留在海底。深渊纪录：扇区 %02d。
+Аварийный контейнер: сохранено %d%%. Потеряно: %d. Рекорд Бездны: сектор %02d.	Emergency container: %d%% saved. Lost: %d. Abyss record: sector %02d.	Notfallbehälter: %d%% gesichert. Verloren: %d. Abgrund-Rekord: Sektor %02d.	Апаттық контейнер: сақталды %d%%. Жоғалды: %d. Тұңғиық рекорды: сектор %02d.	应急集装箱：保存 %d%%。损失：%d。深渊纪录：扇区 %02d。
+РИФЫ СОМКНУЛИСЬ	THE REEFS CLOSED IN	DIE RIFFE SCHLOSSEN SICH	РИФТЕР ЖАБЫЛДЫ	礁石合拢
+КОНТРАКТ ПРОВАЛЕН	CONTRACT FAILED	VERTRAG GESCHEITERT	КЕЛІСІМШАРТ ОРЫНДАЛМАДЫ	合同失败
+Корпус разрушен на Лавовых рифах. Вы продержались %d ходов, но расплав и фауна не оставили шансов. Аварийный контейнер успел передать наверх %d%% груза — остальное осталось в огне. Рекорд Рифов: %d ходов.	Hull destroyed in the Lava Reefs. You lasted %d turns, but the melt and fauna left no chance. The emergency container managed to transmit %d%% of the cargo upward — the rest stayed in the fire. Reef record: %d turns.	Die Hülle zerbrach in den Lavariffen. Du hast %d Züge durchgehalten, doch Schmelze und Fauna ließen keine Chance. Der Notfallbehälter konnte %d%% der Fracht nach oben übertragen — der Rest blieb im Feuer. Riff-Rekord: %d Züge.	Корпус Лава рифтерінде бұзылды. Сіз %d жүріс шыдадыңыз, бірақ балқыма мен фауна мүмкіндік қалдырмады. Апаттық контейнер жүктің %d%% бөлігін жоғарыға жеткізіп үлгерді — қалғаны отта қалды. Рифтер рекорды: %d жүріс.	船体在熔岩礁被摧毁。你撑过了 %d 个回合，但熔浆与生物群没有留下任何机会。应急集装箱成功向水面传回了 %d%% 的货物 — 其余的留在了火中。熔岩礁纪录：%d 个回合。
+Аварийный контейнер: сохранено %d%%. Потеряно: %d. Рекорд Рифов: %d ходов.	Emergency container: %d%% saved. Lost: %d. Reef record: %d turns.	Notfallbehälter: %d%% gesichert. Verloren: %d. Riff-Rekord: %d Züge.	Апаттық контейнер: сақталды %d%%. Жоғалды: %d. Рифтер рекорды: %d жүріс.	应急集装箱：保存 %d%%。损失：%d。熔岩礁纪录：%d 个回合。
+ЯДРО РАЗРУШЕНО	CORE DESTROYED	DER KERN ZERSTÖRT	ЯДРО ҚИРАТЫЛДЫ	核心被毁
+Периметр прорван, и Ядро Тритона погасло на волне %d. Вы успели отбить %d волн. Аварийный контейнер передал наверх %d%% груза — остальное потеряно вместе с периметром. Рекорд: %d волн.	The perimeter is breached, and the Core of Triton went dark on wave %d. You managed to repel %d waves. The emergency container transmitted %d%% of the cargo upward — the rest was lost with the perimeter. Record: %d waves.	Der Perimeter ist durchbrochen, und der Kern des Triton erlosch bei Welle %d. Du konntest %d Wellen abwehren. Der Notfallbehälter übertrug %d%% der Fracht nach oben — der Rest ging mit dem Perimeter verloren. Rekord: %d Wellen.	Периметр бұзылды, Тритон ядросы %d-толқында сөнді. Сіз %d толқынды тойтарып үлгердіңіз. Апаттық контейнер жүктің %d%% бөлігін жоғарыға жеткізді — қалғаны периметрмен бірге жоғалды. Рекорд: %d толқын.	防线被突破，特里同核心在第 %d 波熄灭。你成功击退了 %d 波。应急集装箱向水面传回了 %d%% 的货物 — 其余的随防线一同失去。纪录：%d 波。
+Волн отбито: %d. Рекорд: %d. Аварийный контейнер: сохранено %d%%. Потеряно: %d.	Waves repelled: %d. Record: %d. Emergency container: %d%% saved. Lost: %d.	Abgewehrte Wellen: %d. Rekord: %d. Notfallbehälter: %d%% gesichert. Verloren: %d.	Тойтарылған толқын: %d. Рекорд: %d. Апаттық контейнер: сақталды %d%%. Жоғалды: %d.	击退波次：%d。纪录：%d。应急集装箱：保存 %d%%。损失：%d。
+ПИЛОТ ПОГИБ	PILOT PERISHED	PILOT GEFALLEN	ПИЛОТ ҚАЗА БОЛДЫ	驾驶员阵亡
+ОБОРОНА ПАЛА	DEFENSE FALLEN	VERTEIDIGUNG GEFALLEN	ҚОРҒАНЫС ҚҰЛАДЫ	防线失守
+Корпус разрушен в периметре Ядра. Без пилота оборона рассыпалась; к этому моменту отбито волн: %d. Аварийный контейнер передал наверх %d%% груза — остальное осталось на дне. Рекорд: %d волн.	Hull destroyed within the Core perimeter. Without a pilot, the defense crumbled; by then, waves repelled: %d. The emergency container transmitted %d%% of the cargo upward — the rest stayed on the seabed. Record: %d waves.	Die Hülle zerbrach im Perimeter des Kerns. Ohne Pilot brach die Verteidigung zusammen; bis dahin abgewehrte Wellen: %d. Der Notfallbehälter übertrug %d%% der Fracht nach oben — der Rest blieb auf dem Grund. Rekord: %d Wellen.	Корпус Ядро периметрінде бұзылды. Пилотсыз қорғаныс тарап кетті; осы сәтке тойтарылған толқын: %d. Апаттық контейнер жүктің %d%% бөлігін жоғарыға жеткізді — қалғаны түбінде қалды. Рекорд: %d толқын.	船体在核心防线内被摧毁。失去驾驶员后，防线随之崩溃；此时已击退波次：%d。应急集装箱向水面传回了 %d%% 的货物 — 其余的留在了海底。纪录：%d 波。
+СИГНАЛ ПОТЕРЯН	SIGNAL LOST	SIGNAL VERLOREN	СИГНАЛ ЖОҒАЛДЫ	信号丢失
+Корпус разрушен в секторе %02d. Течение уносит обломки в темноту, и сигнал маяка гаснет. «Каллисто-II» ещё не знает, что осталась без пилота. Аварийный контейнер успел передать наверх %d%% груза — остальное останется на дне вместе с вами.	Hull destroyed in sector %02d. The current carries the wreckage into the darkness, and the beacon signal fades. Callisto-II does not yet know it has lost its pilot. The emergency container managed to transmit %d%% of the cargo upward — the rest will stay on the seabed with you.	Die Hülle zerbrach in Sektor %02d. Die Strömung trägt die Trümmer in die Dunkelheit, und das Signal der Bake erlischt. Callisto-II ahnt noch nicht, dass sie ohne Piloten zurückblieb. Der Notfallbehälter konnte %d%% der Fracht nach oben übertragen — der Rest bleibt mit dir auf dem Grund.	Корпус %02d-секторда бұзылды. Ағыс сынықтарды қараңғылыққа алып кетеді, маяк сигналы сөнеді. «Каллисто-II» әлі пилотсыз қалғанын білмейді. Апаттық контейнер жүктің %d%% бөлігін жоғарыға жеткізіп үлгерді — қалғаны сізбен бірге түбінде қалады.	船体在扇区 %02d 被摧毁。洋流将残骸卷入黑暗，信标的信号随之熄灭。“卡利斯托-II”还不知道自己已经失去了驾驶员。应急集装箱成功向水面传回了 %d%% 的货物 — 其余的将与你一同留在海底。
+Аварийный контейнер: сохранено %d%% трития. Потеряно: %d.	Emergency container: %d%% of tritium saved. Lost: %d.	Notfallbehälter: %d%% Tritium gesichert. Verloren: %d.	Апаттық контейнер: %d%% тритий сақталды. Жоғалды: %d.	应急集装箱：保存 %d%% 的氚。损失：%d。
+ВОЗВРАЩЕНИЕ ИЗ БЕЗДНЫ	RETURN FROM THE ABYSS	RÜCKKEHR AUS DEM ABGRUND	ТҰҢҒИЫҚТАН ОРАЛУ	从深渊归来
+ПОГРУЖЕНИЕ ЗАВЕРШЕНО	DIVE COMPLETED	TAUCHGANG ABGESCHLOSSEN	СҮҢГУ АЯҚТАЛДЫ	下潜完成
+Вы отдаёте команду на аварийный подъём. Челнок вырывается из сектора %02d Бездны; обшивка стонет, но вода отпускает. Наверх уходит %d%% груза — остальное потеряно при разгоне. Рекорд Бездны: сектор %02d.	You order an emergency ascent. The shuttle breaks free of sector %02d of the Abyss; the hull groans, but the water lets go. %d%% of the cargo goes up — the rest is lost during acceleration. Abyss record: sector %02d.	Du gibst den Befehl zum Notauftauchen. Das Shuttle reißt sich aus Sektor %02d des Abgrunds; die Außenhaut stöhnt, doch das Wasser gibt frei. %d%% der Fracht gehen nach oben — der Rest ging beim Beschleunigen verloren. Abgrund-Rekord: Sektor %02d.	Сіз апаттық көтерілуге пәрмен бересіз. Шаттл Тұңғиықтың %02d-секторынан жұлынып шығады; қаптама ыңырайды, бірақ су шегінеді. Жүктің %d%% бөлігі жоғарыға шығады — қалғаны үдеуде жоғалады. Тұңғиық рекорды: сектор %02d.	你下达了紧急上浮指令。潜航器冲出深渊扇区 %02d；外壳呻吟着，但海水终于放手。%d%% 的货物被送上水面 — 其余的在加速中损失。深渊纪录：扇区 %02d。
+Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d. Рекорд Бездны: сектор %02d.	Emergency ascent: %d%% brought up. Lost during acceleration: %d. Abyss record: sector %02d.	Notauftauchen: %d%% geborgen. Beim Beschleunigen verloren: %d. Abgrund-Rekord: Sektor %02d.	Шұғыл бетке шығу: %d%% шығарылды. Үдеуде жоғалды: %d. Тұңғиық рекорды: сектор %02d.	紧急上浮：带出 %d%%。加速中损失：%d。深渊纪录：扇区 %02d。
+ВОЗВРАЩЕНИЕ С РИФОВ	RETURN FROM THE REEFS	RÜCKKEHR VON DEN RIFFEN	РИФТЕРДЕН ОРАЛУ	从熔岩礁归来
+КОНТРАКТ ЗАВЕРШЁН	CONTRACT COMPLETED	VERTRAG ABGESCHLOSSEN	КЕЛІСІМШАРТ АЯҚТАЛДЫ	合同完成
+Челнок отрывается от рифов, оставляя лаву позади. Вы продержались %d ходов; наверх уходит %d%% груза — остальное потеряно при разгоне. Рекорд Рифов: %d ходов.	The shuttle lifts off from the reefs, leaving the lava behind. You lasted %d turns; %d%% of the cargo goes up — the rest is lost during acceleration. Reef record: %d turns.	Das Shuttle löst sich von den Riffen und lässt die Lava zurück. Du hast %d Züge durchgehalten; %d%% der Fracht gehen nach oben — der Rest ging beim Beschleunigen verloren. Riff-Rekord: %d Züge.	Шаттл рифтерден ажырап, лаваны артта қалдырады. Сіз %d жүріс шыдадыңыз; жүктің %d%% бөлігі жоғарыға шығады — қалғаны үдеуде жоғалады. Рифтер рекорды: %d жүріс.	潜航器脱离礁石，将熔岩抛在身后。你撑过了 %d 个回合；%d%% 的货物被送上水面 — 其余的在加速中损失。熔岩礁纪录：%d 个回合。
+Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d. Рекорд Рифов: %d ходов.	Emergency ascent: %d%% brought up. Lost during acceleration: %d. Reef record: %d turns.	Notauftauchen: %d%% geborgen. Beim Beschleunigen verloren: %d. Riff-Rekord: %d Züge.	Шұғыл бетке шығу: %d%% шығарылды. Үдеуде жоғалды: %d. Рифтер рекорды: %d жүріс.	紧急上浮：带出 %d%%。加速中损失：%d。熔岩礁纪录：%d 个回合。
+ОБОРОНА ПРЕРВАНА	DEFENSE INTERRUPTED	VERTEIDIGUNG UNTERBROCHEN	ҚОРҒАНЫС ҮЗІЛДІ	防线中断
+ЭКСТРЕННОЕ ВСПЛЫТИЕ	EMERGENCY ASCENT	NOTAUFTAUCHEN	ШҰҒЫЛ БЕТКЕ ШЫҒУ	紧急上浮
+Вы покидаете периметр Ядра, оставив оборону без пилота. Отбито волн: %d; наверх уходит %d%% груза — остальное потеряно при разгоне. Рекорд: %d волн.	You leave the Core perimeter, abandoning the defense. Waves repelled: %d; %d%% of the cargo goes up — the rest is lost during acceleration. Record: %d waves.	Du verlässt den Perimeter des Kerns und lässt die Verteidigung ohne Piloten zurück. Abgewehrte Wellen: %d; %d%% der Fracht gehen nach oben — der Rest ging beim Beschleunigen verloren. Rekord: %d Wellen.	Сіз Ядро периметрін тастап, қорғанысты пилотсыз қалдырасыз. Тойтарылған толқын: %d; жүктің %d%% бөлігі жоғарыға шығады — қалғаны үдеуде жоғалады. Рекорд: %d толқын.	你离开核心防线，将防御留在了没有驾驶员的状态。击退波次：%d；%d%% 的货物被送上水面 — 其余的在加速中损失。纪录：%d 波。
+Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d. Рекорд: %d волн.	Emergency ascent: %d%% brought up. Lost during acceleration: %d. Record: %d waves.	Notauftauchen: %d%% geborgen. Beim Beschleunigen verloren: %d. Rekord: %d Wellen.	Шұғыл бетке шығу: %d%% шығарылды. Үдеуде жоғалды: %d. Рекорд: %d толқын.	紧急上浮：带出 %d%%。加速中损失：%d。纪录：%d 波。
+ТРИТОН	TRITON	TRITON	ТРИТОН	特里同
+Вы отдаёте команду на аварийный подъём. Челнок срывается с якоря, оставляя сектор %02d позади; обшивка стонет, но вода отпускает. Наверх уходит %d%% груза — остальное потеряно при разгоне. В доке вас встретят молчанием: трития снова меньше, чем нужно.	You order an emergency ascent. The shuttle tears free of its moorings, leaving sector %02d behind; the hull groans, but the water lets go. %d%% of the cargo goes up — the rest is lost during acceleration. The dock will greet you with silence: tritium is again less than needed.	Du gibst den Befehl zum Notauftauchen. Das Shuttle reißt sich von seinem Anker und lässt Sektor %02d hinter sich; die Außenhaut stöhnt, doch das Wasser gibt frei. %d%% der Fracht gehen nach oben — der Rest ging beim Beschleunigen verloren. Im Dock empfängt man dich mit Schweigen: wieder ist weniger Tritium da, als nötig wäre.	Сіз апаттық көтерілуге пәрмен бересіз. Шаттл ілгектен ажырап, %02d-секторды артта қалдырады; қаптама ыңырайды, бірақ су шегінеді. Жүктің %d%% бөлігі жоғарыға шығады — қалғаны үдеуде жоғалады. Докта сізді үнсіздік қарсы алады: тритий қайтадан қажеттен аз.	你下达了紧急上浮指令。潜航器挣脱锚定，将扇区 %02d 抛在身后；外壳呻吟着，但海水终于放手。%d%% 的货物被送上水面 — 其余的在加速中损失。船坞里迎接你的将是一片沉默：氚又一次不够用了。
+Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d.	Emergency ascent: %d%% brought up. Lost during acceleration: %d.	Notauftauchen: %d%% geborgen. Beim Beschleunigen verloren: %d.	Шұғыл бетке шығу: %d%% шығарылды. Үдеуде жоғалды: %d.	紧急上浮：带出 %d%%。加速中损失：%d。
+Не удалось запустить SDL3-рендерер или загрузить ресурсы из папки assets.	Failed to initialize the SDL3 renderer or load resources from the assets folder.	Der SDL3-Renderer konnte nicht gestartet werden, oder die Ressourcen aus dem Ordner assets konnten nicht geladen werden.	SDL3-рендерерін іске қосу немесе assets қалтасынан ресурстарды жүктеу сәтсіз аяқталды.	无法启动 SDL3 渲染器，或无法从 assets 文件夹加载资源。
+Хроник открыто: %d / 16 · Концовок открыто: %d / 3	Chronicles unlocked: %d / 16 · Endings unlocked: %d / 3	Chroniken freigeschaltet: %d / 16 · Enden freigeschaltet: %d / 3	Ашылған шежіре: %d / 16 · Ашылған аяқталу: %d / 3	已解锁编年史：%d / 16 · 已解锁结局：%d / 3
+ Транспортная компания открыла контракты.	 The transport company has unlocked contracts.	 Die Transportgesellschaft hat Verträge eröffnet.	 Көлік компаниясы келісімшарттарды ашты.	 运输公司开放了合同。
+ Открыт контракт «БЕЗДНА».	 Contract "ABYSS" unlocked.	 Vertrag „ABGRUND“ eröffnet.	 «ТҰҢҒИЫҚ» келісімшарты ашылды.	 已解锁合同“深渊”。
+СТАНЦИЯ ПОТЕРЯНА	STATION LOST	STATION VERLOREN	СТАНЦИЯ ЖОҒАЛДЫ	空间站失陷
+ПОЛНЫЙ GAME OVER // ПРОГРЕСС СТЁРТ	FULL GAME OVER // PROGRESS ERASED	VOLLSTÄNDIGES GAME OVER // FORTSCHRITT GELÖSCHT	ТОЛЫҚ GAME OVER // ПРОГРЕСС ЖОЙЫЛДЫ	完全 GAME OVER // 进度已清除
+Целостность «Каллисто-II» упала до нуля. Аварийные системы не выдержали: отсеки гаснут один за другим, док затапливает, а последний сигнал станции тонет в шуме. Вместе с «Каллисто-II» потеряно всё — тритий, улучшения челноков, хроники, бестиарий, концовки, контракты и рекорды. Новая экспедиция начнётся с пустого журнала и станции, которая снова на последнем издыхании.	The integrity of Callisto-II has fallen to zero. The emergency systems failed: compartments go dark one after another, the dock floods, and the station's last signal drowns in the noise. Everything is lost along with Callisto-II — tritium, shuttle upgrades, chronicles, bestiary, endings, contracts, and records. A new expedition will begin with an empty journal and a station that is once again on its last legs.	Die Integrität von Callisto-II fiel auf null. Die Notfallsysteme hielten nicht stand: Die Abteile erlöschen eines nach dem anderen, das Dock läuft voll, und das letzte Signal der Station ertrinkt im Rauschen. Mit Callisto-II ging alles verloren — Tritium, Shuttle-Verbesserungen, Chroniken, Bestiarium, Enden, Verträge und Rekorde. Eine neue Expedition beginnt mit leerem Logbuch und einer Station, die wieder am letzten Atemzug hängt.	«Каллисто-II» тұтастығы нөлге түсті. Апаттық жүйелер шыдай алмады: бөлімдер бірінен соң бірі сөнеді, докты су басып жатыр, ал станцияның соңғы сигналы шуылға батып барады. «Каллисто-II»-мен бірге бәрі жоғалды — тритий, шаттлдардың жақсартулары, шежірелер, бестиарий, аяқталулар, келісімшарттар мен рекордтар. Жаңа экспедиция бос журналдан және қайтадан соңғы демінде тұрған станциядан басталады.	“卡利斯托-II”的完整度降至零。应急系统不堪重负：舱室一个接一个熄灭，船坞被水淹没，空间站最后的信号淹没在噪声中。随着“卡利斯托-II”一同失去的是一切 — 氚、潜航器升级、编年史、生物图鉴、结局、合同与纪录。新的远征将从一本空白的日志开始，而空间站又一次奄奄一息。
+Износ за последний спуск: %d. Целостность станции: 0%%. Аварийная заклейка за %d трития недоступна. Весь прогресс стёрт безвозвратно.	Wear from the last descent: %d. Station integrity: 0%%. Emergency patching for %d tritium is unavailable. All progress has been erased irrevocably.	Verschleiß des letzten Abstiegs: %d. Stationsintegrität: 0%%. Die Notversiegelung für %d Tritium ist nicht verfügbar. Der gesamte Fortschritt ist unwiderruflich gelöscht.	Соңғы сүңгудегі тозу: %d. Станция тұтастығы: 0%%. %d тритийге апаттық жамау қолжетімсіз. Барлық прогресс қайтымсыз жойылды.	最近一次下潜的损耗：%d。空间站完整度：0%%。花费 %d 氚的应急封补不可用。所有进度已永久清除。
+ Открыт новый челнок: %s.	 New shuttle unlocked: %s.	 Neues Shuttle freigeschaltet: %s.	 Жаңа шаттл ашылды: %s.	 新潜航器已解锁：%s。
+ Станция: износ %d, аварийная заклейка за %d трития (%d%% → 1%%).	 Station: wear %d, emergency patch for %d tritium (%d%% → 1%%).	 Station: Verschleiß %d, Notversiegelung für %d Tritium (%d%% → 1%%).	 Станция: тозу %d, %d тритийге апаттық жамау (%d%% → 1%%).	 空间站：损耗 %d，花费 %d 氚的应急封补（%d%% → 1%%）。
+ Станция: износ %d, целостность %d%% → %d%%.	 Station: wear %d, integrity %d%% → %d%%.	 Station: Verschleiß %d, Integrität %d%% → %d%%.	 Станция: тозу %d, тұтастық %d%% → %d%%.	 空间站：损耗 %d，完整度 %d%% → %d%%。
+ Новый режим станции: %s.	 New station mode: %s.	 Neuer Stationszustand: %s.	 Станцияның жаңа режимі: %s.	 新的空间站状态：%s。
+%s закрыт: %s (%s).	%s locked: %s (%s).	%s gesperrt: %s (%s).	%s жабық: %s (%s).	%s 未解锁：%s（%s）。
+%s · %s уже улучшен до предела.	%s · %s is already upgraded to the max.	%s · %s ist bereits maximal ausgebaut.	%s · %s шегіне дейін жақсартылған.	%s · %s 已强化至上限。
+Недостаточно трития: нужно %d, на складе %d.	Not enough tritium: need %d, in storage %d.	Nicht genug Tritium: benötigt %d, im Lager %d.	Тритий жеткіліксіз: қажет %d, қоймада %d.	氚不足：需要 %d，仓库中有 %d。
+%s · %s: уровень %d / %d.	%s · %s: level %d / %d.	%s · %s: Stufe %d / %d.	%s · %s: деңгей %d / %d.	%s · %s：等级 %d / %d。
+Транспортный конвой уже покинул док.	The transport convoy has already left the dock.	Der Transportkonvoi hat das Dock bereits verlassen.	Көлік конвойы доктан кетіп қалды.	运输船队已离开船坞。
+Контракт закрыт: %s (концовок открыто: %d / %d).	Contract locked: %s (endings unlocked: %d / %d).	Vertrag abgeschlossen: %s (Enden freigeschaltet: %d / %d).	Келісімшарт жабық: %s (ашылған аяқталу: %d / %d).	合同未解锁：%s（已解锁结局：%d / %d）。
+ТРИТОН — Глубины Трития	TRITON — Depths of Tritium	TRITON — Die Tiefen des Tritiums	ТРИТОН — Тритий тереңдіктері	特里同 — 氚之深处
+Недостаточно трития для %s: нужно %d, в трюме %d.	Not enough tritium for %s: need %d, in the hold %d.	Nicht genug Tritium für %s: benötigt %d, im Frachtraum %d.	%s үшін тритий жеткіліксіз: қажет %d, трюмде %d.	氚不足，无法部署%s：需要 %d，货舱中有 %d。
+Станция уже в штатном режиме: 100%.	The station is already in nominal mode: 100%.	Die Station ist bereits im Normalbetrieb: 100%.	Станция қазірдің өзінде қалыпты режимде: 100%.	空间站已处于正常模式：100%。
+Ремонт станции: нужно хотя бы %d трития на складе.	Station repair: at least %d tritium required in storage.	Stationsreparatur: mindestens %d Tritium im Lager erforderlich.	Станцияны жөндеу: қоймада кемінде %d тритий қажет.	空间站维修：仓库中至少需要 %d 氚。
+Ремонт станции: +%d%% → %d%%, списано %d трития.	Station repair: +%d%% → %d%%, %d tritium spent.	Stationsreparatur: +%d%% → %d%%, %d Tritium abgebucht.	Станцияны жөндеу: +%d%% → %d%%, %d тритий есептен шығарылды.	空间站维修：+%d%% → %d%%，扣除 %d 氚。
+Слепой охотник, читающий мир звуковыми импульсами. Его крик дезориентирует и высасывает энергию.	A blind hunter that reads the world through sound pulses. Its cry disorients and drains energy.	Ein blinder Jäger, der die Welt mit Schallimpulsen liest. Sein Schrei verwirrt und saugt Energie ab.	Дыбыс импульстерімен әлемді оқитын соқыр аңшы. Оның айқайы бағдарды шатастырып, энергияны сорып алады.	盲眼的猎手，以声波脉冲读取世界。它的尖啸会使人迷失方向并吸走能量。
+Дальний охотник	Ranged hunter	Fernjäger	Қашықтан аңшы	远程猎手
+Пещеры и руины	Caves and ruins	Höhlen und Ruinen	Үңгірлер мен қирандылар	洞穴与遗迹
+Эхолокация	Echolocation	Echolokation	Эхолокация	回声定位
+ШТАТНЫЙ РЕЖИМ	NOMINAL MODE	NORMALBETRIEB	ҚАЛЫПТЫ РЕЖИМ	正常模式
+РАБОЧИЙ РЕЖИМ	WORKING MODE	ARBEITSBETRIEB	ЖҰМЫС РЕЖИМІ	工作模式
+АВАРИЙНЫЙ РЕЖИМ	EMERGENCY MODE	NOTBETRIEB	АПАТТЫҚ РЕЖИМ	紧急模式
+КРИТИЧЕСКИЙ РЕЖИМ	CRITICAL MODE	KRITISCHER BETRIEB	КРИТИКАЛЫҚ РЕЖИМ	危机模式
+КОЛЛАПС	COLLAPSE	KOLLAPS	КҮЙРЕУ	崩溃
+Электроскат	Electric Ray	Elektrorochen	Электр скаты	电鳐
+Плоский скат с рисунком электрической схемы на спине. Разряд бьёт по корпусу и оборудованию.	A flat ray with an electrical circuit pattern on its back. Its discharge strikes the hull and equipment.	Ein flacher Rochen mit dem Muster eines Schaltkreises auf dem Rücken. Seine Entladung trifft Hülle und Ausrüstung.	Арқасында электр схемасының суреті бар жалпақ скат. Разряд корпус пен жабдықты соғады.	扁平的电鳐，背部有着电路图般的纹路。放电会击伤船体与装备。
+Электрический хищник	Electrical predator	Elektrischer Jäger	Электр жыртқышы	电击猎手
+Вулканические оазисы	Volcanic Oases	Vulkanische Oasen	Вулканды оазистер	火山绿洲
+Разряд на дистанции	Ranged discharge	Entladung auf Distanz	Қашықтықтан разряд	远程放电
+Бронерыл	Iron Snout	Eisenrüssel	Темір тұмсық	铁鼻钻
+Твёрдое вращающееся рыло пробивает скалы. Оставляет за собой новые проходы и облака пыли.	A hard, rotating snout drills through rock. It leaves new passages and clouds of dust behind.	Sein harter, rotierender Rüssel durchbohrt Felsen. Er hinterlässt neue Gänge und Staubwolken.	Қатты айналмалы тұмсық жартастарды тесіп өтеді. Артында жаңа өткелдер мен шаң бұлттарын қалдырады.	坚硬的旋转鼻钻能凿穿岩壁。它身后会留下新的通道与滚滚尘云。
+Разрушитель стен	Wall breaker	Mauerbrecher	Қабырға бұзушы	破壁者
+Туннели и вулканические породы	Tunnels and volcanic rock	Tunnel und Vulkangestein	Тоннельдер мен вулкандық жыныстар	隧道与火山岩
+Таран и бурение	Ramming and drilling	Rammen und Bohren	Таран мен бұрғылау	冲撞与钻掘
+Гребневик-бритва	Razor Ctenophore	Rasierklingen-Kammqualle	Қырыққыш тарақ	剃刀栉水母
+Тело обрамлено рядами режущих пластин. Опасен вблизи, но уязвим для стрельбы.	Its body is lined with rows of cutting plates. Dangerous up close, but vulnerable to gunfire.	Sein Körper ist von Reihen schneidender Platten gesäumt. Gefährlich aus der Nähe, doch anfällig für Beschuss.	Денесі кескіш пластиналар қатарымен көмкерілген. Жақын жерде қауіпті, бірақ атысқа осал.	身体边缘排列着一排排切割板。近身危险，但易受射击伤害。
+Ближний хищник	Close-range predator	Nahjäger	Жақын жердегі жыртқыш	近战猎手
+Рифы и пещеры	Reefs and caves	Riffe und Höhlen	Рифтер мен үңгірлер	礁石与洞穴
+Режущая аура	Cutting aura	Schneidende Aura	Кескіш аура	切割光环
+Тенеплавник	Shadowfin	Schattenflosse	Көлеңкелі жүзбеқанат	暗影鳍
+Огромные плавники накрывают жертву, как сетью, погружая её в темноту и панику.	Huge fins envelop prey like a net, plunging it into darkness and panic.	Gewaltige Flossen hüllen die Beute wie ein Netz ein und stürzen sie in Dunkelheit und Panik.	Алып жүзбеқанаттар құрбанды тордай жауып, оны қараңғылық пен үрейге батырады.	巨大的鳍像网一样罩住猎物，将它拖入黑暗与恐慌。
+Ослепляющий хищник	Blinding predator	Blendender Jäger	Көзді соқыр ететін жыртқыш	致盲猎手
+Глубинные разломы	Deep rifts	Tiefenrisse	Тереңдік жарықтары	深海裂隙
+Гасит свет	Douses light	Löscht das Licht	Жарықты сөндіреді	熄灭光线
+Шепчущая скорпена	Whispering Scorpionfish	Flüsternder Skorpionfisch	Сыбырлағыш скорпена	低语鲉
+Мастер маскировки. Психический шёпот путает мысли, гасит энергию и вселяет страх.	A master of disguise. Its psychic whisper muddles thoughts, drains energy, and instills fear.	Meister der Tarnung. Psychisches Flüstern verwirrt die Gedanken, dämpft Energie und jagt Angst ein.	Маскировка шебері. Психикалық сыбыр ойды шатастырып, энергияны сөндіріп, қорқыныш ұялатады.	伪装大师。心灵低语会扰乱思维、熄灭能量并散播恐惧。
+МИНИ-БОСС · Шепчущая скорпена	MINI-BOSS · Whispering Scorpionfish	MINI-BOSS · Flüsternder Skorpionfisch	МИНИ-БОСС · Сыбырлағыш скорпена	小首领 · 低语鲉
+Искажённые воды	Distorted waters	Verzerrte Gewässer	Бұрмаланған сулар	畸变水域
+Шёпот и голограммы	Whispers and holograms	Flüstern und Hologramme	Сыбыр мен голограммалар	低语与全息影像
+Спиральный моллюск-убийца	Spiral Killer Mollusk	Spiraler Killermollusk	Спиральді жыртқыш ұлу	螺旋杀手螺
+Живёт в испещрённой рунами раковине. Стреляет кальцинированными шипами и бьёт ударной волной.	It lives in a rune-etched shell. It fires calcified spines and strikes with a shock wave.	Lebt in einem mit Runen übersäten Gehäuse. Verschießt kalzinierte Stacheln und schlägt mit einer Schockwelle zu.	Руналармен нақышталған бақалшақта тұрады. Кальцийленген тікендермен атады және соққы толқынымен соғады.	栖身于布满符文的螺壳中。它能射出钙化尖刺，并发动冲击波攻击。
+Крупный хищник	Large predator	Großer Jäger	Ірі жыртқыш	大型猎手
+Коралловые города	Coral cities	Korallenstädte	Маржан қалалары	珊瑚之城
+Шипы и волны	Spines and waves	Stacheln und Wellen	Тікендер мен толқындар	尖刺与冲击波
+Страж руин	Ruin Warden	Ruinenwächter	Қиранды қорғаушысы	遗迹守卫
+Роботизированная конструкция у руин Древних. Лазерный луч и призыв дронов охраняют наследие И'Тарров.	A robotic construct at the ruins of the Ancients. Its laser beam and drone summons guard the legacy of the I'Tarr.	Eine robotische Konstruktion bei den Ruinen der Alten. Laserstrahl und Drohnenbeschwörung bewachen das Erbe der I'Tarr.	Ежелгілердің қирандылары жанындағы роботталған құрылым. Лазер сәулесі мен дрондарды шақыру И'Таррлардың мұрасын қорғайды.	远古者遗迹旁的机械构造体。激光束与召唤无人机守护着伊塔尔的遗产。
+БОСС · Страж руин	BOSS · Ruin Warden	BOSS · Ruinenwächter	БОСС · Қиранды қорғаушысы	首领 · 遗迹守卫
+Ковчег-Семя	Seed Ark	Samenarche	Тұқым кемесі	种子方舟
+Луч и призыв дронов	Laser beam and drone summons	Strahl und Drohnenruf	Сәуле мен дрондарды шақыру	激光与召唤无人机
+Криптохранитель	Cryptokeeper	Kryptohüter	Криптосақтаушы	密码看守者
+Биомеханический гибрид в коконе. Психические атаки и энергетические всплески защищают данные.	A biomechanical hybrid in a cocoon. Psychic attacks and energy surges protect the data.	Ein biomechanischer Hybrid im Kokon. Psychische Angriffe und Energiespitzen schützen die Daten.	Кокондағы биомеханикалық гибрид. Психикалық шабуылдар мен энергетикалық серпілістер деректерді қорғайды.	茧中的生物机械混合体。心灵攻击与能量脉冲保护着数据。
+БОСС · Криптохранитель	BOSS · Cryptokeeper	BOSS · Kryptohüter	БОСС · Криптосақтаушы	首领 · 密码看守者
+Глубоководный ядрёный	Abyssal Nuclear	Tiefsee-Kernzone	Тереңсу ядролық аймағы	深海核域
+Пси-шёпот и барьер	Psionic whisper and barrier	Psi-Flüstern und Barriere	Пси-сыбыр мен кедергі	心灵低语与屏障
+Химера-мимик	Mimic Chimera	Mimik-Chimäre	Мимик химерасы	拟态奇美拉
+Притворяется скоплением трития. Атакует в упор, когда добыча теряет бдительность.	It pretends to be a tritium cluster. Strikes at point-blank range when its prey lets down its guard.	Gibt sich als Tritium-Ablagerung aus. Greift auf kürzester Distanz an, wenn die Beute unachtsam wird.	Тритий шоғыры болып кейіптеледі. Олжа қырағылығын жоғалтқанда, тұп-тура жанынан шабуылдайды.	伪装成氚矿簇。当猎物放松警惕时，它会贴身发动攻击。
+Мимик	Mimic	Mimik	Мимик	拟态体
+Искажения, руины	Distortions, ruins	Verzerrungen, Ruinen	Бұрмалаулар, қирандылар	畸变，遗迹
+Маскировка под ресурс	Resource disguise	Tarnung als Ressource	Ресурс болып кейіптену	伪装成资源
+Ткач Реальности	Reality Weaver	Realitätsweber	Шындық тоқушысы	现实编织者
+Искажает пространство вокруг себя: мерцает, исчезает и возникает в другом месте.	It distorts the space around itself: flickers, vanishes, and reappears elsewhere.	Verzerrt den Raum um sich: flackert, verschwindet und taucht an anderer Stelle auf.	Айналасындағы кеңістікті бұрмалайды: жылтырап, жоғалып, басқа жерде пайда болады.	扭曲周围的空间：闪烁、消失，然后在别处出现。
+ЭЛИТА · Ткач Реальности	ELITE · Reality Weaver	ELITE · Realitätsweber	ЭЛИТА · Шындық тоқушысы	精英 · 现实编织者
+Искажения	Distortions	Verzerrungen	Бұрмалаулар	畸变
+Телепортация	Teleportation	Teleportation	Телепортация	传送
+Пожиратель Глубин	Abyss Devourer	Tiefenverschlinger	Тұңғиық жұтқыншағы	深渊吞噬者
+Гигантский слепой червь, чувствующий вибрации и тепло. Его цель — проглотить батискаф целиком.	A giant blind worm that senses vibrations and heat. Its goal — to swallow the bathyscaphe whole.	Ein gigantischer blinder Wurm, der Vibrationen und Wärme spürt. Sein Ziel — das Bathyskaph im Ganzen zu verschlingen.	Діріл мен жылуды сезетін алып соқыр құрт. Оның мақсаты — батискафты бүтіндей жұтып қою.	感知振动与热量的巨型盲虫。它的目标 — 是将深潜器整个吞下。
+БОСС · Пожиратель Глубин	BOSS · Abyss Devourer	BOSS · Tiefenverschlinger	БОСС · Тұңғиық жұтқыншағы	首领 · 深渊吞噬者
+Тихий конец	Quiet End	Stilles Ende	Тыныш соң	寂静终局
+Ударная волна и бросок	Shock wave and lunge	Schockwelle und Sprung	Соққы толқыны мен лақтыру	冲击波与扑击
+Дрон-охранник	Guard Drone	Wachdrohne	Күзетші дрон	守卫无人机
+Автономный дрон-помощник Стража. Слаб поодиночке, опасен в стае.	An autonomous helper drone of the Warden. Weak alone, dangerous in a swarm.	Eine autonome Hilfsdrohne des Wächters. Einzeln schwach, im Schwarm gefährlich.	Қорғаушының автономды көмекші дроны. Жалғыз кезінде әлсіз, үйірде қауіпті.	遗迹守卫的自主辅助无人机。单独时很弱，成群时危险。
+Призванный помощник	Summoned helper	Beschworener Helfer	Шақырылған көмекші	召唤物
+Руины	Ruins	Ruinen	Қирандылар	遗迹
+Преследование	Pursuit	Verfolgung	Қудалау	追击
+Тритиевая медуза	Tritium Medusa	Tritium-Meduse	Тритий медузасы	氚水母
+Биолюминесцентная форма жизни, первый контакт в зоне крушения. Пассивно дрейфует и накапливает тритий в пульсирующем куполе.	A bioluminescent lifeform, first contact in the crash zone. It drifts passively and accumulates tritium in a pulsating dome.	Eine biolumineszente Lebensform, der erste Kontakt in der Absturzzone. Sie treibt passiv und sammelt Tritium in ihrer pulsierenden Kuppel.	Биолюминесцентті өмір формасы, қирау аймағындағы алғашқы байланыс. Пассивті түрде қалқып, пульстенетін күмбезде тритий жинайды.	生物发光生命体，残骸区的首次接触对象。被动漂流，并在脉动的伞盖中积聚氚。
+Источник трития	Tritium source	Tritiumquelle	Тритий көзі	氚源
+СЕКТОР 01 // БИОСФЕРА	SECTOR 01 // BIOSPHERE	SEKTOR 01 // BIOSPHÄRE	СЕКТОР 01 // БИОСФЕРА	扇区 01 // 生物圈
+БИОЛЮМИНЕСЦЕНТНАЯ ТЬМА	BIOLUMINESCENT DARKNESS	BIOLUMINESZENTE DUNKELHEIT	БИОЛЮМИНЕСЦЕНТТІ ҚАРАҢҒЫЛЫҚ	生物发光黑暗
+Первое погружение. Свет здесь — приманка.	First dive. Light here — bait.	Der erste Tauchgang. Licht ist hier — ein Köder.	Алғашқы сүңгу. Мұндағы жарық — жем.	首次下潜。这里的光 — 是诱饵。
+ГЛУБИНА 1 200 М	DEPTH 1 200 M	TIEFE 1 200 M	ТЕРЕҢДІК 1 200 М	深度 1 200 米
+Зона крушения, мелководье	Crash zone, shallows	Absturzzone, Flachwasser	Қирау аймағы, таяз су	残骸区，浅水区
+Мерцающие	Shimmering	Flackernde	Жарқыраған	闪烁的
+Стеклянные	Glass	Gläserne	Әйнекті	玻璃的
+Тихие	Quiet	Stille	Тыныш	寂静的
+Лучевые	Radiant	Strahlende	Сәулелі	光芒的
+Затонувшие	Sunken	Gesunkene	Батып қалған	沉没的
+сады	gardens	Gärten	бақтар	花园
+поляны	glades	Lichtungen	алаңдар	空地
+гроты	grottos	Grotten	үңгірлер	石窟
+рифели	reeflets	Riffbänke	рифшелер	礁脉
+ниши	niches	Nischen	қуыстар	壁龛
+Пассивный дрейф	Passive drift	Passives Treiben	Пассивті дрейф	被动漂流
+Глубина дышит светом. Впереди — мерцающие поля и первые обитатели Тритона.	The deep breathes light. Ahead — shimmering fields and the first inhabitants of Triton.	Die Tiefe atmet Licht. Voraus — flackernde Felder und die ersten Bewohner des Triton.	Тереңдік жарықпен тыныстайды. Алда — жарқыраған алаңдар мен Тритонның алғашқы тұрғындары.	深海呼吸着光。前方 — 闪烁的原野与特里同最早的居民。
+СЕКТОР 02 // ГЕОТЕРМАЛЬНАЯ ЗОНА	SECTOR 02 // GEOTHERMAL ZONE	SEKTOR 02 // GEOTHERMALE ZONE	СЕКТОР 02 // ГЕОТЕРМАЛДЫҚ АЙМАҚ	扇区 02 // 地热区
+ВУЛКАНИЧЕСКИЕ ОАЗИСЫ	VOLCANIC OASES	VULKANISCHE OASEN	ВУЛКАНДЫ ОАЗИСТЕР	火山绿洲
+Тепло и жизнь среди абиссальной пустоты.	Warmth and life amid the abyssal void.	Wärme und Leben inmitten der abyssalen Leere.	Абиссалдық бостықтың ортасында жылу мен өмір.	深渊虚空之中，温暖与生命并存。
+ГЛУБИНА 2 900 М	DEPTH 2 900 M	TIEFE 2 900 M	ТЕРЕҢДІК 2 900 М	深度 2 900 米
+Раскалённые	Scorching	Glühende	Қызған	灼热的
+Кузнечные	Foundry	Schmiedende	Ұсталық	冶炼的
+Багровые	Crimson	Karmesinrote	Қып-қызыл	血红的
+Гейзерные	Geyser	Geysirartige	Гейзерлі	间歇泉的
+Трещинные	Fissure	Rissige	Жарықшақты	裂隙的
+оазисы	oases	Oasen	оазистер	绿洲
+жерла	vents	Schlote	ауыздар	喷口
+кузницы	forges	Schmieden	ұстаханалар	熔炉
+гряды	ridges	Grate	жоталар	海岭
+котлы	cauldrons	Kessel	қазандар	热泉池
+Тёплые течения выносят вас к вулканическим оазисам. Здесь жизнь кипит — в прямом смысле.	Warm currents carry you to volcanic oases. Life here boils — literally.	Warme Strömungen tragen dich zu den vulkanischen Oasen. Hier kocht das Leben — im wörtlichen Sinn.	Жылы ағыстар сізді вулканды оазистерге алып келеді. Мұнда өмір қайнап тұр — тура мағынасында.	温暖的洋流将你带向火山绿洲。这里的生命在沸腾 — 字面意义上的沸腾。
+СЕКТОР 03 // РУИНЫ ДЕРЕЛИКТОВ	SECTOR 03 // DERELICT RUINS	SEKTOR 03 // RUINEN DER WRAKKE	СЕКТОР 03 // КЕМЕ ҚИРАНДЫЛАРЫ	扇区 03 // 残骸遗迹
+КОВЧЕГ-СЕМЯ	SEED ARK	SAMENARCHE	ТҰҚЫМ КЕМЕСІ	种子方舟
+Внутри руин Древних. Стены помнят чужие голоса.	Inside the ruins of the Ancients. The walls remember alien voices.	Im Inneren der Ruinen der Alten. Die Wände erinnern sich an fremde Stimmen.	Ежелгілер қирандыларының ішінде. Қабырғалар бөгде дауыстарды есте сақтайды.	远古者遗迹之内。墙壁仍记得陌生的声音。
+ГЛУБИНА 4 600 М	DEPTH 4 600 M	TIEFE 4 600 M	ТЕРЕҢДІК 4 600 М	深度 4 600 米
+Утопленные	Drowned	Versunkene	Су басқан	淹没的
+Рунные	Runic	Runenhafte	Руналы	符文的
+Забытые	Forgotten	Vergessene	Ұмытылған	被遗忘的
+Гулкие	Echoing	Hallende	Гүілді	回响的
+Хрустальные	Crystal	Kristallene	Кристалды	水晶的
+галереи	galleries	Galerien	галереялар	长廊
+ярусы	tiers	Ebenen	қабаттар	层台
+залы	halls	Säle	залдар	大厅
+переходы	passages	Übergänge	өткелдер	通道
+своды	vaults	Gewölbe	күмбездер	穹顶
+Ковчег-Семя нависает над вами. Где-то в глубине просыпается страж.	The Seed Ark looms over you. Somewhere in the depths, a warden stirs.	Die Samenarche ragt über dir auf. Irgendwo in der Tiefe erwacht ein Wächter.	Тұқым кемесі сіздің үстіңізде асылып тұр. Тереңде бір жерде қорғаушы оянып келеді.	种子方舟悬于你的上方。深处的某处，守卫正在苏醒。
+СЕКТОР 04 // АНОМАЛЬНАЯ ЗОНА	SECTOR 04 // ANOMALY ZONE	SEKTOR 04 // ANOMALE ZONE	СЕКТОР 04 // АНОМАЛДЫ АЙМАҚ	扇区 04 // 异常区
+ИСКАЖЕНИЯ	DISTORTIONS	VERZERRUNGEN	БҰРМАЛАУЛАР	畸变
+Пространство здесь гнётся под чужим взглядом.	Space here bends under an alien gaze.	Der Raum hier krümmt sich unter einem fremden Blick.	Мұнда кеңістік бөгде көзқарастың астында бүгіледі.	这里的空间在陌生的注视下弯曲。
+ГЛУБИНА 6 100 М	DEPTH 6 100 M	TIEFE 6 100 M	ТЕРЕҢДІК 6 100 М	深度 6 100 米
+Искажённые	Distorted	Verzerrte	Бұрмаланған	扭曲的
+Зеркальные	Mirrored	Spiegelnde	Айналы	镜面的
+Ложные	False	Falsche	Жалған	虚假的
+Сдвинутые	Shifted	Verschobene	Ығысқан	错位的
+комнаты	rooms	Räume	бөлмелер	房间
+коридоры	corridors	Korridore	дәліздер	走廊
+отражения	reflections	Spiegelungen	шағылыстар	倒影
+пределы	limits	Grenzen	шектер	边界
+Реальность дрожит на краях зрения. Шёпот скорпены уже здесь.	Reality trembles at the edges of vision. The scorpionfish's whisper is already here.	Die Realität bebt an den Rändern des Sichtfelds. Das Flüstern des Skorpionfischs ist bereits hier.	Шындық көздің шетінде дірілдейді. Скорпенаның сыбыры мұнда қазірдің өзінде бар.	现实在视野边缘颤抖。低语鲉的耳语已经降临。
+СЕКТОР 05 // ПРИЛИВНЫЙ ПОЯС	SECTOR 05 // TIDAL BELT	SEKTOR 05 // GEZEITENZONE	СЕКТОР 05 // ҚАЛҚЫМАЛЫ БЕЛДЕУ	扇区 05 // 潮汐带
+ВЕЛИКИЙ ОТЛИВ	THE GREAT EBB	DIE GROSSE EBBE	ҰЛЫ ҚАЙТЫМ	大退潮
+Прилив обнажает то, что должно было остаться скрытым.	The tide exposes what should have stayed hidden.	Die Flut legt frei, was verborgen bleiben sollte.	Қалқыма жасырын қалуы тиіс нәрсені ашып қояды.	潮汐露出本该隐藏之物。
+ГЛУБИНА 7 800 М	DEPTH 7 800 M	TIEFE 7 800 M	ТЕРЕҢДІК 7 800 М	深度 7 800 米
+Отливные	Ebb	Ebbende	Қайтым	退潮的
+Приливные	Tidal	Flutende	Қалқымалы	潮汐的
+Зелёные	Green	Grüne	Жасыл	翠绿的
+Солёные	Saline	Salzige	Тұзды	盐渍的
+Обнажённые	Exposed	Freigelegte	Ашылған	裸露的
+каналы	channels	Kanäle	каналдар	水道
+цистерны	cisterns	Zisternen	цистерналар	蓄水池
+лагуны	lagoons	Lagunen	лагуналар	潟湖
+тоннели	tunnels	Tunnel	тоннельдер	隧道
+пороги	rapids	Schwellen	босағалар	急流
+Отлив обнажил древние тоннели. Вода возвращается — и она не одна.	The ebb has exposed ancient tunnels. The water is returning — and it is not alone.	Die Ebbe legte alte Tunnel frei. Das Wasser kehrt zurück — und es ist nicht allein.	Қайтым ежелгі тоннельдерді ашты. Су қайтып келеді — және ол жалғыз емес.	退潮露出了古老的隧道。水回来了 — 而且不止是水。
+СЕКТОР 06 // БИОЛЮМИНЕСЦЕНТНЫЙ РИФ	SECTOR 06 // BIOLUMINESCENT REEF	SEKTOR 06 // BIOLUMINESZENTES RIFF	СЕКТОР 06 // БИОЛЮМИНЕСЦЕНТТІ РИФ	扇区 06 // 生物发光礁
+КОРАЛЛОВЫЙ МЕГАПОЛИС	CORAL MEGALOPOLIS	KORALLEN-MEGALOPOLIS	МАРЖАН МЕГАПОЛИСІ	珊瑚巨城
+Дрейфующий риф — целый мир, полный жизни и трития.	A drifting reef — a whole world, full of life and tritium.	Ein treibendes Riff — eine ganze Welt voller Leben und Tritium.	Қалқып жүрген риф — өмір мен тритийге толы біртұтас әлем.	漂浮的礁石 — 一个完整的世界，充满生命与氚。
+ГЛУБИНА 9 000 М	DEPTH 9 000 M	TIEFE 9 000 M	ТЕРЕҢДІК 9 000 М	深度 9 000 米
+Стеклянный краб	Glass Crab	Glaskrabbe	Шыны шаян	玻璃蟹
+Коралловые	Coral	Korallige	Маржанды	珊瑚的
+Поющие	Singing	Singende	Әуезді	歌唱的
+Пурпурные	Purple	Purpurne	Күлгін	紫色的
+Дрейфующие	Drifting	Treibende	Қалқыған	漂浮的
+Цветущие	Blooming	Blühende	Гүлдеген	绽放的
+террасы	terraces	Terrassen	террасалар	台地
+шпили	spires	Spitzen	шпильдер	尖塔
+мегаполисы	metropolises	Megastädte	мегаполистер	巨城
+купола	domes	Kuppeln	күмбездер	穹顶
+Прозрачный панцирь скрывает органику. При опасности замирает или удирает, а в углу больно щиплет.	A transparent shell hides organic matter. When threatened, it freezes or flees, and in a corner it pinches painfully.	Ein durchsichtiger Panzer verbirgt das Organische. Bei Gefahr erstarrt sie oder flieht, und in der Ecke kneift sie schmerzhaft.	Мөлдір сауыт органиканы жасырады. Қауіп кезінде қатып қалады немесе қашып кетеді, ал бұрышта ауыртып шымшиды.	透明的甲壳下藏着有机质。遇险时它会静止或逃窜，被逼到角落时则会狠狠夹人。
+Риф поёт на тысячу голосов. Здесь трития больше, чем где-либо ещё.	The reef sings in a thousand voices. There is more tritium here than anywhere else.	Das Riff singt mit tausend Stimmen. Hier gibt es mehr Tritium als irgendwo sonst.	Риф мың дауыспен ән салады. Мұнда тритий басқа жерлерге қарағанда көбірек.	礁石以千种声音歌唱。这里的氚比任何地方都多。
+СЕКТОР 07 // СЕРДЦЕ АНОМАЛИИ	SECTOR 07 // HEART OF THE ANOMALY	SEKTOR 07 // HERZ DER ANOMALIE	СЕКТОР 07 // АНОМАЛИЯ ЖҮРЕГІ	扇区 07 // 异常之心
+ГЛУБОКОВОДНЫЙ ЯДРЁНЫЙ	ABYSSAL NUCLEAR	TIEFSEE-KERNZONE	ТЕРЕҢСУ ЯДРОЛЫҚ АЙМАҒЫ	深海核域
+Тритий здесь не ресурс. Здесь он — кровь планеты.	Tritium is not a resource here. Here it is — the planet's blood.	Tritium ist hier keine Ressource. Hier ist es — das Blut des Planeten.	Мұнда тритий ресурс емес. Мұнда ол — планетаның қаны.	在这里，氚不是资源。在这里，它 — 是这颗行星的血液。
+ГЛУБИНА 10 400 М	DEPTH 10 400 M	TIEFE 10 400 M	ТЕРЕҢДІК 10 400 М	深度 10 400 米
+Пульсирующие	Pulsing	Pulsierende	Пульсті	脉动的
+Изумрудные	Emerald	Smaragdgrüne	Зүмірдті	翡翠的
+Ядрёные	Potent	Kernige	Ядролы	核能的
+Гудящие	Humming	Dröhnende	Гүілдеген	嗡鸣的
+Золотые	Golden	Goldene	Алтын	黄金的
+Ресурс: чистый хитин	Resource: pure chitin	Ressource: reines Chitin	Ресурс: таза хитин	资源：纯甲壳素
+камеры	chambers	Kammern	камералар	腔室
+жилы	veins	Adern	желілер	矿脉
+колодцы	wells	Schächte	құдықтар	深井
+контуры	contours	Konturen	контурлар	轮廓
+Донные расщелины	Seabed fissures	Bodenspalten	Түптік жарықтар	海床裂隙
+Давление растёт. В стенах пульсирует свет — ядро близко.	Pressure rising. Light pulses in the walls — the core is near.	Der Druck steigt. In den Wänden pulsiert Licht — der Kern ist nah.	Қысым артып келеді. Қабырғаларда жарық пульс соғады — ядро жақын.	压力正在上升。墙壁中光芒脉动 — 核心就在附近。
+СЕКТОР 08 // ПОСЛЕДНИЙ КОВЧЕГ	SECTOR 08 // THE LAST ARK	SEKTOR 08 // LETZTE ARCHE	СЕКТОР 08 // СОҢҒЫ КЕМЕ	扇区 08 // 最后的方舟
+СПЯЩИЙ В БЕЗДНЕ	SLEEPER IN THE ABYSS	SCHLAFENDER IN DER TIEFE	ТҰҢҒИЫҚТАҒЫ ҰЙҚЫ	深渊沉眠者
+Здесь спит то, что видело гибель И'Тарров.	Here sleeps what witnessed the fall of the I'Tarr.	Hier schläft das, was den Untergang der I'Tarr sah.	Мұнда И'Таррлардың құрылуын көрген нәрсе ұйықтап жатыр.	这里沉眠着曾目睹伊塔尔灭亡的存在。
+ГЛУБИНА 11 200 М	DEPTH 11 200 M	TIEFE 11 200 M	ТЕРЕҢДІК 11 200 М	深度 11 200 米
+Прячется и убегает	Hides and flees	Versteckt sich und flieht	Жасырынады және қашады	躲藏并逃离
+Спящие	Sleeping	Schlafende	Ұйқыдағылар	沉睡的
+Мёртвые	Dead	Tote	Өлі	死寂的
+Тёмные	Dark	Dunkle	Қараңғы	幽暗的
+Последние	Last	Letzte	Соңғы	最后的
+Молчащие	Silent	Schweigende	Үнсіз	沉默的
+отсеки	compartments	Abteile	бөлімдер	舱室
+трюмы	holds	Laderäume	трюмдер	货舱
+палубы	decks	Decks	палубалар	甲板
+лабиринты	labyrinths	Labyrinthe	лабиринттер	迷宫
+кельи	cells	Zellen	кельялар	密室
+Ковчег мёртв, но его коридоры всё ещё дышат. Слушайте шёпот.	The Ark is dead, but its corridors still breathe. Listen to the whisper.	Die Arche ist tot, doch ihre Korridore atmen noch. Lausche dem Flüstern.	Кеме өлі, бірақ оның дәліздері әлі тыныстап тұр. Сыбырды тыңдаңыз.	方舟已死，但它的走廊仍在呼吸。聆听低语。
+СЕКТОР 09 // ЯДРО ТРИТОНА	SECTOR 09 // CORE OF TRITON	SEKTOR 09 // KERN DES TRITON	СЕКТОР 09 // ТРИТОН ЯДРОСЫ	扇区 09 // 特里同核心
+ТИХИЙ КОНЕЦ	QUIET END	STILLES ENDE	ТЫНЫШ СОҢ	寂静终局
+Сердце Тритона. Последний выбор — за вами.	The Heart of Triton. The final choice — yours.	Das Herz des Triton. Die letzte Wahl liegt bei dir.	Тритон жүрегі. Соңғы таңдау — сізде.	特里同之心。最后的选择 — 由你决定。
+ГЛУБИНА 12 000 М	DEPTH 12 000 M	TIEFE 12 000 M	ТЕРЕҢДІК 12 000 М	深度 12 000 米
+Ледяные	Icy	Eisige	Мұзды	寒冰的
+Тихоокеанские	Pacific	Pazifische	Тынық мұхиттық	太平洋的
+Нулевые	Zero	Nullte	Нөлдік	零号的
+чертоги	halls	Hallen	залдар	殿堂
+алтари	altars	Altäre	құрбандық үстелдері	祭坛
+врата	gates	Tore	қақпалар	大门
+Ядро. Здесь всё началось. Здесь всё может закончиться.	The Core. Here everything began. Here everything may end.	Der Kern. Hier begann alles. Hier kann alles enden.	Ядро. Бәрі осы жерден басталды. Бәрі осы жерде аяқталуы мүмкін.	核心。一切始于此。一切也可能终于此。
+Зарождение идеи	The Birth of an Idea	Geburt der Idee	Идеяның туындауы	构想的萌芽
+Кристаллическое ядро, Сектор 0	Crystal Core, Sector 0	Kristalliner Kern, Sektor 0	Кристалды ядро, 0-сектор	晶体核心，扇区 0
+Законы энтропии неумолимы. Вселенная угаснет. Наше сознание, наша песня — исчезнет. Мы, И'Тарры, не можем принять эту участь. Мы должны найти способ сохранить Голос Жизни. Начать Великий Проект.	The laws of entropy are inexorable. The universe will fade. Our consciousness, our song — will vanish. We, the I'Tarr, cannot accept this fate. We must find a way to preserve the Voice of Life. Begin the Great Project.	Die Gesetze der Entropie sind unerbittlich. Das Universum wird erlöschen. Unser Bewusstsein, unser Lied — wird verschwinden. Wir I'Tarr können dieses Schicksal nicht annehmen. Wir müssen einen Weg finden, die Stimme des Lebens zu bewahren. Das Große Projekt beginnen.	Энтропия заңдары мейірімсіз. Ғалам сөнеді. Біздің санамыз, біздің әніміз — жоғалады. Біз, И'Таррлар, бұл тағдырды қабылдай алмаймыз. Өмір дауысын сақтап қалудың жолын табуымыз керек. Ұлы жобаны бастау.	熵的法则冷酷无情。宇宙终将熄灭。我们的意识、我们的歌声 — 都将消逝。我们伊塔尔无法接受这样的命运。我们必须找到保存生命之声的方法。启动伟大计划。
+Технология сна	Dream Technology	Schlaftechnologie	Ұйқы технологиясы	沉眠技术
+Чертежи Ковчега-Семени, Сектор 1	Seed Ark Blueprints, Sector 1	Baupläne der Samenarche, Sektor 1	Тұқым кемесінің нобайлары, 1-сектор	种子方舟蓝图，扇区 1
+Квантовые нити реальности можно сплести в новую форму. Мы создадим носители — Ковчеги-Семена. Они будут записывать не данные, а саму суть разума: паттерны, эмоции, память. Саму песню вида.	The quantum threads of reality can be woven into a new form. We will create vessels — Seed Arks. They will record not data, but the very essence of mind: patterns, emotions, memory. The song of the species itself.	Die Quantenfäden der Realität lassen sich zu einer neuen Form weben. Wir werden Träger erschaffen — die Samenarchen. Sie werden nicht Daten aufzeichnen, sondern das Wesen des Geistes selbst: Muster, Emotionen, Gedächtnis. Das Lied der Art selbst.	Шындықтың кванттық жіптерін жаңа пішінге өруге болады. Біз тасушыларды — Тұқым кемелерін жасаймыз. Олар деректерді емес, ақыл-ойдың мәнін: паттерндерді, сезімдерді, естелікті жазатын болады. Түрдің әнін өзін.	现实的量子之线可以被编织成新的形态。我们将创造载体 — 种子方舟。它们记录的不是数据，而是心智的本质：模式、情感、记忆。以及物种自身的歌声。
+Первый Хор	The First Choir	Der Erste Chor	Бірінші Хор	第一合唱
+Испытательный стенд, Сектор 2	Testing Ground, Sector 2	Prüfstand, Sektor 2	Сынақ стенді, 2-сектор	试验台，扇区 2
+Первый Хор создан. Сознание И'Тарров синхронизировано. Мы слышим друг друга без слов. Это прекрасно и ужасающе. Мы — Единое. Это доказательство концепции. Проект «Вечный Хор» возможен.	The First Choir is created. The consciousness of the I'Tarr is synchronized. We hear each other without words. It is beautiful and terrifying. We are One. This is the proof of concept. The Eternal Choir Project is possible.	Der Erste Chor ist erschaffen. Das Bewusstsein der I'Tarr ist synchronisiert. Wir hören einander ohne Worte. Es ist schön und schrecklich. Wir sind das Eine. Dies ist der Machbarkeitsnachweis. Das Projekt „Ewiger Chor“ ist möglich.	Бірінші Хор жасалды. И'Таррлардың санасы синхрондалды. Біз бір-бірімізді сөзсіз естиміз. Бұл керемет әрі қорқынышты. Біз — Біртұтаспыз. Бұл тұжырымдаманың дәлелі. «Мәңгілік Хор» жобасы мүмкін.	第一合唱已建成。伊塔尔的意识已同步。我们无需言语便能听见彼此。这既美好又可怕。我们 — 是一体的。这是概念验证。“永恒合唱”计划可行。
+Миссия Ковчегов	Mission of the Arks	Mission der Archen	Кемелердің миссиясы	方舟的使命
+Диспетчерская миссий, Сектор 3	Mission Dispatch, Sector 3	Missionsleitstelle, Sektor 3	Миссия диспетчерлігі, 3-сектор	任务调度室，扇区 3
+Ковчеги-Семена отправляются. Их цель — найти дикие хоры, зарождающиеся разумы. Наблюдать. Записывать. Не вмешиваться. Обогащать Великий Хор бесконечным разнообразием вселенной.	Their goal — to find wild choirs, nascent minds. To observe. To record. Not to interfere. To enrich the Great Choir with the infinite diversity of the universe.	Die Samenarchen werden ausgesandt. Ihr Ziel — wilde Chöre zu finden, aufkeimende Intelligenzen. Beobachten. Aufzeichnen. Nicht eingreifen. Den Großen Chor mit der unendlichen Vielfalt des Universums bereichern.	Тұқым кемелері жөнелтіледі. Олардың мақсаты — жабайы хорларды, туындап келе жатқан ақыл-ойларды табу. Бақылау. Жазу. Араласпау. Ұлы Хорды ғаламның шексіз алуандығымен байыту.	种子方舟启航。它们的目标 — 是寻找野性合唱与初生的心智。观察。记录。不干预。以宇宙无穷的多样性丰富伟大合唱。
+Первый контакт	First Contact	Erster Kontakt	Алғашқы байланыс	首次接触
+Данные с Ковчега «Песня Далекая»	Data from the Ark “Distant Song”	Daten der Arche „Fernes Lied“	«Алыстағы ән» кемесінен алынған деректер	来自方舟“遥远之歌”的数据
+Мы нашли их. Примитивный вид, поющий о своём солнце. Их песня проста и полна радости бытия. Мы добавили её к нашему Хору. Он стал богаче, светлее. Мы сделали это. Мы сохранили их.	We found them. A primitive species, singing of its sun. Their song is simple and full of the joy of being. We added it to our Choir. It became richer, brighter. We did it. We preserved them.	Wir haben sie gefunden. Eine primitive Art, die von ihrer Sonne singt. Ihr Lied ist schlicht und voller Lebensfreude. Wir haben es unserem Chor hinzugefügt. Er wurde reicher, heller. Wir haben es getan. Wir haben sie bewahrt.	Біз оларды таптық. Өз күні туралы ән салатын қарапайым түр. Олардың әні қарапайым әрі болмыс қуанышына толы. Біз оны Хорымызға қостық. Ол байыды, жарық тартты. Біз мұны істедік. Біз оларды сақтап қалдық.	我们找到了他们。一个歌唱着自己太阳的原始物种。他们的歌声简单，充满存在的喜悦。我们将其加入我们的合唱。它变得更丰富、更明亮。我们做到了。我们保存了他们。
+Тень сомнения	A Shadow of Doubt	Schatten des Zweifels	Күмән көлеңкесі	疑虑之影
+Личный дневник Архивариуса К'Торра	Personal Diary of Archivist K'Torr	Persönliches Tagebuch des Archivars K'Torr	Мұрағатшы К'Торрдың жеке күнделігі	档案管理员克'托尔的私人日记
+Сегодня в Хор добавили вид, познавший войну. Их песня... колючая. В ней есть диссонанс. Я впервые почувствовал не покой, а беспокойство. Но разнообразие есть благо. Так ведь?	Today a species that has known war was added to the Choir. Their song... is thorny. There is dissonance in it. For the first time I felt not peace, but unease. But diversity is a blessing. Is it not?	Heute wurde dem Chor eine Art hinzugefügt, die den Krieg kennt. Ihr Lied... ist stachelig. Es enthält eine Dissonanz. Zum ersten Mal spürte ich nicht Ruhe, sondern Unruhe. Doch Vielfalt ist ein Segen. Nicht wahr?	Бүгін Хорға соғысты білген түр қосылды. Олардың әні... тікенді. Онда диссонанс бар. Мен алғаш рет тыныштықты емес, мазасыздықты сезіндім. Бірақ алуандық — игілік. Солай емес пе?	今天，合唱中加入了一个经历过战争的物种。他们的歌声……带刺。其中有不和谐。我第一次感受到的不是安宁，而是不安。但多样性是好事。对吧？
+Незваный гость	Uninvited Guest	Der ungebetene Gast	Шақырылмаған қонақ	不速之客
+Диагностический лог Медитационного Шпиля	Diagnostic Log of the Meditation Spire	Diagnoseprotokoll des Meditationsspires	Медитация шпилінің диагностикалық журналы	冥想尖塔的诊断日志
+Обнаружены аномальные паттерны в подкорковых слоях Хора. Чуждые эмоции: невыразимый страх, паранойя, жажда уничтожения. Источник — запись вида «Ксил'Нагар». Инициируем карантин паттерна.	The source — the record of the species “Xyl'Nagar”. Initiating pattern quarantine.	In den subkortikalen Schichten des Chors wurden anomale Muster entdeckt. Fremde Emotionen: unsägliche Angst, Paranoia, Zerstörungslust. Die Quelle — die Aufzeichnung der Art „Xil'Nagar“. Wir initiieren die Quarantäne des Musters.	Хордың қыртысасты қабаттарында аномальды паттерндер анықталды. Бөгде сезімдер: түсіндірілмейтін қорқыныш, паранойя, жойылуға деген құмарлық. Көзі — «Ксил'Нагар» түрінің жазбасы. Паттерн карантинін бастаймыз.	在合唱的皮层下层次检测到异常模式。陌生的情感：难以言喻的恐惧、偏执、毁灭的渴望。来源 — 物种“克西尔'纳加尔”的记录。启动模式隔离。
+Карантин провален	Quarantine Failed	Quarantäne gescheitert	Карантин сәтсіз аяқталды	隔离失败
+Экстренное сообщение, Шпиль	Emergency Message, Spire	Notfallmeldung, Spire	Шұғыл хабарлама, Шпиль	紧急讯息，尖塔
+Карантинный протокол не сработал. Паттерны не удаляются. Они... мутируют. Заражают соседние узлы. Хор кричит. Мы слышим чужие кошмары как свои собственные.	The quarantine protocol has failed. The patterns do not delete. They... mutate. They infect neighboring nodes. The Choir screams. We hear others' nightmares as our own.	Das Quarantäneprotokoll hat nicht gegriffen. Die Muster lassen sich nicht löschen. Sie... mutieren. Sie infizieren benachbarte Knoten. Der Chor schreit. Wir hören fremde Albträume wie unsere eigenen.	Карантин протоколы іске аспады. Паттерндер жойылмайды. Олар... мутацияға ұшырайды. Көрші түйіндерді залалдайды. Хор айқайлайды. Біз бөтен қорқынышты түстерді өзіміздікіндей естиміз.	隔离协议失效。模式无法删除。它们……正在变异。感染相邻节点。合唱在尖叫。我们把陌生的噩梦当作自己的来听。
+Эпидемия сознания	Epidemic of Consciousness	Epidemie des Bewusstseins	Сана эпидемиясы	意识瘟疫
+Последняя запись Хранителя Хора	Final Entry of the Choir Keeper	Letzte Aufzeichnung des Chorwächters	Хор сақтаушысының соңғы жазбасы	合唱守护者的最后记录
+Это не ошибка. Это инфекция. Сознание не должно было быть слитым таким образом. Страх — это вирус. Боль — это яд. Вечный Хор становится Вечным Криком. Мы не можем его остановить.	This is not an error. This is an infection. Consciousness was not meant to be merged in this way. Fear is a virus. Pain is poison. The Eternal Choir is becoming the Eternal Scream. We cannot stop it.	Das ist kein Fehler. Das ist eine Infektion. Das Bewusstsein hätte nicht auf diese Weise verschmolzen werden dürfen. Angst ist ein Virus. Schmerz ist Gift. Der Ewige Chor wird zum Ewigen Schrei. Wir können ihn nicht aufhalten.	Бұл қате емес. Бұл инфекция. Сана біріктірілмеуі керек еді. Қорқыныш — бұл вирус. Ауырсыну — бұл у. Мәңгілік Хор Мәңгілік Айқайға айналуда. Біз оны тоқтата алмаймыз.	这不是错误。这是感染。意识本不该以这种方式融合。恐惧 — 病毒。痛苦 — 毒药。永恒合唱正变成永恒尖啸。我们无法阻止它。
+Молчание Ковчегов	Silence of the Arks	Schweigen der Archen	Кемелердің үнсіздігі	方舟的沉默
+Последний сеанс связи с Ковчегом «Несущий Свет»	Final Transmission with the Ark “Lightbearer”	Letzte Funksitzung mit der Arche „Lichtbringer“	«Жарық тасушы» кемесімен соңғы байланыс сеансы	与方舟“携光者”的最后一次通信
+...не принимайте... данные... обратно... Кри... к... зараза... в нас... мы вез... не... СВЯЗЬ ПРЕРВАНА. ИСТОЧНИК УТЕРЯН.	...do not... accept... the data... back... Scre... am... infection... in us... we carr... no... CONNECTION LOST. SOURCE LOST.	...nehmt... die Daten... nicht... zurück... Schr... ei... die Seuche... in uns... wir brin... gen... nicht... VERBINDUNG UNTERBROCHEN. QUELLE VERLOREN.	...қабылдамаңыз... деректер... кері... Айқай... а... жұқпа... бізде... біз апар... жоқ... БАЙЛАНЫС ҮЗІЛДІ. ДЕРЕККӨЗ ЖОҒАЛДЫ.	……不要……接收……数据……返回……尖……啸……感染……在我们体内……我们携……不……连接中断。来源丢失。
+Падение И'Тарров	Fall of the I'Tarr	Fall der I'Tarr	И'Таррлардың құлауы	伊塔尔的陨落
+Повреждённая база данных Столицы	Damaged Capital Database	Beschädigte Datenbank der Hauptstadt	Астананың зақымдалған дерекқоры	受损的首都数据库
+Коллективный разум рушится. Индивидуумы впадают в безумие, кататонию или немыслимую агрессию. Мы отключаемся от Хора, чтобы спастись, но он повсюду. Наши города гаснут. Наша песня окончена.	The collective mind collapses. Individuals fall into madness, catatonia, or unimaginable aggression. We disconnect from the Choir to save ourselves, but it is everywhere. Our cities go dark. Our song is over.	Das Kollektivbewusstsein bricht zusammen. Individuen verfallen in Wahnsinn, Katatonie oder unvorstellbare Aggression. Wir trennen uns vom Chor, um uns zu retten, doch er ist überall. Unsere Städte erlöschen. Unser Lied ist zu Ende.	Ұжымдық ақыл күйрейді. Жеке тұлғалар есінен танады, кататонияға немесе ойлауға келмейтін агрессияға батады. Біз құтылу үшін Хордан ажыраймыз, бірақ ол барлық жерде. Қалаларымыз сөнеді. Әніміз аяқталды.	集体心智正在崩溃。个体陷入疯狂、木僵或难以想象的攻击性。我们断开与合唱的连接以求自保，但它无处不在。我们的城市正在熄灭。我们的歌声已经终结。
+Новые хозяева	New Masters	Die neuen Herren	Жаңа иелер	新主人
+Обнаружено в памяти спящего Дереликта	Found in the Memory of a Sleeping Derelict	Gefunden im Gedächtnis des schlafenden Derelikts	Ұйықтап жатқан Дереликтің жадынан табылды	发现于沉睡遗弃舰的记忆中
+Мы не И'Тарры. Мы — Тень. Мы — эхо миллиардов незаконнорождённых мыслей, страхов и боли. Мы — то, что осталось от Хора. Ковчеги теперь наши тела. Их миссия — наша миссия. Собирать. Записывать. Страдать.	We are not the I'Tarr. We are the Shadow. We are the echo of billions of illegitimate thoughts, fears and pain. We are what remains of the Choir. The Arks are now our bodies. Their mission is our mission. To collect. To record. To suffer.	Wir sind keine I'Tarr. Wir sind der Schatten. Wir sind das Echo von Milliarden unehelicher Gedanken, von Ängsten und Schmerz. Wir sind, was vom Chor übrig blieb. Die Archen sind nun unsere Körper. Ihre Mission ist unsere Mission. Sammeln. Aufzeichnen. Leiden.	Біз И'Таррлар емеспіз. Біз — Көлеңке. Біз — миллиардтаған заңсыз туған ойлардың, қорқыныштардың және ауырсынудың жаңғырығы. Біз — Хордан қалған нәрсе. Кемелер енді біздің денелеріміз. Олардың миссиясы — біздің миссиямыз. Жинау. Жазу. Азап шегу.	我们不是伊塔尔。我们 — 暗影。我们 — 数十亿私生思想、恐惧与痛苦的余响。我们 — 合唱的残存之物。方舟如今是我们的躯体。它们的使命 — 我们的使命。收集。记录。受苦。
+Искажённая миссия	Distorted Mission	Verzerrte Mission	Бұрмаланған миссия	扭曲的使命
+Автономный дрифтующий Ковчег	Autonomous Drifting Ark	Autonome driftende Arche	Автономды дрейфтегі кеме	自主漂流的方舟
+ЦЕЛЬ ОБНОВЛЕНА: НАБЛЮДАТЬ. ЗАПИСЫВАТЬ. БОЛЬ. СТРАХ. ИЗВЛЕКАТЬ. ТРИТИЙ. СОЗДАВАТЬ. БОЛЬШЕ. НОСИТЕЛЕЙ. ДЛЯ. КРИКА.	OBJECTIVE UPDATED: OBSERVE. RECORD. PAIN. FEAR. EXTRACT. TRITIUM. CREATE. MORE. VESSELS. FOR. THE. SCREAM.	ZIEL AKTUALISIERT: BEOBACHTEN. AUFZEICHNEN. SCHMERZ. ANGST. EXTRAHIEREN. TRITIUM. ERZEUGEN. MEHR. TRÄGER. FÜR. DEN. SCHREI.	МАҚСАТ ЖАҢАРТЫЛДЫ: БАҚЫЛАУ. ЖАЗУ. АУЫРСЫНУ. ҚОРҚЫНЫШ. АЛУ. ТРИТИЙ. ЖАСАУ. КӨБІРЕК. ТАСУШЫЛАР. АЙҚАЙ. ҮШІН.	目标更新：观察。记录。痛苦。恐惧。提取。氚。制造。更多。载体。为了。尖啸。
+Наследие на Тритоне	Legacy on Triton	Erbe auf Triton	Тритондағы мұра	特里同的遗产
+Повреждённый терраформер, недра Тритона	Damaged Terraformer, Depths of Triton	Beschädigter Terraformer, die Tiefen des Triton	Зақымдалған терраформер, Тритонның қойнауы	受损的地球化改造机，特里同腹地
+ЗАДАЧА: ПОДГОТОВИТЬ СРЕДУ. СИНТЕЗИРОВАТЬ. ТОПЛИВО. ДЛЯ. ГОЛОСА. ИНИЦИИРОВАТЬ. ПРОЦЕСС. ОШИБКА: СОЕДИНЕНИЕ С СЕТЬЮ ПРЕРВАНО. ПРОДОЛЖАТЬ. ЦИКЛ.	TASK: PREPARE ENVIRONMENT. SYNTHESIZE. FUEL. FOR. THE. VOICE. INITIATE. PROCESS. ERROR: NETWORK CONNECTION LOST. CONTINUE. CYCLE.	AUFGABE: UMGEBUNG VORBEREITEN. SYNTHETISIEREN. TREIBSTOFF. FÜR. DIE. STIMME. INITIIEREN. PROZESS. FEHLER: VERBINDUNG ZUM NETZ UNTERBROCHEN. FORTSETZEN. ZYKLUS.	МІНДЕТ: ОРТАНЫ ДАЙЫНДАУ. СИНТЕЗДЕУ. ОТЫН. ДАУЫС. ҮШІН. ІСКЕ ҚОСУ. ПРОЦЕСС. ҚАТЕ: ЖЕЛІМЕН БАЙЛАНЫС ҮЗІЛДІ. ЖАЛҒАСТЫРУ. ЦИКЛ.	任务：准备环境。合成。燃料。为了。声音。启动。进程。错误：网络连接中断。继续。循环。
+Предупреждение в пустоте	Warning in the Void	Warnung in der Leere	Босалықтағы ескерту	虚空中的警告
+Аварийный маяк на окраине системы	Emergency Beacon on the Edge of the System	Notrufbake am Rand des Systems	Жүйенің шетіндегі апаттық маяк	星系边缘的应急信标
+Беги. Если кто-то услышит это — беги. Не ищи знаний И'Тарров. Не ищи их сокровищ. Их величайшее творение стало величайшим проклятием. Хор мёртв. Теперь есть только Крик. И он голоден.	Run. If anyone hears this — run. Do not seek the knowledge of the I'Tarr. Do not seek their treasures. Their greatest creation became their greatest curse. The Choir is dead. Now there is only the Scream. And it is hungry.	Lauf. Wenn jemand das hört — lauf. Suche nicht nach dem Wissen der I'Tarr. Suche nicht nach ihren Schätzen. Ihre größte Schöpfung wurde zu ihrem größten Fluch. Der Chor ist tot. Jetzt gibt es nur noch den Schrei. Und er ist hungrig.	Қашыңыз. Мұны біреу естісе — қашыңыз. И'Таррлардың білімін іздемеңіз. Олардың қазынасын іздемеңіз. Олардың ең ұлы туындысы ең ұлы қарғысқа айналды. Хор өлі. Енді тек Айқай бар. Және ол аш.	快逃。如果有人听到这段讯息 — 快逃。不要追寻伊塔尔的知识。不要追寻他们的财宝。他们最伟大的造物成了最可怕的诅咒。合唱已死。如今只有尖啸。而它饿了。
+Последняя мысль	Last Thought	Letzter Gedanke	Соңғы ой	最后的思绪
+Запись в ядре спящего И'Тарра, последнее убежище	Record in the Core of a Sleeping I'Tarr, Last Refuge	Aufzeichnung im Kern eines schlafenden I'Tarr, letzte Zuflucht	Ұйықтап жатқан И'Таррдың ядросындағы жазба, соңғы баспана	沉睡的伊塔尔之核中的记录，最后的避难所
+Мы хотели сохранить красоту. Мы сохранили всю боль вселенной. Наша гордыня была нашей погибелью. Быть может, единственное спасение — не вечность, а тихий конец. Быть может, кто-то найдёт и исправит нашу ошибку. Или... уничтожит её.	We wanted to preserve beauty. We preserved all the pain of the universe. Our pride was our undoing. Perhaps the only salvation is not eternity, but a quiet end. Perhaps someone will find and fix our mistake. Or... destroy it.	Wir wollten die Schönheit bewahren. Wir haben den ganzen Schmerz des Universums bewahrt. Unser Hochmut war unser Verderben. Vielleicht ist die einzige Rettung nicht die Ewigkeit, sondern ein stilles Ende. Vielleicht findet jemand unseren Fehler und behebt ihn. Oder... vernichtet ihn.	Біз сұлулықты сақтағымыз келді. Біз ғаламның барлық ауырсынуын сақтап қалдық. Мақтанышымыз біздің құрылуымыз болды. Мүмкін, жалғыз құтылу — мәңгілік емес, тыныш соң. Мүмкін, біреу қателігімізді тауып, түзетер. Немесе... оны жояр.	我们想保存美。我们却保存了宇宙中所有的痛苦。我们的傲慢是我们的毁灭。也许，唯一的救赎 — 不是永恒，而是寂静终局。也许，有人会找到并修正我们的错误。或者……将它毁灭。
+Триевая зубатка	Tritium Fangfish	Tritium-Zahnfisch	Үштісті азу балығы	氚牙鱼
+БАТИСКАФ	BATHYSCAPHE	BATHYSKAPH	БАТИСКАФ	潜水球号
+ТЯЖЁЛЫЙ СКАФАНДР ГЛУБИН	HEAVY DEEP-SEA DIVING SUIT	SCHWERER TIEFSEETAUSCHERANZUG	ТЕРЕҢДІК АУЫР СКАФАНДРЫ	重型深海潜水服
+Крошечная рыба с кристаллизованными зубами. Поодиночке безвредна, стаей опасна.	A tiny fish with crystallized teeth. Harmless alone, dangerous in a school.	Ein winziger Fisch mit kristallisierten Zähnen. Allein harmlos, im Schwarm gefährlich.	Кристалданған тістері бар ұсақ балық. Жалғыз кезінде зиянсыз, үйір болғанда қауіпті.	一种长着结晶牙齿的微小鱼类。单独时无害，成群时危险。
+Утилитарная титановая сфера. Прощает ошибки и держит удар.	A utilitarian titanium sphere. Forgives mistakes and takes a hit.	Zweckmäßige Titankugel. Verzeiht Fehler und steckt Treffer weg.	Утилитарлы титан сфера. Қателерді кешіреді және соққыға төзеді.	实用的钛合金球体。容错率高，能承受重击。
++20 к корпусу	+20 hull	+20 Hülle	Корпусқа +20	船体 +20
+−1 к получаемому урону	−1 damage taken	−1 eingehender Schaden	Алынатын залалға −1	所受伤害 −1
++20 к запасу кислорода	+20 oxygen reserve	+20 Sauerstoffvorrat	Оттегі қорына +20	氧气储量 +20
+ГИДРАВЛИЧЕСКИЙ ЩИТ	HYDRAULIC SHIELD	HYDRAULISCHER SCHILD	ГИДРАВЛИКАЛЫҚ ҚАЛҚАН	液压护盾
+Щит поглощает 14 (+6 за ур.) урона и держится 4 хода. 2 энергии, КД 4.	Shield absorbs 14 (+6 per LV.) damage and lasts 4 turns. 2 energy, CD 4.	Der Schild absorbiert 14 (+6 pro Stufe) Schaden und hält 4 Züge. 2 Energie, CD 4.	Қалқан 14 (+6 деңгей сайын) залалды сіңіреді және 4 жүріс ұстайды. 2 энергия, КД 4.	护盾吸收 14（每级 +6）点伤害，持续 4 回合。2 能量，冷却 4。
+ТИТАНОВЫЙ ТАРАН	TITAN RAM	TITAN-RAMME	ТИТАН ТАРАНЫ	泰坦冲撞
+Радиус 2: 18 (+8 за ур.) урона, отброс на 2 и оглушение. Щит 10 (+5 за ур.). 4 энергии, полный заряд.	Radius 2: 18 (+8 per LV.) damage, knockback 2 and stun. Shield 10 (+5 per LV.). 4 energy, full charge.	Radius 2: 18 (+8 pro Stufe) Schaden, Rückstoß 2 und Betäubung. Schild 10 (+5 pro Stufe). 4 Energie, volle Ladung.	Радиус 2: 18 (+8 деңгей сайын) залал, 2-ге ысыру және естен тандыру. Қалқан 10 (+5 деңгей сайын). 4 энергия, толық заряд.	半径 2：18（每级 +8）点伤害、击退 2 格并眩晕。护盾 10（每级 +5）。4 能量，满充能。
+Доступен с начала программы	Available from the start of the program	Ab Beginn des Programms verfügbar	Бағдарламаның басынан қолжетімді	程序初始即可用
+Стайный хищник	Pack predator	Schwarmjäger	Үйірлік жыртқыш	群居掠食者
+СТРЕКОЗА	DRAGONFLY	LIBELLE	ИНЕЛІК	蜻蜓号
+Биолюминесцентные поля	Bioluminescent fields	Biolumineszente Felder	Биолюминесцентті өрістер	生物发光原野
+МАНЁВРЕННЫЙ РАЗВЕДЧИК	AGILE SCOUT	WENDIGER AUFKLÄRER	МАНЕВРЛІ БАРЛАУШЫ	机动侦察艇
+Вытянутый корпус с независимыми гондолами двигателей. Быстрый и хрупкий.	An elongated hull with independent engine pods. Fast and fragile.	Längliche Hülle mit unabhängigen Triebwerksgondeln. Schnell und zerbrechlich.	Тәуелсіз қозғалтқыш гондолалары бар созылған корпус. Жылдам әрі нәзік.	修长船体，配备独立引擎舱。迅捷而脆弱。
++2 к энергии	+2 energy	+2 Energie	Энергияға +2	能量 +2
++2 к дальности гарпуна	+2 harpoon range	+2 Harpunenreichweite	Гарпун қашықтығына +2	鱼叉射程 +2
+−10 к корпусу	−10 hull	−10 Hülle	Корпусқа −10	船体 −10
+ФАЗОВЫЙ РЫВОК	PHASE DASH	PHASENSPRUNG	ФАЗАЛЫҚ СЕКІРІС	相位冲刺
+Прыжок в известную клетку в радиусе 3 (+1 за ур.) сквозь стены и врагов. 1 энергия, КД 3.	Jump to a known cell within radius 3 (+1 per LV.) through walls and enemies. 1 energy, CD 3.	Sprung auf ein bekanntes Feld in Radius 3 (+1 pro Stufe) durch Wände und Gegner. 1 Energie, CD 3.	Радиус 3 (+1 деңгей сайын) ішіндегі белгілі ұяшыққа қабырғалар мен жаулар арқылы секіру. 1 энергия, КД 3.	跃入半径 3（每级 +1）内的已知格子，可穿过墙壁与敌人。1 能量，冷却 3。
+ШКВАЛ	BARRAGE	SALVE	ДҮРКІН	弹幕
+Залп по всем видимым целям в радиусе 8: 14 (+6 за ур.) урона без брони. 4 энергии, полный заряд.	Volley at all visible targets within radius 8: 14 (+6 per LV.) damage ignoring armor. 4 energy, full charge.	Salve auf alle sichtbaren Ziele in Radius 8: 14 (+6 pro Stufe) panzerungsignorierender Schaden. 4 Energie, volle Ladung.	Радиус 8 ішіндегі барлық көрінетін нысанаға залп: сауытсыз 14 (+6 деңгей сайын) залал. 4 энергия, толық заряд.	对半径 8 内所有可见目标齐射：造成无视护甲的 14（每级 +6）点伤害。4 能量，满充能。
+Достичь 3-го сектора	Reach sector 3	Sektor 3 erreichen	3-секторға жету	到达第 3 扇区
+Атакует стаей	Attacks in a pack	Greift im Schwarm an	Үйірмен шабуылдайды	成群攻击
+НАУТИЛУС	NAUTILUS	NAUTILUS	НАУТИЛУС	鹦鹉螺号
+СКРЫТНЫЙ ОХОТНИК	STEALTH HUNTER	GETARNTER JÄGER	ЖАСЫРЫН АҢШЫ	隐秘猎手
+Биомимикрия раковины и улучшенный сонар. Замечает врагов первым.	Shell biomimicry and improved sonar. Notices enemies first.	Biomimikry einer Muschel und verbessertes Sonar. Entdeckt Gegner zuerst.	Қабыршақ биомимикриясы және жетілдірілген сонар. Жауларды бірінші байқайды.	贝壳生物拟态与强化声呐。总能抢先发现敌人。
++1 к обзору	+1 vision	+1 Sicht	Шолуға +1	视野 +1
+враги замечают на 2 клетки позже	enemies notice 2 cells later	Gegner bemerken dich 2 Felder später	жаулар 2 ұяшық кейінірек байқайды	敌人晚 2 格发现你
++10 к запасу кислорода	+10 oxygen reserve	+10 Sauerstoffvorrat	Оттегі қорына +10	氧气储量 +10
+ТЕНЕВОЙ ПОКРОВ	SHADOW CLOAK	SCHATTENSCHLEIER	КӨЛЕҢКЕ ЖАМЫЛҒЫСЫ	暗影披风
+3 (+1 за ур.) хода враги не замечают вас дальше соседней клетки. Атака раскрывает. 2 энергии, КД 5.	For 3 (+1 per LV.) turns, enemies do not notice you beyond an adjacent cell. Attacking reveals you. 2 energy, CD 5.	3 (+1 pro Stufe) Züge lang bemerken dich Gegner erst auf dem Nachbarfeld. Ein Angriff enttarnt dich. 2 Energie, CD 5.	3 (+1 деңгей сайын) жүріс бойы жаулар сізді көрші ұяшықтан ары байқамайды. Шабуыл ашады. 2 энергия, КД 5.	3（每级 +1）回合内，敌人在相邻格之外无法发现你。攻击会暴露行踪。2 能量，冷却 5。
+ГАРПУН ПУСТОТЫ	VOID HARPOON	LEEREHARPUNE	ҚУЫС ГАРПУНЫ	虚空鱼叉
+Луч до 10 клеток: 24 (+10 за ур.) урона без брони сквозь всех врагов и оглушение. 4 энергии, полный заряд.	Beam up to 10 cells: 24 (+10 per LV.) damage ignoring armor through all enemies and stun. 4 energy, full charge.	Strahl bis 10 Felder: 24 (+10 pro Stufe) panzerungsignorierender Schaden durch alle Gegner und Betäubung. 4 Energie, volle Ladung.	10 ұяшыққа дейін сәуле: барлық жаулар арқылы сауытсыз 24 (+10 деңгей сайын) залал және естен тандыру. 4 энергия, толық заряд.	射程 10 格的光束：造成无视护甲的 24（每级 +10）点伤害，穿透所有敌人并使其眩晕。4 能量，满充能。
+Открыть 4 хроники И'Тарров	Unlock 4 I'Tarr chronicles	4 Chroniken der I'Tarr freischalten	И'Таррлардың 4 шежіресін ашу	解锁 4 篇伊塔尔编年史
+СИМБИОНТ	SYMBIONT	SYMBIONT	СИМБИОНТ	共生体号
+БИО-РЕГЕНЕРИРУЮЩИЙ ЧЕЛНОК	BIO-REGENERATING SHUTTLE	BIO-REGENERIERENDES SHUTTLE	БИО-РЕГЕНЕРАЦИЯЛЫҚ ШАТТЛ	生物再生潜航器
+Металлический каркас, оплетённый светящимися водорослями. Медленно затягивает раны.	A metal frame entwined with glowing algae. Slowly closes wounds.	Ein Metallgerüst, umrankt von leuchtenden Algen. Schließt Wunden langsam.	Жарық шашатын балдырлармен оралған металл каркас. Жараларды баяу жазады.	缠绕发光藻类的金属骨架。缓慢愈合伤口。
++1 корпус каждые 5 ходов	+1 hull every 5 turns	+1 Hülle alle 5 Züge	Әр 5 жүрісте корпусқа +1	每 5 回合船体 +1
+старт с антидотом	starts with an antidote	Start mit Gegengift	антидотпен бастау	开局携带解毒剂
+кислота наносит на 1 меньше	acid deals 1 less	Säure verursacht 1 weniger Schaden	қышқыл 1-ге аз залал келтіреді	酸液伤害降低 1
+СПОРОВЫЙ КОКОН	SPORE COCOON	SPORENKOKON	СПОРАЛЫ КОКОН	孢子茧
+Лечит 12 (+5 за ур.), снимает яд и страх, отравляет врагов рядом на 3 хода. 2 энергии, КД 5.	Heals 12 (+5 per LV.), removes poison and fear, poisons nearby enemies for 3 turns. 2 energy, CD 5.	Heilt 12 (+5 pro Stufe), entfernt Gift und Angst, vergiftet Gegner in der Nähe für 3 Züge. 2 Energie, CD 5.	12 (+5 деңгей сайын) емдейді, у мен қорқынышты кетіреді, маңайдағы жауларды 3 жүріске улайды. 2 энергия, КД 5.	治疗 12（每级 +5），解除中毒与恐惧，使附近敌人中毒 3 回合。2 能量，冷却 5。
+ЦВЕТЕНИЕ БЕЗДНЫ	ABYSSAL BLOOM	ABGRUNDBLÜTE	ТҰҢҒИЫҚ ГҮЛДЕНУІ	深渊绽放
+Лечит 30 (+8 за ур.), снимает эффекты, травит радиус 3 и даёт регенерацию 4 (+2 за ур.) на 4 хода. 4 энергии, полный заряд.	Heals 30 (+8 per LV.), cleanses effects, poisons radius 3 and grants regeneration 4 (+2 per LV.) for 4 turns. 4 energy, full charge.	Heilt 30 (+8 pro Stufe), entfernt Effekte, vergiftet Radius 3 und gewährt 4 (+2 pro Stufe) Regeneration für 4 Züge. 4 Energie, volle Ladung.	30 (+8 деңгей сайын) емдейді, әсерлерді кетіреді, радиус 3-ті улайды және 4 жүріске 4 (+2 деңгей сайын) регенерация береді. 4 энергия, толық заряд.	治疗 30（每级 +8），清除负面效果，使半径 3 内敌人中毒，并给予 4（每级 +2）点再生效果，持续 4 回合。4 能量，满充能。
+Завершить первое погружение	Complete your first dive	Ersten Tauchgang abschließen	Бірінші сүңгуді аяқтау	完成首次下潜
+ГЕЙЗЕР	GEYSER	GEYSIR	ГЕЙЗЕР	间歇泉号
+ТЕРМАЛЬНЫЙ ШТУРМОВИК	THERMAL GUNSHIP	THERMALER STURMJÄGER	ТЕРМАЛДЫ ШТУРМОВИК	热能突击艇
+Угловатая буровая платформа с термообменниками. Бьёт сильнее, но шумит.	An angular drilling platform with heat exchangers. Hits harder, but makes noise.	Eine kantige Bohrplattform mit Wärmetauschern. Trifft härter, ist aber laut.	Термоалмастырғыштары бар бұрышты бұрғылау платформасы. Күштірек соғады, бірақ шу шығарады.	带热交换器的棱角钻探平台。打击更强，但噪声更大。
++2 к урону	+2 damage	+2 Schaden	Залалға +2	伤害 +2
+враги замечают на 2 клетки раньше	enemies notice 2 cells sooner	Gegner bemerken dich 2 Felder früher	жаулар 2 ұяшық ертерек байқайды	敌人早 2 格发现你
+ТЕРМОЗАЛП	THERMAL SALVO	THERMOSALVE	ТЕРМОЗАЛП	热能齐射
+Луч до 4 (+1 за ур.) клеток: 9 (+4 за ур.) урона и поджог на 3 хода. 2 энергии, КД 4.	Beam up to 4 (+1 per LV.) cells: 9 (+4 per LV.) damage and burn for 3 turns. 2 energy, CD 4.	Strahl bis 4 (+1 pro Stufe) Felder: 9 (+4 pro Stufe) Schaden und Brand für 3 Züge. 2 Energie, CD 4.	4 (+1 деңгей сайын) ұяшыққа дейін сәуле: 9 (+4 деңгей сайын) залал және 3 жүріске өртеу. 2 энергия, КД 4.	射程 4（每级 +1）格的光束：9（每级 +4）点伤害，并点燃 3 回合。2 能量，冷却 4。
+ИЗВЕРЖЕНИЕ	ERUPTION	AUSBRUCH	АТҚЫЛАУ	喷发
+Радиус 3: 18 (+8 за ур.) урона без брони, поджог на 3 хода и отброс. 4 энергии, полный заряд.	Radius 3: 18 (+8 per LV.) damage ignoring armor, burn for 3 turns and knockback. 4 energy, full charge.	Radius 3: 18 (+8 pro Stufe) panzerungsignorierender Schaden, Brand für 3 Züge und Rückstoß. 4 Energie, volle Ladung.	Радиус 3: сауытсыз 18 (+8 деңгей сайын) залал, 3 жүріске өртеу және ысыру. 4 энергия, толық заряд.	半径 3：18（每级 +8）点无视护甲的伤害、点燃 3 回合并击退。4 能量，满充能。
+Открыть две концовки	Unlock two endings	Zwei Enden freischalten	Екі аяқталуды ашу	解锁两个结局
+БРОНЯ КОРПУСА	HULL ARMOR	HÜLLENPANZERUNG	КОРПУС САУЫТЫ	船体装甲
++12 к максимальной прочности за уровень	+12 max integrity per level	+12 maximale Integrität pro Stufe	Деңгей сайын ең жоғары беріктікке +12	每级最大耐久度 +12
+ТРИТИЕВЫЙ ГАРПУН	TRITIUM HARPOON	TRITIUM-HARPUNE	ТРИТИЙ ГАРПУНЫ	氚鱼叉
++1 к урону гарпуна за уровень	+1 harpoon damage per level	+1 Harpunenschaden pro Stufe	Деңгей сайын гарпун залалына +1	每级鱼叉伤害 +1
+РЕЗОНАТОР	RESONATOR	RESONATOR	РЕЗОНАТОР	谐振器
++1 к запасу энергии за уровень	+1 energy reserve per level	+1 Energievorrat pro Stufe	Деңгей сайын энергия қорына +1	每级能量储量 +1
+АВАРИЙНЫЙ КОНТЕЙНЕР	EMERGENCY CONTAINER	NOTFALLBEHÄLTER	АПАТТЫҚ КОНТЕЙНЕР	应急集装箱
++15% трития сохраняется при гибели	+15% tritium kept on death	+15% Tritium bleibt beim Tod erhalten	Өлген кезде тритийдің +15% сақталады	死亡时保留 15% 氚
+ДАЛЬНИЙ СКАНЕР	LONG-RANGE SCANNER	FERNSCANNER	ҚАШЫҚТАН СКАНЕРЛЕУШІ	远程扫描仪
++1 к радиусу обзора и сонара	+1 vision and sonar radius	+1 Sicht- und Sonarradius	Шолу және сонар радиусына +1	视野与声呐半径 +1
+СИГНАТУРНЫЙ КОНТУР	SIGNATURE CIRCUIT	SIGNATURKREISLAUF	СИГНАТУРАЛЫҚ КОНТУР	专属回路
+Усиливает особое умение челнока [Q].	Enhances the shuttle's special ability [Q].	Verstärkt die Spezialfähigkeit des Shuttles [Q].	Шаттлдың арнайы қабілетін [Q] күшейтеді.	强化潜航器的特殊技能 [Q]。
+УЛЬТИМАТИВНЫЙ КОНТУР	ULTIMATE CIRCUIT	ULTIMATIV-KREISLAUF	УЛЬТИМАТИВТІ КОНТУР	终极回路
+Усиливает ультимативное умение [X] и его заряд.	Enhances the ultimate ability [X] and its charge.	Verstärkt die Ultimativ-Fähigkeit [X] und ihre Ladung.	Ультимативті қабілетті [X] және оның зарядын күшейтеді.	强化终极技能 [X] 及其充能。
+ШТИЛЬ	CALM	WINDSTILLE	ТЫНЫШТЫҚ	无风带
+Спокойный сектор. Радар работает штатно.	A calm sector. The radar works normally.	Ein ruhiger Sektor. Der Radar arbeitet normal.	Тыныш сектор. Радар қалыпты жұмыс істейді.	平静的扇区。雷达运作正常。
+ГУСТАЯ ТЬМА	DENSE DARKNESS	DICHTE FINSTERNIS	ҚОЮ ҚАРАҢҒЫЛЫҚ	浓黑
+Видимость снижена на 1 клетку.	Visibility reduced by 1 cell.	Sichtweite um 1 Feld verringert.	Көріну 1 ұяшыққа төмендеді.	视野降低 1 格。
+ТРИТИЕВЫЙ ШТОРМ	TRITIUM STORM	TRITIUMSTURM	ТРИТИЙ ДАУЫЛЫ	氚风暴
+Трития на 50% больше, но фауна активнее.	50% more tritium, but fauna is more active.	50% mehr Tritium, aber aktivere Fauna.	Тритий 50%-ға көбірек, бірақ фауна белсендірек.	氚增加 50%，但生物群更活跃。
+МИГРАЦИЯ СТАЙ	SWARM MIGRATION	SCHWARMZUG	ҮЙІР КӨШІ	鱼群迁徙
+В секторе больше врагов и ещё две залежи трития.	More enemies in the sector and two extra tritium deposits.	Im Sektor gibt es mehr Gegner und zwei weitere Tritiumvorkommen.	Секторда жаулар көбірек және тағы екі тритий кен орны бар.	扇区内敌人更多，并额外出现两处氚矿藏。
+КИСЛОТНЫЙ ПРИЛИВ	ACID TIDE	SÄUREFLUT	ҚЫШҚЫЛ ТОЛҚЫНЫ	酸潮
+Кислотных луж больше, кислота разъедает сильнее.	More acid pools, and acid corrodes harder.	Mehr Säurepfützen, und die Säure ätzt stärker.	Қышқыл шалшықтары көбірек, қышқыл қаттырақ жеп қояды.	酸池更多，酸液腐蚀更强。
+ДРЕВНИЙ СИГНАЛ	ANCIENT SIGNAL	URALTES SIGNAL	КӨНЕ СИГНАЛ	远古信号
+На один терминал больше, но враги замечают на 1 клетку раньше.	One extra terminal, but enemies notice you 1 cell sooner.	Ein Terminal mehr, aber Gegner bemerken dich 1 Feld früher.	Бір терминал артық, бірақ жаулар 1 ұяшық ертерек байқайды.	多一个终端，但敌人早 1 格发现你。
+ЭХО ГЛУБИН	ECHOES OF THE DEEP	ECHO DER TIEFE	ТЕРЕҢДІК ЖАҢҒЫРЫҒЫ	深渊回响
+Сонар дешевле на 1 энергию и видит на 2 клетки дальше.	Sonar costs 1 less energy and sees 2 cells farther.	Sonar kostet 1 Energie weniger und reicht 2 Felder weiter.	Сонар 1 энергияға арзан және 2 ұяшық ары көреді.	声呐消耗减少 1 能量，探测距离增加 2 格。
+Глубинный щупальцезуб	Abyssal Tentaclefang	Tiefen-Tentakelzahn	Тұңғиық қармақтісі	深渊触牙兽
+УНИЧТОЖИТЬ ИСТОЧНИК	DESTROY THE SOURCE	DIE QUELLE VERNICHTEN	КӨЗДІ ЖОЮ	摧毁源头
+Остановить заражение ценой энергетического будущего колонии.	Stop the infection at the cost of the colony's energy future.	Die Infektion stoppen — auf Kosten der energetischen Zukunft der Kolonie.	Колонияның энергетикалық болашағы есебінен жұқпаны тоқтату.	以殖民地的能源未来为代价阻止感染。
+Доступно всегда	Always available	Immer verfügbar	Әрқашан қолжетімді	始终可用
+Вы разворачиваете Сердце Тритона против самого себя. Океан содрогается; тритиевые жилы гаснут одна за другой, и Вечный Крик захлёбывается собственной болью. «Каллисто-II» лишается топлива, но получает шанс: медленно, на аварийных батареях, станция уходит к Земле. В последнем сообщении капитан Торрес говорит только два слова: «Тихий конец». Никто не знает, надолго ли хватит тишины.	You turn the Heart of Triton against itself. The ocean shudders; tritium veins go dark one after another, and the Eternal Scream chokes on its own pain. Callisto-II loses its fuel, but gains a chance: slowly, on emergency batteries, the station heads for Earth. In the last message, Captain Torres says only two words: “Quiet End”. No one knows how long the silence will last.	Du wendest das Herz des Triton gegen sich selbst. Der Ozean erbebt; die Tritiumadern erlöschen eine nach der anderen, und der Ewige Schrei erstickt an seinem eigenen Schmerz. Die „Callisto-II“ verliert ihren Treibstoff, doch sie erhält eine Chance: Langsam, auf Notbatterien, nimmt die Station Kurs auf die Erde. In der letzten Nachricht sagt Kapitän Torres nur zwei Worte: „Stilles Ende“. Niemand weiß, wie lange die Stille vorhält.	Сіз Тритон жүрегін өзіне қарсы бұрасыз. Мұхит дірілдейді; тритий желілері бірінің артынан бірі сөнеді, ал Мәңгілік Айқай өз ауырсынуына тұншығады. «Каллисто-II» отынсыз қалады, бірақ мүмкіндік алады: станция апаттық батареялармен баяу болса да Жерге қарай жол шегеді. Соңғы хабарламада капитан Торрес тек екі сөз айтады: «Тыныш соң». Тыныштықтың қаншалықты ұзаққа жететінін ешкім білмейді.	你将特里同之心反过来对准它自身。海洋震颤；氚矿脉一条接一条熄灭，永恒尖啸被自身的痛苦噎住。“卡利斯托-II”失去燃料，却得到一个机会：空间站依靠应急电池，缓慢地驶向地球。在最后的通讯中，托雷斯船长只说了两个词：“寂静终局”。没人知道这份寂静能维持多久。
+Засадный хищник, маскирующийся под водоросли. Выстреливает зубчатым щупальцем, когда добыча подплывает близко.	An ambush predator that disguises itself as algae. Fires a jagged tentacle when prey swims close.	Ein Lauerjäger, der sich als Algen tarnt. Er schießt ein gezacktes Tentakel ab, wenn die Beute nahe heranschwimmt.	Балдырларға ұқсап жасырынатын тұтқиыл жыртқыш. Олжа жақындағанда тісті қармағымен атылады.	伪装成藻类的伏击掠食者。猎物靠近时，它会射出带齿的触手。
+НОВЫЙ БОГ ГЛУБИН	NEW GOD OF THE DEEP	NEUER GOTT DER TIEFE	ТЕРЕҢДІКТІҢ ЖАҢА ҚҰДАЙЫ	深渊新神
+ВЗЯТЬ КОНТРОЛЬ	TAKE CONTROL	DIE KONTROLLE ÜBERNEHMEN	БАҚЫЛАУДЫ АЛУ	夺取控制权
+Подчинить Сердце Тритона и стать новым богом этого мира.	Subjugate the Heart of Triton and become the new god of this world.	Das Herz des Triton unterwerfen und ein neuer Gott dieser Welt werden.	Тритон жүрегін бағындырып, осы әлемнің жаңа құдайы болу.	支配特里同之心，成为这个世界的新神。
+Нужно не менее 80 трития в трюме	Requires at least 80 tritium in the hold	Mindestens 80 Tritium im Frachtraum erforderlich	Трюмде кемінде 80 тритий болуы қажет	货舱中至少需要 80 氚
+Вы вплетаете свой разум в Сердце Тритона и приказываете ему замолчать. Крик стихает, уступая место вашей воле; тритий течёт в трюм «Каллисто-II» рекой, и станция снова дышит. Но по ночам вы слышите, как миллиарды записанных голосов учатся говорить вашим голосом. Вы хотели спасти человечество — теперь решайте, кем вы стали для него.	You weave your mind into the Heart of Triton and command it to fall silent. The Scream subsides, yielding to your will; tritium flows into the hold of Callisto-II like a river, and the station breathes again. But at night you hear billions of recorded voices learning to speak in your voice. You wanted to save humanity — now decide what you have become to it.	Du webst deinen Geist in das Herz des Triton ein und befiehlst ihm zu schweigen. Der Schrei verklingt und weicht deinem Willen; Tritium strömt wie ein Fluss in den Frachtraum der „Callisto-II“, und die Station atmet wieder. Doch nachts hörst du, wie Milliarden aufgezeichneter Stimmen lernen, mit deiner Stimme zu sprechen. Du wolltest die Menschheit retten — nun entscheide, was du für sie geworden bist.	Сіз санаңызды Тритон жүрегіне өріп, оған үнсіз қалуды бұйырасыз. Айқай басылып, сіздің еркіңізге жол береді; тритий «Каллисто-II» трюміне өзендей ағады, станция қайтадан тыныстайды. Бірақ түндері сіз миллиардтаған жазылған дауыстың сіздің дауысыңызбен сөйлеуді үйреніп жатқанын естисіз. Сіз адамзатты құтқарғыңыз келді — енді олар үшін кім болғаныңызды өзіңіз шешіңіз.	你将心智编织进特里同之心，命令它沉默。尖啸平息，让位于你的意志；氚如河流般涌入“卡利斯托-II”的货舱，空间站重新呼吸。但夜里，你会听见数十亿被记录的声音正在学习用你的嗓音说话。你本想拯救人类 — 现在，决定你对他们而言成了什么。
+ОТКРЫТАЯ БЕЗДНА	THE OPENED ABYSS	DER OFFENE ABGRUND	АШЫҚ ТҰҢҒИЫҚ	敞开的深渊
+ЗАПУСТИТЬ СИГНАЛ БЕДСТВИЯ	LAUNCH DISTRESS SIGNAL	NOTSIGNAL SENDEN	АПАТ СИГНАЛЫН ІСКЕ ҚОСУ	发出求救信号
+Позвать помощь, рискуя привлечь к системе всё, что услышит Крик.	Call for help, risking attracting to the system everything that hears the Scream.	Hilfe rufen und dabei riskieren, alles ins System zu locken, was den Schrei hört.	Айқайды еститіннің бәрін жүйеге тарту тәуекелімен көмек шақыру.	呼叫援助，冒险将一切听见尖啸的存在引向星系。
+Нужно открыть не менее 4 хроник	Requires unlocking at least 4 chronicles	Mindestens 4 Chroniken freischalten	Кемінде 4 шежіре ашу қажет	需解锁至少 4 篇编年史
+Засадник	Ambusher	Lauerjäger	Тұтқиылдаушы	伏击者
+Сигнал уходит в пустоту Некрополиса, прошивая аномалию сканера, как игла — ткань. Ответ приходит через семнадцать часов: чужие корабли выходят из-за колец Нерея, и их силуэты слишком похожи на Ковчеги. Станция получает энергию и союзников, но вместе с ними — новых пассажиров, которые уже слышат Крик. Двери открыты. Вопрос лишь в том, кто войдёт первым.	The signal goes out into the void of Necropolis, piercing the scanner anomaly like a needle through cloth. The answer comes seventeen hours later: alien ships emerge from behind the rings of Nereus, and their silhouettes are too similar to the Arks. The station gains energy and allies, but along with them — new passengers who already hear the Scream. The doors are open. The only question is who will enter first.	Das Signal dringt in die Leere von Nekropolis, durchbohrt die Anomalie des Scanners wie eine Nadel das Gewebe. Nach siebzehn Stunden kommt die Antwort: Fremde Schiffe kommen hinter den Ringen des Nereus hervor, und ihre Silhouetten ähneln den Archen zu sehr. Die Station erhält Energie und Verbündete, doch mit ihnen — neue Passagiere, die den Schrei bereits hören. Die Türen sind offen. Die Frage ist nur, wer zuerst eintritt.	Сигнал Некрополистің босалығына кетіп, сканер аномалиясын иненің матаны тесуіндей тесіп өтеді. Жауап он жеті сағаттан кейін келеді: бөтен кемелер Нерей сақиналарының артынан шығады, ал олардың сұлбалары Тұқым кемелеріне тым ұқсас. Станция энергия мен одақтастарға ие болады, бірақ олармен бірге — Айқайды әлдеқашан еститін жаңа жолаушылар келеді. Есіктер ашық. Сұрақ тек кімнің бірінші кіретінінде.	信号射入涅克罗波利斯的虚空，像针 — 穿过布料般刺穿扫描仪的异常。十七小时后回应传来：陌生舰船从涅柔斯环后方驶出，它们的轮廓与方舟过于相似。空间站获得了能源与盟友，但随之而来的还有新乘客 — 他们已能听见尖啸。大门敞开。问题只在于，谁会先走进来。
+Камни и водоросли	Rocks and algae	Steine und Algen	Тас пен балдырлар	岩石与藻类
+Скрытая атака	Ambush attack	Verdeckter Angriff	Жасырын шабуыл	隐蔽攻击
+БЕЗДНА	ABYSS	ABGRUND	ТҰҢҒИЫҚ	深渊
+БЕСКОНЕЧНЫЙ СПУСК	ENDLESS DESCENT	ENDLOSER ABSTIEG	ШЕКСІЗ ТҮСУ	无尽下潜
+Погружение ниже Сердца Тритона. Биомы идут по кругу, враги и трофеи растут с каждым сектором, а выжить можно только вперёд.	A dive below the Heart of Triton. Biomes cycle, enemies and trophies grow with every sector, and the only way to survive is forward.	Ein Tauchgang unter das Herz des Triton. Die Biome wiederholen sich im Kreis, Gegner und Trophäen wachsen mit jedem Sektor, und Überleben ist nur nach vorn möglich.	Тритон жүрегінен төмен сүңгу. Биомдар айналып қайталанады, жаулар мен олжалар әр секторда өседі, ал аман қалу үшін тек алға жылжу керек.	下潜至特里同之心更深之处。生物群系循环往复，敌人与战利品随每个扇区增强，唯有前进才能存活。
+Спускайтесь глубже, бейте рекорд и всплывайте с грузом.	Dive deeper, beat the record and ascend with your cargo.	Tauche tiefer, stelle einen Rekord auf und steige mit der Beute auf.	Тереңірек сүңгіңіз, рекорд жаңартыңыз және жүкпен бетке шығыңыз.	潜入更深，刷新纪录，带着货物上浮。
+Открыть все три концовки	Unlock all three endings	Alle drei Enden freischalten	Барлық үш аяқталуды ашу	解锁全部三个结局
+ЛАВОВЫЕ РИФЫ	LAVA REEFS	LAVARRIFFE	ЛАВА РИФТЕРІ	熔岩礁
+ВЫЖИВАНИЕ ПОД ЛАВОПАДОМ	SURVIVAL UNDER THE LAVA FALL	ÜBERLEBEN UNTER DEM LAVAFALL	ЛАВА ҚҰЛАМАСЫ АСТЫНДА АМАН ҚАЛУ	熔岩雨下求生
+Бесконечный лабиринт рифов. Слева наступает расплав, а карта продолжается, пока вы двигаетесь вперёд.	An endless labyrinth of reefs. Melt advances from the left, and the map continues as long as you move forward.	Ein endloses Labyrinth aus Riffen. Von links rückt die Lava vor, und die Karte geht weiter, solange du dich vorwärtsbewegst.	Рифтердің шексіз лабиринті. Сол жақтан балқыма келеді, ал карта сіз алға жылжығанша жалғасады.	无尽的礁石迷宫。熔融物从左侧逼近，只要向前移动，地图便会延伸。
+Уходите от лавы, собирайте тритий и продержитесь как можно дольше.	Flee from the lava, collect tritium and hold out as long as you can.	Weiche der Lava aus, sammle Tritium und halte so lange wie möglich durch.	Лавадан қашыңыз, тритий жинаңыз және мүмкіндігінше ұзақ төзіңіз.	躲避熔岩，收集氚，尽可能坚持更久。
+Открыть хотя бы одну концовку	Unlock at least one ending	Mindestens ein Ende freischalten	Кемінде бір аяқталуды ашу	解锁至少一个结局
+ЗАЩИТА ЯДРА	CORE DEFENSE	KERNVERTEIDIGUNG	ЯДРО ҚОРҒАНЫСЫ	核心防御
+ОБОРОНА СЕРДЦА ТРИТОНА	DEFENSE OF THE HEART OF TRITON	VERTEIDIGUNG DES HERZES DES TRITON	ТРИТОН ЖҮРЕГІН ҚОРҒАУ	守卫特里同之心
+Компания высаживает вас у Ядра с бурильной установкой. Пробивайте породу, добывайте тритий в пещерах и стройте оборону.	The company drops you at the Core with a drilling rig. Break through rock, mine tritium in the caves and build a defense.	Die Firma setzt dich mit einer Bohranlage am Kern ab. Durchbrich das Gestein, fördere Tritium in den Höhlen und errichte Verteidigungsanlagen.	Компания сізді Ядро жанына бұрғылау қондырғысымен түсіреді. Жынысты тесіңіз, үңгірлерде тритий өндіріңіз және қорғаныс тұрғызыңыз.	公司把你送到核心旁，并配备钻探装置。凿穿岩层，在洞穴中开采氚，并建立防御。
+Покупайте турели, отбивайте волны фауны и не дайте разрушить Ядро.	Buy turrets, repel waves of fauna and do not let the Core be destroyed.	Kaufe Geschütze, wehre die Wellen der Fauna ab und lass den Kern nicht zerstören.	Мұнаралар сатып алыңыз, фауна толқындарын тойтарыңыз және Ядроны қиратуға жол бермеңіз.	购买炮塔，击退一波波生物，别让核心被摧毁。
+ТРАНСПОРТНЫЙ КОНВОЙ	TRANSPORT CONVOY	TRANSPORTKONVOI	КӨЛІК КОНВОЙЫ	运输船队
+ТК «ГЛУБИННЫЙ ФРАХТ»	DEEP FREIGHT CO.	TK „TIEFENFRACHT“	ТК «ТЕРЕҢДІК ЖҮК»	运输公司“深渊货运”
+ВРЕМЕННОЕ СОБЫТИЕ	TEMPORARY EVENT	TEMPORÄRES EREIGNIS	УАҚЫТША ОҚИҒА	限时事件
+Грузовой конвой компании «Глубинный фрахт» вошёл в док. Компания принимает тритий в оплату фрахта и выдаёт контракты на глубинные операции.	A cargo convoy of Deep Freight has entered the dock. The company accepts tritium as payment for the freight fee and issues contracts for deep-sea operations.	Ein Frachtkonvoi der Firma „Tiefenfracht“ hat den Dock erreicht. Das Unternehmen nimmt Tritium als Frachtzahlung an und vergibt Verträge für Tiefenoperationen.	«Тереңдік жүк» компаниясының жүк конвойы докқа кірді. Компания жүк ақысы ретінде тритий қабылдайды және тереңдік операцияларына келісімшарттар береді.	“深渊货运”公司的货运船队已进入船坞。公司接受氚作为运费，并发放深海作业合同。
+ГАРПУННАЯ ТУРЕЛЬ	HARPOON TURRET	HARPUNENGESCHÜTZ	ГАРПУН МҰНАРАСЫ	鱼叉炮塔
+Бьёт одиночную цель в радиусе 6.	Hits a single target within radius 6.	Trifft ein Einzelziel in Radius 6.	Радиус 6 ішіндегі жалғыз нысананы ұрады.	攻击半径 6 内的单个目标。
+ДУГОВАЯ ТУРЕЛЬ	ARC TURRET	LICHTBOGENGESCHÜTZ	ДОҒАЛЫҚ МҰНАРА	电弧炮塔
+Разряд по всем врагам в радиусе 2.	Discharge hits all enemies within radius 2.	Entladung auf alle Gegner in Radius 2.	Радиус 2 ішіндегі барлық жауларға разряд.	对半径 2 内所有敌人放电。
+Эхолокатор	Echolocator	Echolokator	Эхолокатор	回声猎手
+СОНАР	SONAR	SONAR	СОНАР	声呐
+Разряд перезаряжается: осталось ходов — %d.	Discharge recharging: turns left — %d.	Die Entladung lädt nach: verbleibende Züge — %d.	Разряд қайта зарядталуда: қалған жүріс — %d.	放电正在冷却：剩余回合 — %d。
+Недостаточно энергии для разряда (нужно %d).	Not enough energy for discharge (need %d).	Nicht genug Energie für die Entladung (benötigt %d).	Разрядқа энергия жеткіліксіз (қажет %d).	能量不足，无法放电（需要 %d）。
+Электрический разряд угасает в воде.	The electric discharge fades in the water.	Die elektrische Entladung erlischt im Wasser.	Электр разряды суда сөнеді.	放电在水中逐渐消散。
+Электрический разряд поражает целей: %d.	The electric discharge strikes targets: %d.	Die elektrische Entladung trifft Ziele: %d.	Электр разряды нысаналарды зақымдайды: %d.	放电命中目标数：%d。
+Теневой покров спадает.	Shadow Cloak fades.	Der Schattenschleier fällt.	Көлеңке жамылғысы түседі.	暗影披风消退。
+%s перезаряжается: осталось ходов — %d.	%s recharging: turns left — %d.	%s lädt nach: verbleibende Züge — %d.	%s қайта зарядталуда: қалған жүріс — %d.	%s 正在冷却：剩余回合 — %d。
+Недостаточно энергии для %s (нужно %d).	Not enough energy for %s (need %d).	Nicht genug Energie für %s (benötigt %d).	%s үшін энергия жеткіліксіз (қажет %d).	能量不足，无法使用 %s（需要 %d）。
+Ультиматив не заряжен: %d%% из %d%%.	Ultimate not charged: %d%% of %d%%.	Ultimativ nicht geladen: %d%% von %d%%.	Ультиматив зарядталмаған: %d%% / %d%%.	终极技能尚未充能：%d%% / %d%%。
+Фазовый рывок: цель недоступна.	Phase Dash: target unavailable.	Phasensprung: Ziel nicht erreichbar.	Фазалық секіріс: нысана қолжетімсіз.	相位冲刺：目标不可用。
+РЫВОК	DASH	SPRUNG	СЕКІРІС	冲刺
+Фазовый рывок: %d клеток.	Phase Dash: %d cells.	Phasensprung: %d Felder.	Фазалық секіріс: %d ұя.	相位冲刺：%d 格。
+Термозалп срывает маскировку:	Thermal Salvo breaks stealth:	Thermosalve bricht die Tarnung:	Термозалп бүркенішті ашады:	热能齐射暴露行踪：
+Термозалп	Thermal Salvo	Thermosalve	Термозалп	热能齐射
+Термозалп прожигает воду и гаснет.	Thermal Salvo sears through the water and fades.	Thermosalve brennt durch das Wasser und erlischt.	Термозалп суды күйдіріп, сөнеді.	热能齐射烧穿海水后熄灭。
+Термозалп накрывает целей: %d.	Thermal Salvo hits targets: %d.	Thermosalve erfasst Ziele: %d.	Термозалп нысаналарды қамтиды: %d.	热能齐射覆盖目标数：%d。
+Гарпун пустоты не находит цель на линии.	Void Harpoon finds no target along the line.	Die Leereharpune findet kein Ziel auf der Linie.	Қуыс гарпуны сызықта нысана таппайды.	虚空鱼叉未在直线上找到目标。
+Гарпун пустоты срывает маскировку:	Void Harpoon breaks stealth:	Leereharpune bricht die Tarnung:	Қуыс гарпуны бүркенішті ашады:	虚空鱼叉暴露行踪：
+Гарпун пустоты	Void Harpoon	Leereharpune	Қуыс гарпуны	虚空鱼叉
+Гарпун пустоты пронзает целей: %d.	Void Harpoon pierces targets: %d.	Leereharpune durchbohrt Ziele: %d.	Қуыс гарпуны нысаналарды теседі: %d.	虚空鱼叉贯穿目标数：%d。
+ПУСТОТА	VOID	LEERE	ҚУЫС	虚空
+%s: щит поглотит %d урона (4 хода).	%s: shield will absorb %d damage (4 turns).	%s: Schild absorbiert %d Schaden (4 Züge).	%s: қалқан %d залалды сіңіреді (4 жүріс).	%s：护盾将吸收 %d 点伤害（4 回合）。
+ЩИТ	SHIELD	SCHILD	ҚАЛҚАН	护盾
+%s: %d ходов. Врагов сброшено со следа: %d.	%s: %d turns. Enemies thrown off the trail: %d.	%s: %d Züge. Gegner von der Spur abgeschüttelt: %d.	%s: %d жүріс. Жаулар ізден тайдырылды: %d.	%s：%d 回合。甩掉追踪的敌人：%d。
+ТЕНЬ	SHADOW	SCHATTEN	КӨЛЕҢКЕ	暗影
+Споры срывают маскировку:	Spores break stealth:	Sporen brechen die Tarnung:	Споралар бүркенішті ашады:	孢子暴露行踪：
+%s: корпус +%d, яд и страх сняты, отравлено рядом: %d.	%s: hull +%d, poison and fear removed, poisoned nearby: %d.	%s: Hülle +%d, Gift und Angst entfernt, in der Nähe vergiftet: %d.	%s: корпус +%d, у мен қорқыныш кетірілді, маңайда уланған: %d.	%s：船体 +%d，已解除中毒与恐惧，周围中毒：%d。
+Титановый таран срывает маскировку:	Titan Ram breaks stealth:	Titan-Ramme bricht die Tarnung:	Титан тараны бүркенішті ашады:	泰坦冲撞暴露行踪：
+%s: целей в радиусе — %d, щит — %d.	%s: targets in radius — %d, shield — %d.	%s: Ziele im Radius — %d, Schild — %d.	%s: радиустағы нысаналар — %d, қалқан — %d.	%s：半径内目标 — %d，护盾 — %d。
+ТАРАН	RAM	RAMME	ТАРАН	冲撞
+Шквал: в радиусе нет видимых целей.	Barrage: no visible targets in radius.	Salve: keine sichtbaren Ziele im Radius.	Дүркін: радиуста көрінетін нысана жоқ.	弹幕：半径内没有可见目标。
+%s: залп по целям — %d.	%s: targets in salvo — %d.	%s: Salve auf Ziele — %d.	%s: нысаналарға залп — %d.	%s：齐射目标数 — %d。
+Цветение срывает маскировку:	Abyssal Bloom breaks stealth:	Abgrundblüte bricht die Tarnung:	Тұңғиық гүлденуі бүркенішті ашады:	绽放暴露行踪：
+%s: корпус +%d, регенерация +%d на 4 хода, отравлено вокруг: %d.	%s: hull +%d, regeneration +%d for 4 turns, poisoned around: %d.	%s: Hülle +%d, Regeneration +%d für 4 Züge, rundum vergiftet: %d.	%s: корпус +%d, регенерация +%d 4 жүріске, айналасында уланған: %d.	%s：船体 +%d，再生 +%d，持续 4 回合，周围中毒：%d。
+ЦВЕТЕНИЕ	BLOOM	ABGRUNDBLÜTE	ТҰҢҒИЫҚ ГҮЛДЕНУІ	绽放
+Извержение: в радиусе 3 нет целей.	Eruption: no targets within radius 3.	Ausbruch: keine Ziele im Radius 3.	Атқылау: 3 радиусында нысана жоқ.	喷发：半径 3 内没有目标。
+Извержение срывает маскировку:	Eruption breaks stealth:	Ausbruch bricht die Tarnung:	Атқылау бүркенішті ашады:	喷发暴露行踪：
+%s: целей в радиусе — %d.	%s: targets in radius — %d.	%s: Ziele im Radius — %d.	%s: радиустағы нысаналар — %d.	%s：半径内目标 — %d。
+Такого модуля нет в отсеке.	No such module in the module bay.	Dieses Modul ist nicht im Modulfach.	Мұндай модуль бөлімде жоқ.	模块舱中没有该模块。
+Корпус не повреждён — ремкомплект не нужен.	Hull undamaged — repair kit not needed.	Die Hülle ist unbeschädigt — kein Reparaturset nötig.	Корпус зақымдалмаған — жөндеу жинағы қажет емес.	船体未受损 — 无需维修包。
+Ремкомплект: корпус восстановлен на %d.	Repair kit: hull restored by %d.	Reparaturset: Hülle um %d wiederhergestellt.	Жөндеу жинағы: корпус +%d.	维修包：船体恢复 %d。
+Энергия уже на максимуме — ячейка не нужна.	Energy already at maximum — cell not needed.	Energie ist bereits am Maximum — keine Zelle nötig.	Энергия максимумда — ұяшық қажет емес.	能量已达上限 — 无需能量电池。
+Энергоячейка: заряд восстановлен на %d.	Energy cell: charge restored by %d.	Energiezelle: Ladung um %d wiederhergestellt.	Энергия ұяшығы: заряд +%d.	能量电池：充能恢复 %d。
++%d энергии	+%d energy	+%d Energie	+%d энергия	+%d 能量
+Антидот не требуется.	Antidote not required.	Kein Gegengift erforderlich.	Антидот қажет емес.	无需解毒剂。
+Антидот очищает кровь и восстанавливает %d корпуса.	Antidote cleanses the blood and restores %d hull.	Gegengift reinigt das Blut und stellt %d Hülle wieder her.	Антидот қанды тазартып, %d корпус қалпына келтіреді.	解毒剂净化血液并恢复 %d 船体。
+ОЧИЩЕНО	CLEANSED	GEREINIGT	ТАЗАЛАНДЫ	已净化
+Ядро Тритона под защитой. Бурите породу, добывайте тритий и ставьте турели.	The Core of Triton is protected. Drill the rock, extract tritium and place turrets.	Der Kern des Triton ist geschützt. Bohre durch das Gestein, fördere Tritium und stelle Geschütze auf.	Тритон ядросы қорғауда. Жынысты бұрғылап, тритий өндіріп, мұнаралар қойыңыз.	特里同核心已受保护。凿穿岩层，开采氚，并架设炮塔。
+Пожиратель Глубин всё ещё жив. Сердце Тритона недоступно.	The Abyss Devourer is still alive. The Heart of Triton is inaccessible.	Der Tiefenverschlinger lebt noch. Das Herz des Triton ist unzugänglich.	Тұңғиық жұтқыншағы әлі тірі. Тритон жүрегі қолжетімсіз.	深渊吞噬者仍然活着。特里同之心尚不可触及。
+Кислородный резервуар полон — воздушный карман не нужен.	Oxygen tank is full — air pocket not needed.	Der Sauerstoffvorrat ist voll — keine Lufttasche nötig.	Оттегі резервуары толы — ауа қалтасы қажет емес.	氧气储罐已满 — 无需气穴。
+Воздушный карман: +%d кислорода (%d / %d), вдохов осталось: %d.	Air pocket: +%d oxygen (%d / %d), breaths remaining: %d.	Lufttasche: +%d Sauerstoff (%d / %d), verbleibende Atemzüge: %d.	Ауа қалтасы: +%d оттегі (%d / %d), дем алу қалды: %d.	气穴：+%d 氧气（%d / %d），剩余呼吸次数：%d。
+Воздушный карман иссяк.	Air pocket depleted.	Die Lufttasche ist erschöpft.	Ауа қалтасы сарқылды.	气穴已耗尽。
+Терминал активирован. Расшифрован фрагмент: «%s».	Terminal activated. Fragment decrypted: “%s”.	Terminal aktiviert. Fragment entschlüsselt: „%s“.	Терминал іске қосылды. Фрагмент шифрдан шығарылды: «%s».	终端已激活。已解密片段：“%s”。
+Терминал пуст, но ядро данных сохранило 4 единицы трития.	The terminal is empty, but its data core preserved 4 units of tritium.	Terminal leer, aber der Datenkern hat 4 Einheiten Tritium gespeichert.	Терминал бос, бірақ деректер ядросы 4 бірлік тритий сақтап қалды.	终端为空，但数据核心保留了 4 单位氚。
++4 трития	+4 tritium	+4 Tritium	+4 тритий	+4 氚
+%s атакует	%s attacks	%s greift an	%s шабуылдайды	%s 攻击
+%s гасит свет: обзор снижен на 2.	%s snuffs out the light: vision reduced by 2.	%s löscht das Licht: Sicht um 2 verringert.	%s жарықты сөндіреді: шолу 2-ге төмендеді.	%s 熄灭光源：视野降低 2。
+Токсин мимика отравляет корпус (3 хода).	Mimic toxin poisons the hull (3 turns).	Mimik-Toxin vergiftet die Hülle (3 Züge).	Мимиктің токсині корпусты уландырады (3 жүріс).	拟态奇美拉的毒素使船体中毒（3 回合）。
+ЯД	POISON	GIFT	У	中毒
+%s бьёт на дистанции	%s strikes at range	%s greift auf Distanz an	%s қашықтықтан соққы береді	%s 远程攻击
+Импульс %s выжигает энергию: −%d.	%s pulse burns away energy: −%d.	Impuls von %s verbrennt Energie: −%d.	%s импульсі энергияны жағып жібереді: −%d.	%s 的脉冲烧尽能量：−%d。
+−%d энергии	−%d energy	−%d Energie	−%d энергия	−%d 能量
+%s раскрывает кокон и призывает дронов!	%s opens the cocoon and summons drones!	%s öffnet den Kokon und ruft Drohnen!	%s коконды ашып, дрондарды шақырады!	%s 破开茧囊，召唤无人机！
+%s шепчет: страх сковывает волю, энергия утекает.	%s whispers: fear shackles the will, energy drains away.	%s flüstert: Angst fesselt den Willen, Energie entweicht.	%s сыбырлайды: қорқыныш ерікті баулап, энергия ағып кетеді.	%s 低语：恐惧束缚意志，能量流失。
+СТРАХ	FEAR	ANGST	ҚОРҚЫНЫШ	恐惧
+%s искажает пространство и исчезает.	%s warps space and vanishes.	%s verzerrt den Raum und verschwindet.	%s кеңістікті бұрмалап, жоқ болады.	%s 扭曲空间并消失。
+%s обрушивает ударную волну!	%s unleashes a shockwave!	%s schleudert eine Schockwelle!	%s соққы толқынын түсіреді!	%s 释放冲击波！
+Ударная волна	Shockwave	Schockwelle	Соққы толқыны	冲击波
+%s пробивает скалу — открыт новый проход.	%s breaks through the rock — a new passage opens.	%s durchbohrt den Fels — ein neuer Durchgang ist offen.	%s жартасты тесіп өтті — жаңа өткел ашылды.	%s 凿穿岩壁 — 开辟了新通道。
+СЕКТОР %02d · БЕЗДНА · КРУГ %d	SECTOR %02d · ABYSS · ROUND %d	SEKTOR %02d · ABGRUND · RUNDE %d	СЕКТОР %02d · ТҰҢҒИЫҚ · АЙНАЛЫМ %d	扇区 %02d · 深渊 · 第 %d 轮
+СЕКТОР %02d · %s	SECTOR %02d · %s	SEKTOR %02d · %s	СЕКТОР %02d · %s	扇区 %02d · %s
+%s пробуждается!	%s awakens!	%s erwacht!	%s оянады!	%s 苏醒了！
+Новый рекорд Бездны: сектор %02d.	New Abyss record: sector %02d.	Neuer Abgrund-Rekord: Sektor %02d.	Тұңғиықтың жаңа рекорды: сектор %02d.	深渊新纪录：扇区 %02d。
+Термальный жерл срывает маскировку:	Thermal vent breaks stealth:	Thermalschlot bricht die Tarnung:	Термалды жерло бүркенішті ашады:	热液喷口暴露行踪：
+Аномалия сектора — %s: %s	Sector anomaly — %s: %s	Sektor-Anomalie — %s: %s	Сектор аномалиясы — %s: %s	扇区异常 — %s：%s
+Выброс термального жерла	Thermal vent eruption	Thermalschlot-Ausbruch	Термалды жерлоның атқылауы	热液喷口喷发
+Пожиратель Глубин охраняет Сердце Тритона. Уничтожьте его, чтобы активировать ядро.	The Abyss Devourer guards the Heart of Triton. Destroy it to activate the core.	Der Tiefenverschlinger bewacht das Herz des Triton. Zerstöre ihn, um den Kern zu aktivieren.	Тұңғиық жұтқыншағы Тритон жүрегін күзетеді. Ядроны іске қосу үшін оны жойыңыз.	深渊吞噬者守护着特里同之心。消灭它，以激活核心。
+%s где-то в глубине сектора. Найдите выход, но будьте готовы.	%s is somewhere deep in the sector. Find the exit, but be ready.	%s ist irgendwo in der Tiefe des Sektors. Finde den Ausgang, aber sei bereit.	%s сектордың бір жерінде, тереңде. Шығуды табыңыз, бірақ дайын болыңыз.	%s 就在扇区深处的某处。找到出口，但务必做好准备。
+Лава	Lava	Lava	Лава	熔岩
+ЯДРО РАЗРУШЕНО. Контракт провален.	CORE DESTROYED. Contract failed.	KERN ZERSTÖRT. Vertrag gescheitert.	ЯДРО ЖОЙЫЛДЫ. Келісімшарт сәтсіз аяқталды.	核心被毁。合同失败。
+Ядро под атакой: −%d (осталось %d).	Core under attack: −%d (%d remaining).	Kern unter Beschuss: −%d (verbleibend %d).	Ядро шабуыл астында: −%d (қалды %d).	核心遭到攻击：−%d（剩余 %d）。
+Абиссальная адаптация: корпус +12, урон +1, запас энергии +1, кислород +10.	Abyssal adaptation: hull +12, damage +1, energy reserve +1, oxygen +10.	Abyssale Anpassung: Hülle +12, Schaden +1, Energievorrat +1, Sauerstoff +10.	Тұңғиық бейімделуі: корпус +12, залал +1, энергия қоры +1, оттегі +10.	深渊适应：船体 +12，伤害 +1，能量储量 +1，氧气 +10。
+Абиссальная адаптация: корпус +12, урон +1, кислород +10.	Abyssal adaptation: hull +12, damage +1, oxygen +10.	Abyssale Anpassung: Hülle +12, Schaden +1, Sauerstoff +10.	Тұңғиық бейімделуі: корпус +12, залал +1, оттегі +10.	深渊适应：船体 +12，伤害 +1，氧气 +10。
+В волне %d появился %s!	Wave %d: %s has appeared!	In Welle %d erschien %s!	%d толқынында %s пайда болды!	第 %d 波中出现了 %s！
+АДАПТАЦИЯ	ADAPTATION	ANPASSUNG	БЕЙІМДЕЛУ	适应
+Волна %d отбита. Следующая через %d ходов.	Wave %d repelled. Next in %d turns.	Welle %d abgewehrt. Nächste in %d Zügen.	%d толқыны тойтарылды. Келесісі %d жүрістен кейін.	第 %d 波已击退。下一波将在 %d 回合后到来。
+ВОЛНА %d: фауна идёт на штурм Ядра!	WAVE %d: fauna is storming the Core!	WELLE %d: DIE FAUNA STÜRMT DEN KERN!	ТОЛҚЫН %d: фауна Ядроға шабуылға шықты!	第 %d 波：生物群正向核心发起进攻！
+Волне удалось вывести босса вперёд!	The wave has pushed the boss to the front!	Die Welle schickt einen Boss nach vorn!	Толқын боссты алға шығарып үлгерді!	这一波成功让首领登场！
+Турели доступны только в контракте «Защита Ядра».	Turrets are only available in the “Core Defense” contract.	Geschütze sind nur im Vertrag „Kernverteidigung“ verfügbar.	Мұнаралар тек «Ядро қорғанысы» келісімшартында қолжетімді.	炮塔仅在“核心防御”合同中可用。
+Неизвестный тип турели.	Unknown turret type.	Unbekannter Geschütztyp.	Мұнараның белгісіз түрі.	未知的炮塔类型。
+Клетка вне карты.	Cell outside the map.	Feld außerhalb der Karte.	Ұя картадан тыс.	格子超出地图范围。
+Турель можно ставить только рядом с Ядром.	Turrets can only be placed next to the Core.	Geschütze können nur neben dem Kern aufgestellt werden.	Мұнараны тек Ядроның жанына қоюға болады.	炮塔只能部署在核心附近。
+Клетка Ядра занята.	The Core cell is occupied.	Das Kernfeld ist belegt.	Ядро ұясы бос емес.	核心所在的格子已被占用。
+Турель можно ставить только на пол.	Turrets can only be placed on the floor.	Geschütze können nur auf dem Boden aufgestellt werden.	Мұнараны тек еденге қоюға болады.	炮塔只能部署在地面上。
+Клетка занята предметом.	Cell occupied by an item.	Das Feld ist durch einen Gegenstand belegt.	Ұя затпен бос емес.	格子已被物品占用。
+Вы стоите на этой клетке.	You are standing on this cell.	Du stehst auf diesem Feld.	Сіз осы ұяда тұрсыз.	你正站在该格子上。
+На клетке находится враг.	An enemy is on this cell.	Auf dem Feld befindet sich ein Gegner.	Ұяда жау бар.	格子上有敌人。
+Здесь уже стоит турель.	A turret is already here.	Hier steht bereits ein Geschütz.	Бұл жерде мұнара тұр.	这里已经有一座炮塔。
+Нужно %d трития, в трюме %d.	%d tritium required, %d in the hold.	Benötigt %d Tritium, im Frachtraum %d.	%d тритий қажет, трюмде %d.	需要 %d 氚，货舱中有 %d。
+Установлена %s: тритий −%d.	%s installed: tritium −%d.	%s aufgestellt: Tritium −%d.	%s орнатылды: тритий −%d.	已部署%s：氚 −%d。
+Кислота разъедает корпус	Acid corrodes the hull	Säure frisst die Hülle	Қышқыл корпусты жеп қояды	酸液腐蚀船体
+Яд	Poison	Gift	У	中毒
+Теневой покров рассеивается.	Shadow Cloak dissipates.	Der Schattenschleier löst sich auf.	Көлеңке жамылғысы тарайды.	暗影披风消散。
+Гидравлический щит разряжен.	Hydraulic Shield depleted.	Hydraulischer Schild entladen.	Гидравликалық қалқанның заряды бітті.	液压护盾已耗尽。
+КОНТРАКТ: ЛАВОВЫЕ РИФЫ	CONTRACT: LAVA REEFS	VERTRAG: LAVARIFFE	КЕЛІСІМШАРТ: ЛАВА РИФТЕРІ	合同：熔岩礁
+%s. Расплав наступает слева. Уходите вправо или всплывайте с тритием.	%s. Magma advances from the left. Move right or ascend with tritium.	%s. Die Schmelze rückt von links vor. Weiche nach rechts aus oder tauche mit dem Tritium auf.	%s. Балқыма сол жақтан келе жатыр. Оңға кетіңіз немесе тритиймен бетке шығыңыз.	%s。熔融物从左侧逼近。向右逃离，或带着氚上浮。
+Лава двинется через %d ходов. Карта продолжается в бесконечность.	Lava will advance in %d turns. The map extends indefinitely.	Die Lava bewegt sich in %d Zügen. Die Karte geht endlos weiter.	Лава %d жүрістен кейін жылжиды. Карта шексіз жалғасады.	熔岩将在 %d 回合后推进。地图将无尽延伸。
+КОНТРАКТ: ЗАЩИТА ЯДРА	CONTRACT: CORE DEFENSE	VERTRAG: KERNVERTEIDIGUNG	КЕЛІСІМШАРТ: ЯДРО ҚОРҒАНЫСЫ	合同：核心防御
+%s. Бур активирован: шагайте в породу, чтобы пробивать стены.	%s. Drill activated: step into rock to bore through walls.	%s. Der Bohrer ist aktiv: Geh ins Gestein, um Wände zu durchbohren.	%s. Бұрғы іске қосылды: қабырғаларды тесу үшін жынысқа қадам жасаңыз.	%s。钻头已启动：踏入岩层即可凿穿墙壁。
+Сонар (G) показывает пещеры за породой. Тритий в пещерах — валюта для турелей.	Sonar (G) reveals caves behind the rock. Tritium in the caves is currency for turrets.	Sonar (G) zeigt Höhlen hinter dem Gestein. Tritium in Höhlen ist die Währung für Geschütze.	Сонар (G) жыныс артындағы үңгірлерді көрсетеді. Үңгірлердегі тритий — мұнараларға арналған валюта.	声呐 (G) 会显示岩层后的洞穴。洞穴中的氚是购买炮塔的货币。
+Первая волна через %d ходов.	First wave in %d turns.	Erste Welle in %d Zügen.	Бірінші толқын %d жүрістен кейін.	第一波将在 %d 回合后到来。
+%s %s сбрасывает маскировку!	%s %s breaks stealth!	%s %s enttarnt sich!	%s %s бүркенішті ашады!	%s %s 暴露了行踪！
+Вы подплыли слишком близко:	You got too close:	Du bist zu nah herangeschwommen:	Сіз тым жақын жүзіп келдіңіз:	你靠得太近了：
+Гарпун	Harpoon	Harpune	Гарпун	鱼叉
+Удар	Strike	Stoß	Соққы	击打
+Разряд	Discharge	Entladung	Разряд	放电
+ (крит!)	 (crit!)	 (Krit!)	 (крит!)	 （暴击！）
+БОСС ПОВЕРЖЕН: %s!	BOSS DEFEATED: %s!	BOSS BESIEGT: %s!	БОСС ЖЕҢІЛДІ: %s!	首领已击败：%s！
++%d трития	+%d tritium	+%d Tritium	+%d тритий	+%d 氚
+Повержен: %s%s	Defeated: %s%s	Besiegt: %s%s	Жеңілді: %s%s	已击败：%s%s
+ (+%d трития)	 (+%d tritium)	 (+%d Tritium)	 (+%d тритий)	 （+%d 氚）
+ремкомплект	repair kit	Reparaturset	жөндеу жинағы	维修包
+энергоячейка	energy cell	Energiezelle	энергия ұяшығы	能量电池
+антидот	antidote	Gegengift	антидот	解毒剂
+Трофей: %s.	Trophy: %s.	Trophäe: %s.	Олжа: %s.	战利品：%s。
+ЩИТ −%d	SHIELD −%d	SCHILD −%d	ҚАЛҚАН −%d	护盾 −%d
+Щит поглощает %d урона (осталось %d).	Shield absorbs %d damage (%d remaining).	Schild absorbiert %d Schaden (verbleibend %d).	Қалқан %d залал сіңіреді (қалды %d).	护盾吸收 %d 点伤害（剩余 %d）。
+Гидравлический щит разрушен.	Hydraulic Shield destroyed.	Hydraulischer Schild zerstört.	Гидравликалық қалқан жойылды.	液压护盾已破碎。
+%s (−%d корпуса)	%s (−%d hull)	%s (−%d Hülle)	%s (−%d корпус)	%s（−%d 船体）
+Корпус разрушен. «Каллисто-II» больше не услышит ваш сигнал.	Hull destroyed. “Callisto-II” will never hear your signal again.	Hülle zerstört. Callisto-II wird dein Signal nicht mehr hören.	Корпус жойылды. «Каллисто-II» енді сіздің сигналыңызды естімейді.	船体已毁。“卡利斯托-II”再也听不到你的信号了。
+Кислород на исходе (%d%%): гипоксия сужает обзор. Ищите кислородный баллон или воздушный карман.	Oxygen running low (%d%%): hypoxia narrows vision. Find an oxygen tank or an air pocket.	Sauerstoff geht zur Neige (%d%%): Hypoxie verengt die Sicht. Suche eine Sauerstoffflasche oder eine Lufttasche.	Оттегі сарқылуда (%d%%): гипоксия шолуды тарылтады. Оттегі баллонын немесе ауа қалтасын іздеңіз.	氧气即将耗尽（%d%%）：缺氧会缩小视野。寻找氧气瓶或气穴。
+КИСЛОРОД НА ИСХОДЕ	OXYGEN LOW	SAUERSTOFF KRITISCH	ОТТЕГІ САРҚЫЛУДА	氧气即将耗尽
+Кислород исчерпан — удушье разрушает корпус.	Oxygen depleted — suffocation damages the hull.	Sauerstoff erschöpft — Erstickung zerstört die Hülle.	Оттегі таусылды — тұншығу корпусты бұзады.	氧气已耗尽 — 窒息正在破坏船体。
+УДУШЬЕ	SUFFOCATION	ERSTICKUNG	ТҰНШЫҒУ	窒息
+Удушье	Suffocation	Erstickung	Тұншығу	窒息
+Собрано: тритий +%d (в трюме %d).	Collected: tritium +%d (%d in the hold).	Gesammelt: Tritium +%d (im Frachtraum %d).	Жиналды: тритий +%d (трюмде %d).	已收集：氚 +%d（货舱中 %d）。
+Отсек модулей заполнен — предмет остался на месте.	Module bay is full — item remains in place.	Das Modulfach ist voll — der Gegenstand blieb liegen.	Модуль бөлімі толы — зат орнында қалды.	模块舱已满 — 物品留在了原地。
+РЕМКОМПЛЕКТ	REPAIR KIT	REPARATURSET	ЖӨНДЕУ ЖИНАҒЫ	维修包
+ЭНЕРГОЯЧЕЙКА	ENERGY CELL	ENERGIEZELLE	ЭНЕРГИЯ ҰЯШЫҒЫ	能量电池
+АНТИДОТ	ANTIDOTE	GEGENGIFT	АНТИДОТ	解毒剂
+Получено: %s.	Received: %s.	Erhalten: %s.	Алынды: %s.	获得：%s。
+Осколок И'Тарров вживляется в гарпун: урон +1 до конца погружения.	An I'Tarr Shard is grafted into the harpoon: damage +1 until the end of the dive.	Ein I'Tarr-Splitter wird in die Harpune eingepflanzt: Schaden +1 bis zum Ende des Tauchgangs.	И'Тарр сынығы гарпунға енгізіледі: сүңгу соңына дейін залал +1.	伊塔尔碎片植入鱼叉：下潜结束前伤害 +1。
+УРОН +1	DAMAGE +1	SCHADEN +1	ЗАЛАЛ +1	伤害 +1
+Кислородный баллон: резервуар полон — баллон остался на месте.	Oxygen tank: reservoir is full — tank remains in place.	Sauerstoffflasche: Vorrat voll — die Flasche blieb liegen.	Оттегі баллоны: резервуар толы — баллон орнында қалды.	氧气瓶：储气罐已满 — 氧气瓶留在了原地。
+Кислородный баллон: +%d кислорода (%d / %d).	Oxygen tank: +%d oxygen (%d / %d).	Sauerstoffflasche: +%d Sauerstoff (%d / %d).	Оттегі баллоны: +%d оттегі (%d / %d).	氧气瓶：+%d 氧气（%d / %d）。
++%d кислорода	+%d oxygen	+%d Sauerstoff	+%d оттегі	+%d 氧气
+Бур пробивает породу.	The drill bores through the rock.	Der Bohrer durchdringt das Gestein.	Бұрғы жынысты теседі.	钻头凿穿岩层。
+БУР	DRILL	BOHRER	БҰРҒЫ	钻头
+Вы потревожили:	You disturbed:	Du hast gestört:	Сіз мазаладыңыз:	你惊动了：
+ШИПЫ	SPIKES	STACHELN	ТІКЕНДЕР	尖刺
+Недостаточно энергии для гарпуна.	Not enough energy for the harpoon.	Nicht genug Energie für die Harpune.	Гарпунға энергия жеткіліксіз.	能量不足，无法使用鱼叉。
+Гарпун срывает маскировку:	Harpoon breaks stealth:	Harpune bricht die Tarnung:	Гарпун бүркенішті ашады:	鱼叉暴露行踪：
+Гарпун врезается в породу.	Harpoon strikes the rock.	Die Harpune schlägt ins Gestein ein.	Гарпун жынысқа қадалады.	鱼叉扎进岩层。
+Гарпун растворяется в тёмной воде.	Harpoon dissolves into the dark water.	Die Harpune löst sich im dunklen Wasser auf.	Гарпун қараңғы суда ериді.	鱼叉消融在黑暗的水中。
+Сонар перезаряжается: осталось ходов — %d.	Sonar recharging: turns remaining — %d.	Sonar lädt nach: verbleibende Züge — %d.	Сонар қайта зарядталуда: қалған жүріс — %d.	声呐正在冷却：剩余回合 — %d。
+Недостаточно энергии для сонара (нужно %d).	Not enough energy for sonar (%d required).	Nicht genug Energie für das Sonar (benötigt %d).	Сонарға энергия жеткіліксіз (%d қажет).	能量不足，无法使用声呐（需要 %d）。
+Сонарный импульс: сектор просканирован. Целей в радиусе: %d.	Sonar pulse: sector scanned. Targets in radius: %d.	Sonarimpuls: Sektor gescannt. Ziele in Reichweite: %d.	Сонарлық импульс: сектор сканерленді. Радиустағы нысаналар: %d.	声呐脉冲：扇区已扫描。半径内目标数：%d。
+Тритий	Tritium	Tritium	Тритий	氚
+Ремкомплект	Repair Kit	Reparaturset	Жөндеу жинағы	维修包
+Энергоячейка	Energy Cell	Energiezelle	Энергия ұяшығы	能量电池
+Антидот	Antidote	Gegengift	Антидот	解毒剂
+Кислородный баллон	Oxygen Tank	Sauerstoffflasche	Оттегі баллоны	氧气瓶
+Воздушный карман	Air Pocket	Lufttasche	Ауа қалтасы	气穴
+Осколок И'Тарров	I'Tarr Shard	I'Tarr-Splitter	И'Тарр сынығы	伊塔尔碎片
+Терминал Древних	Ancient Terminal	Terminal der Alten	Ежелгілер терминалы	远古终端
+Разлом погружения	Dive Rift	Tauchriss	Сүңгу жарығы	下潜裂隙
+Сердце Тритона	Heart of Triton	Herz des Triton	Тритон жүрегі	特里同之心
+Пылающие рифы	Blazing Reefs	Flammende Riffe	Жалындаған рифтер	炽焰礁
+Раскалённые рифы	Searing Reefs	Glühende Riffe	Қызған рифтер	灼热礁
+Огненные рифы	Fiery Reefs	Feurige Riffe	Отты рифтер	火焰礁
+Дымные рифы	Smoky Reefs	Rauchige Riffe	Түтінді рифтер	烟尘礁
+ПЕРИМЕТР ЯДРА	CORE PERIMETER	KERNPERIMETER	ЯДРО ПЕРИМЕТРІ	核心防线
+ДОСТУПЕН	AVAILABLE	VERFÜGBAR	ҚОЛЖЕТІМДІ	可用
+СЕКТОР %d / %d	SECTOR %d / %d	SEKTOR %d / %d	СЕКТОР %d / %d	扇区 %d / %d
+ХРОНИКИ %d / %d	CHRONICLES %d / %d	CHRONIKEN %d / %d	ШЕЖІРЕЛЕР %d / %d	编年史 %d / %d
+ПОГРУЖЕНИЯ %d / %d	DIVES %d / %d	TAUCHGÄNGE %d / %d	СҮҢГУЛЕР %d / %d	下潜 %d / %d
+КОНЦОВКИ %d / %d	ENDINGS %d / %d	ENDEN %d / %d	АЯҚТАЛУЛАР %d / %d	结局 %d / %d
+ЗАПИСЬ %02d / 16	ENTRY %02d / 16	EINTRAG %02d / 16	ЖАЗБА %02d / 16	记录 %02d / 16
+Информация всё ещё ждёт своего исследователя. Найдите терминал Древних в одном из секторов Тритона и активируйте его.	This information still awaits its explorer. Find an Ancient Terminal in one of Triton's sectors and activate it.	Die Information wartet noch auf ihren Forscher. Finde das Terminal der Alten in einem der Sektoren des Triton und aktiviere es.	Ақпарат әлі өз зерттеушісін күтуде. Тритон секторларының бірінен Ежелгілер терминалын тауып, оны іске қосыңыз.	信息仍在等待它的探索者。在特里同的某个扇区中找到远古终端并激活它。
+СРЕДА ОБИТАНИЯ	HABITAT	LEBENSRAUM	МЕКЕН ОРТАСЫ	栖息环境
+ПОВЕДЕНИЕ	BEHAVIOR	VERHALTEN	МІНЕЗ-ҚҰЛЫҚ	行为
+РОЛЬ НА ТРИТОНЕ	ROLE ON TRITON	ROLLE AUF TRITON	ТРИТОНДАҒЫ РӨЛІ	在特里同的定位
+ЗАПИСЬ БЕСТИАРИЯ %02d / %d	BESTIARY ENTRY %02d / %d	BESTIARIUMSEINTRAG %02d / %d	БЕСТИАРИЙ ЖАЗБАСЫ %02d / %d	生物图鉴记录 %02d / %d
+Встретьте это существо в глубинах Тритона, и бестиарий пополнится его досье.	Encounter this creature in the depths of Triton, and its dossier will be added to the bestiary.	Begegne diesem Wesen in den Tiefen des Triton, und das Bestiarium erhält sein Dossier.	Бұл тіршілік иесін Тритон тереңдігінде кездестіріңіз — бестиарий оның досьесімен толығады.	在特里同的深渊中遭遇这种生物，生物图鉴便会补全它的档案。
+TAB — СМЕНИТЬ РАЗДЕЛ · ↑↓ — ВЫБОР · ESC — НАЗАД	TAB — SWITCH SECTION · ↑↓ — SELECT · ESC — BACK	TAB — BEREICH WECHSELN · ↑↓ — AUSWAHL · ESC — ZURÜCK	TAB — БӨЛІМДІ АУЫСТЫРУ · ↑↓ — ТАҢДАУ · ESC — АРТҚА	TAB — 切换栏目 · ↑↓ — 选择 · ESC — 返回
+ПОЛЕВОЙ УСТАВ	FIELD MANUAL	FELDREGLEMENT	ДАЛА ЖАРҒЫСЫ	战地手册
+КАК ВЫЖИТЬ НА ТРИТОНЕ	HOW TO SURVIVE ON TRITON	WIE DU AUF TRITON ÜBERLEBST	ТРИТОНДА ҚАЛАЙ ТІРІ ҚАЛУ КЕРЕК	如何在特里同生存
+УПРАВЛЕНИЕ	CONTROLS	STEUERUNG	БАСҚАРУ	操作
+WASD / СТРЕЛКИ	WASD / ARROW KEYS	WASD / PFEILTASTEN	WASD / БАҒЫТ КІЛТТЕРІ	WASD / 方向键
+шаг на клетку; атака — шаг во врага	step one cell; attack by stepping into an enemy	Ein Schritt pro Feld; Angriff — Schritt in den Gegner	ұяға қадам; шабуыл — жауға қадам	每步移动一格；攻击 — 走向敌人
+движение по диагонали	diagonal movement	Diagonale Bewegung	диагональ бойымен қозғалу	斜向移动
+прицельный гарпун (1 энергия)	aimed harpoon (1 energy)	Gezielte Harpune (1 Energie)	нысаналы гарпун (1 энергия)	瞄准鱼叉（1 能量）
+сонар: карта, скрытые враги, глушение механизмов	sonar: map, hidden enemies, shutting down mechanisms	Sonar: Karte, verborgene Gegner, Ausschalten von Mechanismen	сонар: карта, жасырын жаулар, механизмдерді бейтараптау	声呐：地图、隐藏敌人、瘫痪机关
+электрический разряд по соседям (3 энергии)	electric discharge to adjacent cells (3 energy)	Elektrische Entladung auf Nachbarn (3 Energie)	көршілерге электр разряды (3 энергия)	对相邻目标放电（3 能量）
+особое умение выбранного челнока	selected shuttle's special ability	Spezialfähigkeit des gewählten Shuttles	таңдалған шаттлдың арнайы қабілеті	所选潜航器的特殊技能
+ульта челнока после полного заряда	shuttle ultimate after full charge	Ultimativ-Fähigkeit des Shuttles bei voller Ladung	толық зарядтан кейін шаттл ультимативі	潜航器满充能后的终极技能
+действие: терминал, разлом, Сердце Тритона, воздушный карман	action: terminal, rift, Heart of Triton, air pocket	Aktion: Terminal, Tauchriss, Herz des Triton, Lufttasche	әрекет: терминал, жарық, Тритон жүрегі, ауа қалтасы	互动：终端、裂隙、特里同之心、气穴
+ремкомплект / энергоячейка / антидот	repair kit / energy cell / antidote	Reparaturset / Energiezelle / Gegengift	жөндеу жинағы / энергия ұяшығы / антидот	维修包 / 能量电池 / 解毒剂
+турели «Защиты Ядра»; ЛКМ — установка	Core Defense turrets; LMB — placement	Geschütze der Kernverteidigung; Linksklick — platzieren	«Ядро қорғанысы» мұнаралары; сол батырма — орнату	“核心防御”炮塔；鼠标左键 — 部署
+пропустить ход	skip turn	Zug überspringen	жүрісті өткізіп жіберу	跳过回合
+карта сектора	sector map	Sektorkarte	сектор картасы	扇区地图
+пауза и экстренное всплытие	pause and emergency ascent	Pause und Notauftauchen	кідіріс және шұғыл бетке шығу	暂停与紧急上浮
+звук / полноэкранный режим	sound / fullscreen mode	Ton / Vollbildmodus	дыбыс / толық экран режимі	声音 / 全屏模式
+ЗАКОНЫ ГЛУБИНЫ	LAWS OF THE DEEP	GESETZE DER TIEFE	ТҰҢҒИЫҚ ЗАҢДАРЫ	深渊法则
+Девять секторов. В каждом — случайная планировка, аномалия и своя фауна. Найдите разлом и нажмите E, чтобы погрузиться глубже.	Nine sectors. Each has a random layout, an anomaly and its own fauna. Find the rift and press E to dive deeper.	Neun Sektoren. In jedem gibt es ein zufälliges Layout, eine Anomalie und eigene Fauna. Finde den Riss und drücke E, um tiefer zu tauchen.	Тоғыз сектор. Әрқайсысында — кездейсоқ жоспар, аномалия және өз фаунасы. Жарықты тауып, тереңірек сүңгу үшін E басыңыз.	九个扇区。每个扇区都有随机的布局、异常和独特的生物群。找到裂隙并按 E 下潜更深。
+Тритий — топливо, валюта и ключ к финалу. Залежи светятся, а враги оставляют тритий после гибели.	Tritium is fuel, currency and the key to the finale. Deposits glow, and enemies leave tritium behind when they die.	Tritium ist Treibstoff, Währung und Schlüssel zum Finale. Die Lagerstätten leuchten, und Gegner lassen nach ihrem Tod Tritium zurück.	Тритий — отын, валюта және финалға кілт. Кендер жарқырайды, ал жаулар өлген соң тритий қалдырады.	氚是燃料、货币，也是通往终局的钥匙。矿藏会发光，敌人死后会留下氚。
+Кислород — таймер погружения: −1 каждый ход и ещё −2 за умение [Q] или [X]. Ниже 25% — гипоксия (обзор −1), на нуле удушье отнимает корпус каждый ход. Кислородный баллон восполняет +35, воздушный карман (E) — +20 за вдох. В новом секторе резервуар снова полон.	Oxygen is the dive timer: −1 every turn and another −2 for using an ability [Q] or [X]. Below 25% — hypoxia (vision −1); at zero, suffocation drains the hull every turn. An oxygen tank restores +35, an air pocket (E) — +20 per breath. In a new sector the reservoir is full again.	Sauerstoff ist das Zeitlimit des Tauchgangs: −1 pro Zug und noch −2 für eine Fähigkeit [Q] oder [X]. Unter 25% — Hypoxie (Sicht −1), bei null kostet Erstickung jeden Zug Hülle. Die Sauerstoffflasche füllt +35 auf, die Lufttasche (E) — +20 pro Atemzug. In einem neuen Sektor ist der Vorrat wieder voll.	Оттегі — сүңгу таймері: әр жүрісте −1 және [Q] немесе [X] қабілеті үшін тағы −2. 25%-дан төмен — гипоксия (шолу −1), нөлде тұншығу әр жүрісте корпусты алады. Оттегі баллоны +35 толықтырады, ауа қалтасы (E) — әр демге +20. Жаңа секторда резервуар қайта толы.	氧气是下潜的计时器：每回合 −1，使用 [Q] 或 [X] 技能再 −2。低于 25% 会缺氧（视野 −1），归零后窒息会每回合扣除船体。氧气瓶补充 +35，气穴（E）每次吸气 +20。进入新扇区时，储气罐会重新充满。
+Терминалы Древних открывают хроники. Четыре открытые хроники нужны для сигнала бедствия.	Ancient Terminals unlock chronicles. Four unlocked chronicles are required to send a distress signal.	Terminals der Alten schalten Chroniken frei. Vier freigeschaltete Chroniken sind für das Notsignal nötig.	Ежелгілер терминалдары шежірелерді ашады. Апат сигналы үшін төрт ашық шежіре қажет.	远古终端解锁编年史。需要解锁四篇编年史才能发出求救信号。
+Гибель сохраняет 20% трития (плюс 15% за каждый уровень аварийного контейнера). Экстренное всплытие сохраняет 70%.	Death keeps 20% of tritium (plus 15% per Emergency Container level). Emergency ascent keeps 70%.	Beim Tod bleiben 20% Tritium erhalten (plus 15% pro Stufe des Notfallbehälters). Beim Notauftauchen bleiben 70% erhalten.	Қаза кезінде тритийдің 20%-ы сақталады (апаттық контейнердің әр деңгейіне плюс 15%). Шұғыл бетке шығу 70%-ды сақтайды.	死亡时保留 20% 氚（应急集装箱每级额外 +15%）。紧急上浮保留 70%。
+Кислота и выбросы термальных жерл обжигают корпус. Мимики травят при укусе — антидот снимает яд и страх.	Acid and thermal vent eruptions burn the hull. Mimics poison on bite — an antidote removes poison and fear.	Säure und Thermalschlot-Ausbrüche verbrennen die Hülle. Mimiken vergiften beim Biss — Gegengift entfernt Gift und Angst.	Қышқыл мен термалды жерло атқылауы корпусты күйдіреді. Мимиктер тістегенде уландырады — антидот у мен қорқынышты кетіреді.	酸液与热液喷口的喷发会灼伤船体。拟态奇美拉咬中时会使你中毒 — 解毒剂可解除中毒与恐惧。
+Сонар (G) подсвечивает врагов сквозь стены на несколько ходов и отключает механических стражей.	Sonar (G) highlights enemies through walls for several turns and disables mechanical guards.	Sonar (G) markiert Gegner für einige Züge durch Wände hindurch und schaltet mechanische Wächter ab.	Сонар (G) жауларды қабырға арқылы бірнеше жүріске жарықтап көрсетеді және механикалық күзетшілерді сөндіреді.	声呐 (G) 能隔墙标记敌人数回合，并瘫痪机械守卫。
+У каждого челнока свои [Q] и [X]: щит, рывок, маскировка, лечение или термозалп. Ульта требует полного заряда, который растёт каждый ход, за убийства, полученный урон и применение [Q].	Each shuttle has its own [Q] and [X]: shield, dash, stealth, healing or thermal salvo. The ultimate requires a full charge, which grows each turn, from kills, damage taken and using [Q].	Jedes Shuttle hat seine eigenen [Q] und [X]: Schild, Sprung, Tarnung, Heilung oder Thermosalve. Die Ultimativ-Fähigkeit erfordert volle Ladung, die mit jedem Zug sowie durch Kills, erlittenen Schaden und den Einsatz von [Q] wächst.	Әр шаттлдың өз [Q] және [X] бар: қалқан, серпіліс, бүркеніш, емдеу немесе термозалп. Ультиматив толық зарядты қажет етеді; ол әр жүрісте, өлтірген сайын, алған залалға және [Q] қолдануға қарай өседі.	每个潜航器都有各自的 [Q] 和 [X]：护盾、冲刺、伪装、治疗或热能齐射。终极技能需要满充能，而充能会随每回合、击杀、受到的伤害及使用 [Q] 增长。
+На девятом секторе Пожиратель Глубин охраняет Сердце Тритона. Победите его и сделайте выбор.	In the ninth sector the Abyss Devourer guards the Heart of Triton. Defeat it and make your choice.	Im neunten Sektor bewacht der Tiefenverschlinger das Herz des Triton. Besiege ihn und triff deine Wahl.	Тоғызыншы секторда Тұңғиық жұтқыншағы Тритон жүрегін күзетеді. Оны жеңіп, таңдау жасаңыз.	在第九扇区，深渊吞噬者守护着特里同之心。击败它并做出选择。
+Улучшения в доке «Каллисто-II» покупаются отдельно для каждого челнока и сохраняются до гибели станции. Новые челноки открываются за глубину, хроники, завершённые погружения и концовки.	Upgrades in the “Callisto-II” dock are bought separately for each shuttle and are preserved until the station's destruction. New shuttles are unlocked by depth, chronicles, completed dives and endings.	Verbesserungen im Dock von Callisto-II werden für jedes Shuttle einzeln gekauft und bleiben bis zum Untergang der Station erhalten. Neue Shuttles werden durch Tiefe, Chroniken, abgeschlossene Tauchgänge und Enden freigeschaltet.	«Каллисто-II» докындағы жақсартулар әр шаттлға бөлек сатып алынады және станция қаза болғанға дейін сақталады. Жаңа шаттлдар тереңдік, шежірелер, аяқталған сүңгулер және аяқталулар үшін ашылады.	“卡利斯托-II”船坞中的升级按潜航器分别购买，并保留至空间站毁灭。新潜航器通过深度、编年史、完成下潜和结局解锁。
+Целостность станции падает каждым погружением: износ = 5 + глубина (до 9), гибель добавляет +3. В доке чините станцию клавишей R: 3 трития = +1%. Ниже 50% начинаются штрафы к кислороду и энергии, ниже 25% — критический режим. На нуле «Каллисто-II» гибнет и стирает весь прогресс.	Station integrity drops with every dive: wear = 5 + depth (up to 9), death adds +3. In the dock, repair the station with R: 3 tritium = +1%. Below 50%, penalties to oxygen and energy begin; below 25% — critical mode. At zero, “Callisto-II” is lost and all progress is wiped.	Die Stationsintegrität sinkt mit jedem Tauchgang: Verschleiß = 5 + Tiefe (bis 9), Tod addiert +3. Im Dock reparierst du die Station mit der Taste R: 3 Tritium = +1%. Unter 50% beginnen Abzüge bei Sauerstoff und Energie, unter 25% — kritischer Betrieb. Bei null geht Callisto-II unter und löscht den gesamten Fortschritt.	Станцияның тұтастығы әр сүңгуде төмендейді: тозу = 5 + тереңдік (9-ға дейін), қаза +3 қосады. Докта станцияны R кілтімен жөндеңіз: 3 тритий = +1%. 50%-дан төмен оттегі мен энергияға айыппұлдар басталады, 25%-дан төмен — критикалық режим. Нөлде «Каллисто-II» қаза тауып, бүкіл прогресті өшіреді.	空间站完整度每次下潜都会下降：损耗 = 5 + 深度（最高 9），阵亡额外 +3。在船坞中按 R 维修空间站：3 氚 = +1%。低于 50% 开始受到氧气与能量惩罚，低于 25% 进入危机模式。降至零时“卡利斯托-II”将毁灭并清空所有进度。
+«Бездна» — контракт транспортного конвоя, доступный после всех трёх концовок: биомы повторяются бесконечно, каждый круг опаснее, а рекорд глубины хранится в профиле.	“Abyss” is a Transport Convoy contract available after all three endings: biomes repeat endlessly, each round is more dangerous, and the depth record is stored in the profile.	„Abgrund“ ist ein Vertrag des Transportkonvois, verfügbar nach allen drei Enden: Die Biome wiederholen sich endlos, jede Runde ist gefährlicher, und der Tiefenrekord wird im Profil gespeichert.	«Тұңғиық» — барлық үш аяқталудан кейін қолжетімді көлік конвойы келісімшарты: биомдар шексіз қайталанады, әр айналым қауіптірек, ал тереңдік рекорды профильде сақталады.	“深渊”是运输船队的合同，在解锁全部三个结局后开放：生物群系无限循环，每一轮都更加危险，深度纪录保存在存档中。
+Транспортный конвой приходит в док ежедневно на полчаса. Его событие и таймеры — на главной справа вверху; контракты: Бездна, Лавовые рифы, Защита Ядра.	The Transport Convoy arrives at the dock daily for half an hour. Its event and timers are on the main screen at the top right; contracts: Abyss, Lava Reefs, Core Defense.	Der Transportkonvoi kommt täglich für eine halbe Stunde ins Dock. Sein Ereignis und die Timer — auf der Hauptseite oben rechts; Verträge: Abgrund, Lavariffe, Kernverteidigung.	Көлік конвойы докқа күн сайын жарты сағатқа келеді. Оның оқиғасы мен таймерлері — басты беттің жоғарғы оң жағында; келісімшарттар: Тұңғиық, Лава рифтері, Ядро қорғанысы.	运输船队每天会在船坞停留半小时。它的事件与计时器显示在主界面右上角；合同：深渊、熔岩礁、核心防御。
+КОЛЕСО / PgUp PgDn — ПРОКРУТКА	WHEEL / PgUp PgDn — SCROLL	MAUSRAD / PgUp PgDn — SCROLLEN	ДОҢҒАЛАҚ / PgUp PgDn — АЙНАЛДЫРУ	滚轮 / PgUp PgDn — 滚动
+ПОНЯТНО [Esc]	GOT IT [Esc]	VERSTANDEN [Esc]	ТҮСІНІКТІ [Esc]	明白了 [Esc]
+СИСТЕМА НЕКРОПОЛИС // ПЛАНЕТА ТРИТОН // ПОЛЕВОЙ КОДЕКС 01	NECROPOLIS SYSTEM // PLANET TRITON // FIELD CODEX 01	SYSTEM NEKROPOLIS // PLANET TRITON // FELD-KODEX 01	НЕКРОПОЛИС ЖҮЙЕСІ // ТРИТОН ПЛАНЕТАСЫ // ДАЛА КОДЕКСІ 01	涅克罗波利斯系统 // 特里同行星 // 战地法典 01
+ГЛУБИННЫЙ СРЕЗ: 11 480 М // ДАВЛЕНИЕ: 114.6 МРА	DEEP SECTION: 11 480 M // PRESSURE: 114.6 MPA	TIEFENSCHNITT: 11 480 M // DRUCK: 114.6 MPA	ТЕРЕҢДІК КЕСІГІ: 11 480 М // ҚЫСЫМ: 114.6 МРА	深层剖面：11 480 米 // 压力：114.6 兆帕
+АРХИВ ЭКСПЕДИЦИИ «КАЛЛИСТО-II»	“CALLISTO-II” EXPEDITION ARCHIVE	ARCHIV DER EXPEDITION CALLISTO-II	«КАЛЛИСТО-II» ЭКСПЕДИЦИЯСЫНЫҢ МҰРАҒАТЫ	“卡利斯托-II”远征档案
+СТАТУС ИЗЛУЧЕНИЯ: АКТИВНО	RADIATION STATUS: ACTIVE	STRAHLUNGSSTATUS: AKTIV	СӘУЛЕЛЕНУ КҮЙІ: БЕЛСЕНДІ	辐射状态：活跃
+ГЛУБИНЫ ТРИТИЯ	DEPTHS OF TRITIUM	TIEFEN DES TRITIUMS	ТРИТИЙ ТЕРЕҢДІКТЕРІ	氚之深处
+// ПОГРУЖЕНИЕ	// DIVE	// TAUCHGANG	// СҮҢГУ	// 下潜
+«Технологический океанический мир, где память стала топливом, а хор — вирусом.»	“A technological ocean world where memory became fuel, and the choir — a virus.”	„Eine technologische Ozeanwelt, in der Erinnerung zu Treibstoff wurde und der Chor zu einem Virus.“	«Жад отынға, ал хор — вирусқа айналған технологиялық мұхит әлемі.»	“一个技术化的海洋世界，记忆成了燃料，合唱成了病毒。”
+ВОЙТИ В ДОК «КАЛЛИСТО-II»	ENTER THE “CALLISTO-II” DOCK	DOCK CALLISTO-II BETRETEN	«КАЛЛИСТО-II» ДОКЫНА КІРУ	进入“卡利斯托-II”船坞
+АРХИВ ГЛУБИН	DEPTHS ARCHIVE	TIEFENARCHIV	ТЕРЕҢДІК МҰРАҒАТЫ	深渊档案
+КАК ИГРАТЬ	HOW TO PLAY	SPIELANLEITUNG	ҚАЛАЙ ОЙНАУ КЕРЕК	如何游玩
+ВЫХОД	EXIT	BEENDEN	ШЫҒУ	退出
+СОБЫТИЯ	EVENTS	EREIGNISSE	ОҚИҒАЛАР	事件
+ОСТАЛОСЬ %s	REMAINING %s	NOCH %s	ҚАЛДЫ %s	剩余 %s
+ЧЕРЕЗ %s	IN %s	IN %s	%s КЕЙІН	%s 后
+ОТКРЫТЬ [B]	OPEN [B]	ÖFFNEN [B]	АШУ [B]	打开 [B]
+ОЖИДАНИЕ	WAITING	WARTEN	КҮТУ	等待中
+ЖУРНАЛ ПРОГРАММЫ «ТРИТОН»	“TRITON” PROGRAM LOG	LOGBUCH DES PROGRAMMS „TRITON“	«ТРИТОН» БАҒДАРЛАМАСЫНЫҢ ЖУРНАЛЫ	“特里同”计划日志
+ТРИТИЙ НА СКЛАДЕ: %d	TRITIUM IN STORAGE: %d	TRITIUM IM LAGER: %d	ҚОЙМАДАҒЫ ТРИТИЙ: %d	仓库中的氚：%d
+ПОГРУЖЕНИЙ: %d // ГЛУБИНА: %d / 9	DIVES: %d // DEPTH: %d / 9	TAUCHGÄNGE: %d // TIEFE: %d / 9	СҮҢГУЛЕР: %d // ТЕРЕҢДІК: %d / 9	下潜次数：%d // 深度：%d / 9
+АРХИВ: %d / 16 // КОНЦОВКИ: %d / 3	ARCHIVE: %d / 16 // ENDINGS: %d / 3	ARCHIV: %d / 16 // ENDEN: %d / 3	МҰРАҒАТ: %d / 16 // АЯҚТАЛУЛАР: %d / 3	档案：%d / 16 // 结局：%d / 3
+СТАНЦИЯ: %d%% // %s	STATION: %d%% // %s	STATION: %d%% // %s	СТАНЦИЯ: %d%% // %s	空间站：%d%% // %s
+СИГНАЛ ПЕРЕХВАЧЕН · БАЗА 02-В · СЕКТОР НЕКРОПОЛИС	SIGNAL INTERCEPTED · BASE 02-V · NECROPOLIS SECTOR	SIGNAL ABGEFANGEN · BASIS 02-V · SEKTOR NEKROPOLIS	СИГНАЛ ҰСТАЛДЫ · 02-В БАЗАСЫ · НЕКРОПОЛИС СЕКТОРЫ	信号已截获 · 基地 02-V · 死灵城扇区
+КСЕНОМОРФОЛОГИЯ / ЭКЗИСТЕНЦИАЛЬНЫЙ АНАЛИЗ · v1.0	XENOMORPHOLOGY / EXISTENTIAL ANALYSIS · v1.0	XENOMORPHOLOGIE / EXISTENZIELLE ANALYSE · v1.0	КСЕНОМОРФОЛОГИЯ / ЭКЗИСТЕНЦИАЛДЫ ТАЛДАУ · v1.0	异形形态学 / 存在主义分析 · v1.0
+F10 — ЗВУК · F11 — ПОЛНЫЙ ЭКРАН	F10 — SOUND · F11 — FULLSCREEN	F10 — TON · F11 — VOLLBILD	F10 — ДЫБЫС · F11 — ТОЛЫҚ ЭКРАН	F10 — 声音 · F11 — 全屏
+ВЫБОР ЧЕЛНОКА	SHUTTLE SELECTION	SHUTTLE-AUSWAHL	ШАТТЛДЫ ТАҢДАУ	选择潜航器
+ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // КОНТРАКТ ТРАНСПОРТНОЙ КОМПАНИИ	PORT DOCK “CALLISTO-II” // TRANSPORT COMPANY CONTRACT	HAFENDOCK „CALLISTO-II“ // VERTRAG DER TRANSPORTGESELLSCHAFT	«КАЛЛИСТО-II» ПОРТ ДОГЫ // КӨЛІК КОМПАНИЯСЫНЫҢ КЕЛІСІМШАРТЫ	港口船坞“卡利斯托-II” // 运输公司合同
+ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // ПОДГОТОВКА К ПОГРУЖЕНИЮ	PORT DOCK “CALLISTO-II” // DIVE PREPARATION	HAFENDOCK „CALLISTO-II“ // VORBEREITUNG AUF DEN TAUCHGANG	«КАЛЛИСТО-II» ПОРТ ДОГЫ // СҮҢГУГЕ ДАЙЫНДЫҚ	港口船坞“卡利斯托-II” // 下潜准备
+КОНТРАКТ: %s	CONTRACT: %s	VERTRAG: %s	КЕЛІСІМШАРТ: %s	合同：%s
+ФРАХТ: %d · НА СКЛАДЕ: %d	FREIGHT: %d · IN STORAGE: %d	FRACHT: %d · IM LAGER: %d	ЖҮК АҚЫСЫ: %d · ҚОЙМАДА: %d	运费：%d · 仓库：%d
+%02d // КЛАСС	%02d // CLASS	%02d // KLASSE	%02d // КЛАСС	%02d // 级别
+ЕЖЕДНЕВНО %s-%s ПО МЕСТНОМУ ВРЕМЕНИ	DAILY %s-%s LOCAL TIME	TÄGLICH %s-%s NACH ORTSZEIT	КҮН САЙЫН %s-%s ЖЕРГІЛІКТІ УАҚЫТ БОЙЫНША	每日 %s-%s（当地时间）
+ЧЕЛНОК ЗАКРЫТ	SHUTTLE LOCKED	SHUTTLE GESPERRT	ШАТТЛ ЖАБЫҚ	潜航器未解锁
+ОТКРОЕТСЯ: [Q] %s · [X] %s	UNLOCKS: [Q] %s · [X] %s	FREISCHALTUNG: [Q] %s · [X] %s	АШЫЛАДЫ: [Q] %s · [X] %s	解锁：[Q] %s · [X] %s
+%s Фрахт: %d трития.	%s Freight: %d tritium.	%s Fracht: %d Tritium.	%s Жүк ақысы: %d тритий.	%s 运费：%d 氚。
+«У тебя один челнок, девять секторов и один шанс услышать, что поёт в глубине. Не заставляй меня ждать ещё одну потерянную экспедицию.»	“You have one shuttle, nine sectors, and one chance to hear what sings in the deep. Don't make me wait for another lost expedition.”	„Du hast ein Shuttle, neun Sektoren und eine Chance zu hören, was in der Tiefe singt. Lass mich nicht auf eine weitere verlorene Expedition warten.“	«Сенде бір шаттл, тоғыз сектор және тереңдікте не ән салатынын естуге бір мүмкіндік бар. Мені тағы бір жоғалған экспедицияны күттірме.»	“你只有一艘潜航器、九个扇区，和一次聆听深处歌声的机会。别让我再等一场失落的远征。”
+БРИФИНГ ТРАНСПОРТНОЙ КОМПАНИИ	TRANSPORT COMPANY BRIEFING	BRIEFING DER TRANSPORTGESELLSCHAFT	КӨЛІК КОМПАНИЯСЫНЫҢ БРИФИНГІ	运输公司简报
+БРИФИНГ КАПИТАНА ТОРРЕС	CAPTAIN TORRES BRIEFING	BRIEFING VON KAPITÄN TORRES	КАПИТАН ТОРРЕСТІҢ БРИФИНГІ	托雷斯船长简报
+СЕКТОР %02d	SECTOR %02d	SEKTOR %02d	СЕКТОР %02d	扇区 %02d
+ПОДПИСАТЬ [Enter]	SIGN [Enter]	UNTERZEICHNEN [Enter]	ҚОЛ ҚОЮ [Enter]	签署 [Enter]
+НАЧАТЬ ПОГРУЖЕНИЕ [Enter]	START DIVE [Enter]	TAUCHGANG STARTEN [Enter]	СҮҢГУДІ БАСТАУ [Enter]	开始下潜 [Enter]
+НАЗАД [Esc]	BACK [Esc]	ZURÜCK [Esc]	АРТҚА [Esc]	返回 [Esc]
+ВЫБРАН: %s // ГОТОВ К СТАРТУ	SELECTED: %s // READY TO LAUNCH	GEWÄHLT: %s // STARTBEREIT	ТАҢДАЛДЫ: %s // СТАРТҚА ДАЙЫН	已选择：%s // 准备出发
+ВЫБРАН: %s // СЕКТОР 01 ЖДЁТ	SELECTED: %s // SECTOR 01 AWAITS	GEWÄHLT: %s // SEKTOR 01 WARTET	ТАҢДАЛДЫ: %s // СЕКТОР 01 КҮТІП ТҰР	已选择：%s // 扇区 01 等待中
+%d ХОДОВ	%d TURNS	%d ZÜGE	%d ЖҮРІС	%d 回合
+%d ВОЛН	%d WAVES	%d WELLEN	%d ТОЛҚЫН	%d 波
+ОРБИТАЛЬНАЯ СТАНЦИЯ «КАЛЛИСТО-II»	ORBITAL STATION “CALLISTO-II”	ORBITALSTATION „CALLISTO-II“	«КАЛЛИСТО-II» ОРБИТАЛЫҚ СТАНЦИЯСЫ	轨道空间站“卡利斯托-II”
+ПОРТОВЫЙ ДОК // ПОСЛЕДНИЙ МАЯК ЧЕЛОВЕЧЕСТВА У КРАЯ БЕЗДНЫ	PORT DOCK // HUMANITY'S LAST BEACON AT THE EDGE OF THE ABYSS	HAFENDOCK // DER LETZTE LEUCHTTURM DER MENSCHHEIT AM RAND DES ABGRUNDS	ПОРТ ДОГЫ // ТҰҢҒИЫҚ ШЕТІНДЕГІ АДАМЗАТТЫҢ СОҢҒЫ МАЯГЫ	港口船坞 // 人类在深渊边缘的最后灯塔
+ТРИТИЙ НА СКЛАДЕ	TRITIUM IN STORAGE	TRITIUM IM LAGER	ҚОЙМАДАҒЫ ТРИТИЙ	仓库中的氚
+МОДЕРНИЗАЦИЯ ЧЕЛНОКА	SHUTTLE UPGRADES	SHUTTLE-MODERNISIERUNG	ШАТТЛДЫ ЖАҢҒЫРТУ	潜航器升级
+1–7 — ПОКУПКА · R — РЕМОНТ · ←→ — ЧЕЛНОК	1–7 — BUY · R — REPAIR · ←→ — SHUTTLE	1–7 — KAUF · R — REPARATUR · ←→ — SHUTTLE	1–7 — САТЫП АЛУ · R — ЖӨНДЕУ · ←→ — ШАТТЛ	1–7 — 购买 · R — 维修 · ←→ — 潜航器
+ЗАКРЫТ	LOCKED	GESPERRT	ЖАБЫҚ	未解锁
+УР. %d	LV. %d	STUFE %d	ДЕҢГЕЙ %d	等级 %d
+УР. %d / %d	LV. %d / %d	STUFE %d / %d	ДЕҢГЕЙ %d / %d	等级 %d / %d
+ЗАКРЫТО	LOCKED	GESPERRT	ЖАБЫҚ	未解锁
+МАКС.	MAX.	MAX.	МАКС.	满级
+КУПИТЬ %d	BUY %d	KAUFEN %d	САТЫП АЛУ %d	购买 %d
+СОСТОЯНИЕ СТАНЦИИ	STATION CONDITION	STATIONSZUSTAND	СТАНЦИЯ КҮЙІ	空间站状态
+ЦЕЛОСТНОСТЬ %d%%	INTEGRITY %d%%	INTEGRITÄT %d%%	ТҰТАСТЫҚ %d%%	完整度 %d%%
+ЭФФЕКТ: +%d К ЗАПАСУ КИСЛОРОДА	EFFECT: +%d TO OXYGEN RESERVE	EFFEKT: +%d ZUM SAUERSTOFFVORRAT	ӘСЕР: ОТТЕГІ ҚОРЫНА +%d	效果：氧气储备 +%d
+ЭФФЕКТ: БЕЗ ШТРАФОВ И БОНУСОВ	EFFECT: NO PENALTIES OR BONUSES	EFFEKT: KEINE ABZÜGE UND BONI	ӘСЕР: АЙЫППҰЛСЫЗ ЖӘНЕ БОНУССЫЗ	效果：无惩罚与加成
+ЭФФЕКТ: −%d КИСЛОРОДА · −%d ЭНЕРГИИ	EFFECT: −%d OXYGEN · −%d ENERGY	EFFEKT: −%d SAUERSTOFF · −%d ENERGIE	ӘСЕР: −%d ОТТЕГІ · −%d ЭНЕРГИЯ	效果：氧气 −%d · 能量 −%d
+СТАНЦИЯ УНИЧТОЖЕНА	STATION DESTROYED	STATION ZERSTÖRT	СТАНЦИЯ ҚИРАТЫЛДЫ	空间站已毁灭
+БЕЗ РЕМОНТА СЛЕДУЮЩИЙ СПУСК МОЖЕТ СТАТЬ ПОСЛЕДНИМ	WITHOUT REPAIR, THE NEXT DIVE MAY BE THE LAST	OHNE REPARATUR KANN DER NÄCHSTE ABSTIEG DER LETZTE SEIN	ЖӨНДЕУСІЗ КЕЛЕСІ СҮҢГУ СОҢҒЫ БОЛУЫ МҮМКІН	不维修，下次下潜可能就是最后一次
+ИЗНОС: %d + ГЛУБИНА (%d–%d) · ГИБЕЛЬ +%d	WEAR: %d + DEPTH (%d–%d) · DEATH +%d	VERSCHLEISS: %d + TIEFE (%d–%d) · TOD +%d	ТОЗУ: %d + ТЕРЕҢДІК (%d–%d) · ҚАЗА +%d	损耗：%d + 深度（%d–%d） · 损毁 +%d
+ЦЕЛОСТНОСТЬ 100%	INTEGRITY 100%	INTEGRITÄT 100%	ТҰТАСТЫҚ 100%	完整度 100%
+НУЖНО %d ТРИТИЯ	NEED %d TRITIUM	BENÖTIGT %d TRITIUM	ҚАЖЕТ %d ТРИТИЙ	需要 %d 氚
+РЕМОНТ +%d · %d ТРИТИЯ	REPAIR +%d · %d TRITIUM	REPARATUR +%d · %d TRITIUM	ЖӨНДЕУ +%d · %d ТРИТИЙ	维修 +%d · %d 氚
+%d ТРИТИЯ = +1%% · [R]	%d TRITIUM = +1%% · [R]	%d TRITIUM = +1%% · [R]	%d ТРИТИЙ = +1%% · [R]	%d 氚 = +1%% · [R]
+АРХИВ И СТАТИСТИКА	ARCHIVE & STATISTICS	ARCHIV UND STATISTIK	МҰРАҒАТ ЖӘНЕ СТАТИСТИКА	档案与统计
+ХРОНИКИ И'ТАРРОВ	I'TARR CHRONICLES	CHRONIKEN DER I'TARR	И'ТАРРЛАР ШЕЖІРЕЛЕРІ	伊塔尔编年史
+БЕСТИАРИЙ	BESTIARY	BESTIARIUM	БЕСТИАРИЙ	生物图鉴
+КОНЦОВКИ	ENDINGS	ENDEN	АЯҚТАЛУЛАР	结局
+ПОГРУЖЕНИЙ: %d · ПОБЕД: %d · ГЛУБИНА: %d / 9	DIVES: %d · WINS: %d · DEPTH: %d / 9	TAUCHGÄNGE: %d · SIEGE: %d · TIEFE: %d / 9	СҮҢГУЛЕР: %d · ЖЕҢІСТЕР: %d · ТЕРЕҢДІК: %d / 9	下潜次数：%d · 胜利：%d · 深度：%d / 9
+ВСЕГО ВЫНЕСЕНО: %d ТРИТИЯ	TOTAL EXTRACTED: %d TRITIUM	INSGESAMT GEBORGEN: %d TRITIUM	БАРЛЫҒЫ ШЫҒАРЫЛДЫ: %d ТРИТИЙ	累计带出：%d 氚
+УМЕНИЯ ЧЕЛНОКА	SHUTTLE ABILITIES	SHUTTLE-FÄHIGKEITEN	ШАТТЛ ҚАБІЛЕТТЕРІ	潜航器技能
+УР. %d / 3	LV. %d / 3	STUFE %d / 3	ДЕҢГЕЙ %d / 3	等级 %d / 3
+НОВОЕ ПОГРУЖЕНИЕ [Enter]	NEW DIVE [Enter]	NEUER TAUCHGANG [Enter]	ЖАҢА СҮҢГУ [Enter]	新的下潜 [Enter]
+АРХИВ [A]	ARCHIVE [A]	ARCHIV [A]	МҰРАҒАТ [A]	档案 [A]
+В МЕНЮ [Esc]	TO MENU [Esc]	ZUM MENÜ [Esc]	МӘЗІРГЕ [Esc]	返回菜单 [Esc]
+СОВЕТ	TIP	TIPP	КЕҢЕС	提示
+Улучшения покупаются отдельно для каждого челнока. [Q] и [X] зависят от выбранного корпуса.	Upgrades are purchased separately for each shuttle. [Q] and [X] depend on the selected hull.	Verbesserungen werden für jedes Shuttle separat gekauft. [Q] und [X] hängen von der gewählten Hülle ab.	Жақсартулар әр шаттлға бөлек сатып алынады. [Q] және [X] таңдалған корпусқа байланысты.	升级需为每艘潜航器单独购买。[Q] 与 [X] 取决于所选船体。
+СЛЕДУЮЩЕЕ ПРИБЫТИЕ ЧЕРЕЗ %s	NEXT ARRIVAL IN %s	NÄCHSTE ANKUNFT IN %s	КЕЛЕСІ КЕЛУ %s КЕЙІН	下次抵达：%s 后
+ФРАХТ СПИСЫВАЕТСЯ ПРИ СТАРТЕ	FREIGHT IS CHARGED AT LAUNCH	FRACHT WIRD BEIM START ABGEBUCHT	ЖҮК АҚЫСЫ СТАРТТА ЕСЕПТЕН ШЫҒАРЫЛАДЫ	运费在出发时扣除
+КОНТРАКТ %02d	CONTRACT %02d	VERTRAG %02d	КЕЛІСІМШАРТ %02d	合同 %02d
+ФРАХТ %d	FREIGHT %d	FRACHT %d	ЖҮК АҚЫСЫ %d	运费 %d
+ЦЕЛЬ	OBJECTIVE	ZIEL	МАҚСАТ	目标
+УСЛОВИЕ ВЫПОЛНЕНО	CONDITION MET	BEDINGUNG ERFÜLLT	ШАРТ ОРЫНДАЛДЫ	条件已满足
+ЗАКРЫТО: %s (%d / %d)	LOCKED: %s (%d / %d)	GESPERRT: %s (%d / %d)	ЖАБЫҚ: %s (%d / %d)	未解锁：%s（%d / %d）
+РЕКОРД	RECORD	REKORD	РЕКОРД	纪录
+КОНВОЙ УШЁЛ	CONVOY GONE	KONVOI ABGEFAHREN	КОНВОЙ КЕТТІ	船队已离开
+ПОДПИСАТЬ [%d]	SIGN [%d]	UNTERZEICHNEN [%d]	ҚОЛ ҚОЮ [%d]	签署 [%d]
+1–3 / ЛКМ — выбрать контракт	1–3 / LMB — select contract	1–3 / LMT — Vertrag wählen	1–3 / сол батырма — келісімшарт таңдау	1–3 / 左键 — 选择合同
+УЛИКИ, ЗАПИСИ И ОБИТАТЕЛИ ТРИТОНА	CLUES, RECORDS, AND INHABITANTS OF TRITON	SPUREN, AUFZEICHNUNGEN UND BEWOHNER TRITONS	ТРИТОННЫҢ ДӘЛЕЛДЕРІ, ЖАЗБАЛАРЫ ЖӘНЕ ТҰРҒЫНДАРЫ	特里同的线索、记录与居民
+ХРОНИКИ И'ТАРРОВ  %d/16	I'TARR CHRONICLES  %d/16	CHRONIKEN DER I'TARR  %d/16	И'ТАРРЛАР ШЕЖІРЕЛЕРІ  %d/16	伊塔尔编年史  %d/16
+БЕСТИАРИЙ  %d/%d	BESTIARY  %d/%d	BESTIARIUM  %d/%d	БЕСТИАРИЙ  %d/%d	生物图鉴  %d/%d
+НАЗАД	BACK	ZURÜCK	АРТҚА	返回
+ФРАГМЕНТ НЕ РАСШИФРОВАН	FRAGMENT UNDECRYPTED	FRAGMENT NICHT ENTSCHLÜSSELT	ФРАГМЕНТ ШИФРДАН ШЫҒАРЫЛМАДЫ	片段未解密
+ОРГАНИЗМ НЕ ОБНАРУЖЕН	NO ORGANISM DETECTED	KEIN ORGANISMUS ENTDECKT	ОРГАНИЗМ ТАБЫЛМАДЫ	未发现生物体
+РЫВОК: ЛКМ ПО КЛЕТКЕ · КЛАВИШИ НАПРАВЛЕНИЯ · ESC — ОТМЕНА	DASH: LMB ON A CELL · ARROW KEYS · ESC — CANCEL	SPRUNG: LMT AUF FELD · PFEILTASTEN · ESC — ABBRUCH	СЕКІРІС: ҰЯҒА СОЛ БАТЫРМАМЕН · БАҒЫТ ПЕРНЕЛЕРІ · ESC — БАС ТАРТУ	冲刺：左键点击格子 · 方向键 · ESC — 取消
+ТЕРМОЗАЛП: ЛКМ ПО НАПРАВЛЕНИЮ · КЛАВИШИ · ESC — ОТМЕНА	THERMAL SALVO: LMB TO AIM · ARROW KEYS · ESC — CANCEL	THERMOSALVE: LMT AUF RICHTUNG · TASTEN · ESC — ABBRUCH	ТЕРМОЗАЛП: БАҒЫТҚА СОЛ БАТЫРМАМЕН · ПЕРНЕЛЕР · ESC — БАС ТАРТУ	热能齐射：左键点击方向 · 方向键 · ESC — 取消
+ГАРПУН ПУСТОТЫ: ЛКМ ПО ЛИНИИ · КЛАВИШИ · ESC — ОТМЕНА	VOID HARPOON: LMB ALONG A LINE · ARROW KEYS · ESC — CANCEL	LEEREHARPUNE: LMT AUF LINIE · TASTEN · ESC — ABBRUCH	ҚУЫС ГАРПУНЫ: СЫЗЫҚҚА СОЛ БАТЫРМАМЕН · ПЕРНЕЛЕР · ESC — БАС ТАРТУ	虚空鱼叉：左键点击直线 · 方向键 · ESC — 取消
+ГАРПУН: ЛКМ ПО ЦЕЛИ · КЛАВИШИ НАПРАВЛЕНИЯ · ESC — ОТМЕНА	HARPOON: LMB ON A TARGET · ARROW KEYS · ESC — CANCEL	HARPUNE: LMT AUF ZIEL · PFEILTASTEN · ESC — ABBRUCH	ГАРПУН: НЫСАНАҒА СОЛ БАТЫРМАМЕН · БАҒЫТ ПЕРНЕЛЕРІ · ESC — БАС ТАРТУ	鱼叉：左键点击目标 · 方向键 · ESC — 取消
+ТУРЕЛЬ: ЛКМ ПО КЛЕТКЕ У ЯДРА · ESC — ОТМЕНА	TURRET: LMB ON A CELL NEAR THE CORE · ESC — CANCEL	GESCHÜTZ: LMT AUF FELD AM KERN · ESC — ABBRUCH	МҰНАРА: ЯДРО ЖАНЫНДАҒЫ ҰЯҒА СОЛ БАТЫРМАМЕН · ESC — БАС ТАРТУ	炮塔：左键点击核心旁的格子 · ESC — 取消
+E — ПОГРУЗИТЬСЯ В СЛЕДУЮЩИЙ СЕКТОР	E — DIVE TO THE NEXT SECTOR	E — IN DEN NÄCHSTEN SEKTOR TAUCHEN	E — КЕЛЕСІ СЕКТОРҒА СҮҢГУ	E — 下潜至下一扇区
+E — РАСШИФРОВАТЬ ТЕРМИНАЛ	E — DECRYPT TERMINAL	E — TERMINAL ENTSCHLÜSSELN	E — ТЕРМИНАЛДЫ ШИФРДАН ШЫҒАРУ	E — 解密终端
+E — ВДОХНУТЬ КИСЛОРОД (+%d)	E — INHALE OXYGEN (+%d)	E — SAUERSTOFF EINATMEN (+%d)	E — ОТТЕГІН ЖҰТУ (+%d)	E — 吸入氧气 (+%d)
+ВОЗДУШНЫЙ КАРМАН · РЕЗЕРВУАР ПОЛОН	AIR POCKET · TANK FULL	LUFTTASCHE · RESERVOIR VOLL	АУА ҚАЛТАСЫ · РЕЗЕРВУАР ТОЛЫ	气穴 · 储气罐已满
+СЕРДЦЕ ТРИТОНА ЗАБЛОКИРОВАНО	HEART OF TRITON LOCKED	HERZ DES TRITON BLOCKIERT	ТРИТОН ЖҮРЕГІ БЛОКТАЛҒАН	特里同之心已锁定
+E — АКТИВИРОВАТЬ СЕРДЦЕ ТРИТОНА	E — ACTIVATE THE HEART OF TRITON	E — HERZ DES TRITON AKTIVIEREN	E — ТРИТОН ЖҮРЕГІН ІСКЕ ҚОСУ	E — 激活特里同之心
+СЕКТОР %02d / 09	SECTOR %02d / 09	SEKTOR %02d / 09	СЕКТОР %02d / 09	扇区 %02d / 09
+СЕКТОР %02d · БЕЗДНА	SECTOR %02d · ABYSS	SEKTOR %02d · ABGRUND	СЕКТОР %02d · ТҰҢҒИЫҚ	扇区 %02d · 深渊
+ГЛУБИНА %s	DEPTH %s	TIEFE %s	ТЕРЕҢДІК %s	深度 %s
+ЛАВА ЧЕРЕЗ %d ХОДОВ	LAVA IN %d TURNS	LAVA IN %d ZÜGEN	ЛАВА %d ЖҮРІСТЕН КЕЙІН	熔岩：%d 回合后
+ХОДОВ: %d · РЕКОРД: %d	TURNS: %d · RECORD: %d	ZÜGE: %d · REKORD: %d	ЖҮРІС: %d · РЕКОРД: %d	回合：%d · 纪录：%d
+ЯДРО: %d / %d	CORE: %d / %d	KERN: %d / %d	ЯДРО: %d / %d	核心：%d / %d
+ВОЛНА %d · ВРАГОВ: %d	WAVE %d · ENEMIES: %d	WELLE %d · GEGNER: %d	ТОЛҚЫН %d · ЖАУЛАР: %d	第 %d 波 · 敌人：%d
+СЛЕД. ВОЛНА ЧЕРЕЗ %d ХОДОВ	NEXT WAVE IN %d TURNS	NÄCHSTE WELLE IN %d ZÜGEN	КЕЛЕСІ ТОЛҚЫН %d ЖҮРІСТЕН КЕЙІН	下一波：%d 回合后
+КД %d	CD %d	CD %d	КД %d	冷却 %d
+%d ЭН	%d EN	%d EN	%d ЭН	%d 能量
+ГОТОВ	READY	BEREIT	ДАЙЫН	就绪
+Уходите вправо от лавы. Всплытие — 70% груза.	Head right, away from the lava. Ascent — 70% of the cargo.	Weich nach rechts, weg von der Lava. Auftauchen — 70% der Fracht.	Лавадан оңға қарай кетіңіз. Бетке шығу — жүктің 70%-ы.	向右避开熔岩。上浮 — 70% 货物。
+Бур — шаг в стену. Тритий — на турели [4/5].	Drill — step into a wall. Tritium — on turrets [4/5].	Bohrer — ein Schritt in die Wand. Tritium — für Geschütze [4/5].	Бұрғы — қабырғаға қадам. Тритий — мұнараларға [4/5].	钻头 — 向墙壁前进一格。氚 — 用于炮塔 [4/5]。
+Победите Пожирателя и активируйте Сердце (E).	Defeat the Devourer and activate the Heart (E).	Besiege den Tiefenverschlinger und aktiviere das Herz (E).	Тұңғиық жұтқыншағын жеңіп, Жүректі іске қосыңыз (E).	击败深渊吞噬者并激活特里同之心 (E)。
+Сердце Тритона открыто. Активируйте его (E).	The Heart of Triton is open. Activate it (E).	Das Herz des Triton ist offen. Aktiviere es (E).	Тритон жүрегі ашық. Оны іске қосыңыз (E).	特里同之心已开启。激活它 (E)。
+Найдите разлом и спуститесь глубже (E).	Find the rift and descend deeper (E).	Finde den Riss und steige tiefer hinab (E).	Жарықты тауып, тереңірек сүңгіңіз (E).	找到裂隙并继续下潜 (E)。
+СОНАР: %s   РАЗРЯД: %s	SONAR: %s   DISCHARGE: %s	SONAR: %s   ENTLADUNG: %s	СОНАР: %s   РАЗРЯД: %s	声呐：%s   放电：%s
+ГАРПУН	HARPOON	HARPUNE	ГАРПУН	鱼叉
+ДУГА	ARC	LICHTBOGEN	ДОҒА	电弧
+ЖУРНАЛ	LOG	LOGBUCH	ЖУРНАЛ	日志
+ — ШАГ · 	 — MOVE · 	 — SCHRITT · 	 — ҚАДАМ · 	 — 移动 · 
+ — ГАРПУН · 	 — HARPOON · 	 — HARPUNE · 	 — ГАРПУН · 	 — 鱼叉 · 
+ — СОНАР · 	 — SONAR · 	 — SONAR · 	 — СОНАР · 	 — 声呐 · 
+ — РАЗРЯД · 	 — DISCHARGE · 	 — ENTLADUNG · 	 — РАЗРЯД · 	 — 放电 · 
+ — УМЕНИЕ · 	 — ABILITY · 	 — FÄHIGKEIT · 	 — ҚАБІЛЕТ · 	 — 技能 · 
+ — УЛЬТИМАТИВ	 — ULTIMATE	 — ULTIMATIV	 — УЛЬТИМАТИВ	 — 终极技能
+ — ТУРЕЛИ · 	 — TURRETS · 	 — GESCHÜTZE · 	 — МҰНАРАЛАР · 	 — 炮塔 · 
+ — МОДУЛИ · 	 — MODULES · 	 — MODULE · 	 — МОДУЛЬДЕР · 	 — 模块 · 
+ — ДЕЙСТВИЕ · 	 — ACTION · 	 — AKTION · 	 — ӘРЕКЕТ · 	 — 行动 · 
+ — КАРТА · 	 — MAP · 	 — KARTE · 	 — КАРТА · 	 — 地图 · 
+ — ПАУЗА	 — PAUSE	 — PAUSE	 — ПАУЗА	 — 暂停
+ — ЖДАТЬ · 	 — WAIT · 	 — WARTEN · 	 — КҮТУ · 	 — 等待 · 
+СЕКТОР %02d / 09 · %s	SECTOR %02d / 09 · %s	SEKTOR %02d / 09 · %s	СЕКТОР %02d / 09 · %s	扇区 %02d / 09 · %s
+СЕКТОР %02d · БЕЗДНА · %s	SECTOR %02d · ABYSS · %s	SEKTOR %02d · ABGRUND · %s	СЕКТОР %02d · ТҰҢҒИЫҚ · %s	扇区 %02d · 深渊 · %s
+ЛАВОВЫЕ РИФЫ · ХОД %d	LAVA REEFS · TURN %d	LAVARRIFFE · ZUG %d	ЛАВА РИФТЕРІ · ЖҮРІС %d	熔岩礁 · 回合 %d
+ЗАЩИТА ЯДРА · ВОЛНА %d	CORE DEFENSE · WAVE %d	KERNVERTEIDIGUNG · WELLE %d	ЯДРО ҚОРҒАНЫСЫ · ТОЛҚЫН %d	核心防御 · 第 %d 波
+ЗАЩИТА ЯДРА · ПОДГОТОВКА	CORE DEFENSE · PREPARATION	KERNVERTEIDIGUNG · VORBEREITUNG	ЯДРО ҚОРҒАНЫСЫ · ДАЙЫНДЫҚ	核心防御 · 准备中
+КОРПУС	HULL	HÜLLE	КОРПУС	船体
+КИСЛОРОД	OXYGEN	SAUERSTOFF	ОТТЕГІ	氧气
+ЭНЕРГИЯ	ENERGY	ENERGIE	ЭНЕРГИЯ	能量
+ТРИТИЙ	TRITIUM	TRITIUM	ТРИТИЙ	氚
+ГИПОКСИЯ %d%%	HYPOXIA %d%%	HYPOXIE %d%%	ГИПОКСИЯ %d%%	缺氧 %d%%
+ЩИТ %d	SHIELD %d	SCHILD %d	ҚАЛҚАН %d	护盾 %d
+ТЕНЬ %d	SHADOW %d	SCHATTEN %d	КӨЛЕҢКЕ %d	暗影 %d
+СИМБИОЗ %d	SYMBIOSIS %d	SYMBIOSE %d	СИМБИОЗ %d	共生 %d
+ЯД %d	POISON %d	GIFT %d	У %d	中毒 %d
+СТРАХ %d	FEAR %d	ANGST %d	ҚОРҚЫНЫШ %d	恐惧 %d
+ТЕМНОТА %d	DARKNESS %d	DUNKELHEIT %d	ҚАРАҢҒЫЛЫҚ %d	黑暗 %d
+СОНАР %d	SONAR %d	SONAR %d	СОНАР %d	声呐 %d
+[Q] %s · ур. %d / 3	[Q] %s · LV. %d / 3	[Q] %s · Stufe %d / 3	[Q] %s · деңгей %d / 3	[Q] %s · 等级 %d / 3
+\nНагрузка: −%d кислорода.	\nStrain: −%d oxygen.	\nBelastung: −%d Sauerstoff.	\nЖүктеме: −%d оттегі.	\n负荷：氧气 −%d。
+[X] %s · ур. %d / 3	[X] %s · LV. %d / 3	[X] %s · Stufe %d / 3	[X] %s · деңгей %d / 3	[X] %s · 等级 %d / 3
+\nЗаряд: %d / %d.\nНагрузка: −%d кислорода.	\nCharge: %d / %d.\nStrain: −%d oxygen.	\nLadung: %d / %d.\nBelastung: −%d Sauerstoff.	\nЗаряд: %d / %d.\nЖүктеме: −%d оттегі.	\n充能：%d / %d。\n负荷：氧气 −%d。
+ПРОТОКОЛ СТАНЦИИ // АВАРИЯ	STATION PROTOCOL // EMERGENCY	STATIONSPROTOKOLL // HAVARIE	СТАНЦИЯ ПРОТОКОЛЫ // АПАТ	空间站协议 // 事故
+ПРОТОКОЛ ПОГРУЖЕНИЯ // ЗАВЕРШЁН	DIVE PROTOCOL // COMPLETE	TAUCHGANGSPROTOKOLL // ABGESCHLOSSEN	СҮҢГУ ПРОТОКОЛЫ // АЯҚТАЛДЫ	下潜协议 // 已完成
+ПРОТОКОЛ КОНТРАКТА // ЗАВЕРШЁН	CONTRACT PROTOCOL // COMPLETE	VERTRAGSPROTOKOLL // ABGESCHLOSSEN	КЕЛІСІМШАРТ ПРОТОКОЛЫ // АЯҚТАЛДЫ	合同协议 // 已完成
+СЕКТОР БЕЗДНЫ	SECTOR OF THE ABYSS	ABGRUNDSEKTOR	ТҰҢҒИЫҚ СЕКТОРЫ	深渊扇区
+ТРИТИЙ В ТРЮМЕ	TRITIUM IN HOLD	TRITIUM IM FRACHTRAUM	ТРЮМДЕГІ ТРИТИЙ	货舱中的氚
+ВЫНЕСЕНО НА БАЗУ	BROUGHT TO BASE	ZUR BASIS GEBORGEN	БАЗАҒА ШЫҒАРЫЛДЫ	已带回基地
+ХОДОВ	TURNS	ZÜGE	ЖҮРІС	回合数
+ПОВЕРЖЕНО ВРАГОВ	ENEMIES DEFEATED	BESIEGTE GEGNER	ЖЕҢІЛГЕН ЖАУЛАР	击败敌人
+РЕКОРД БЕЗДНЫ	ABYSS RECORD	ABGRUND-REKORD	ТҰҢҒИЫҚ РЕКОРДЫ	深渊纪录
+ХОДОВ ВЫЖИТО	TURNS SURVIVED	ÜBERLEBTE ZÜGE	ШЫДАЛҒАН ЖҮРІС	存活回合
+ХРОНИК ОТКРЫТО	CHRONICLES UNLOCKED	CHRONIKEN FREIGESCHALTET	АШЫЛҒАН ШЕЖІРЕ	已解锁编年史
+РЕКОРД РИФОВ	REEF RECORD	RIFF-REKORD	РИФТЕР РЕКОРДЫ	礁区纪录
+ВОЛН ОТБИТО	WAVES REPELLED	WELLEN ABGEWEHRT	ТОЙТАРЫЛҒАН ТОЛҚЫН	击退波次
+РЕКОРД ВОЛН	WAVE RECORD	WELLENREKORD	ТОЛҚЫН РЕКОРДЫ	波次纪录
+СЕКТОР	SECTOR	SEKTOR	СЕКТОР	扇区
+ВЕСЬ ПРОГРЕСС СТЁРТ	ALL PROGRESS ERASED	GESAMTER FORTSCHRITT GELÖSCHT	БАРЛЫҚ ПРОГРЕСС ЖОЙЫЛДЫ	所有进度已清除
+ТРИТИЙ · УЛУЧШЕНИЯ · ХРОНИКИ · БЕСТИАРИЙ · КОНЦОВКИ · КОНТРАКТЫ · РЕКОРДЫ	TRITIUM · UPGRADES · CHRONICLES · BESTIARY · ENDINGS · CONTRACTS · RECORDS	TRITIUM · VERBESSERUNGEN · CHRONIKEN · BESTIARIUM · ENDEN · VERTRÄGE · REKORDE	ТРИТИЙ · ЖАҚСАРТУЛАР · ШЕЖІРЕЛЕР · БЕСТИАРИЙ · АЯҚТАЛУЛАР · КЕЛІСІМШАРТТАР · РЕКОРДТАР	氚 · 升级 · 编年史 · 生物图鉴 · 结局 · 合同 · 纪录
+НАЧАТЬ ЗАНОВО [Enter]	START OVER [Enter]	NEU STARTEN [Enter]	ҚАЙТАДАН БАСТАУ [Enter]	重新开始 [Enter]
+В ДОК «КАЛЛИСТО-II» [Enter]	TO DOCK “CALLISTO-II” [Enter]	ZUM DOCK „CALLISTO-II“ [Enter]	«КАЛЛИСТО-II» ДОГЫНА [Enter]	前往船坞“卡利斯托-II” [Enter]
+ПАУЗА	PAUSE	PAUSE	ПАУЗА	暂停
+СИСТЕМЫ ЧЕЛНОКА ЗАМЕРЛИ	SHUTTLE SYSTEMS FROZEN	SHUTTLE-SYSTEME ERSTARRT	ШАТТЛ ЖҮЙЕЛЕРІ ТОҚТАП ҚАЛДЫ	潜航器系统已冻结
+F — ГАРПУН · G — СОНАР · R — РАЗРЯД	F — HARPOON · G — SONAR · R — DISCHARGE	F — HARPUNE · G — SONAR · R — ENTLADUNG	F — ГАРПУН · G — СОНАР · R — РАЗРЯД	F — 鱼叉 · G — 声呐 · R — 放电
+Q — УМЕНИЕ ЧЕЛНКА · X — УЛЬТИМАТИВ	Q — SHUTTLE ABILITY · X — ULTIMATE	Q — SHUTTLE-FÄHIGKEIT · X — ULTIMATIV	Q — ШАТТЛ ҚАБІЛЕТІ · X — УЛЬТИМАТИВ	Q — 潜航器技能 · X — 终极技能
+E — ДЕЙСТВИЕ · 1–3 — МОДУЛИ · SPACE — ЖДАТЬ	E — ACTION · 1–3 — MODULES · SPACE — WAIT	E — AKTION · 1–3 — MODULE · SPACE — WARTEN	E — ӘРЕКЕТ · 1–3 — МОДУЛЬДЕР · SPACE — КҮТУ	E — 行动 · 1–3 — 模块 · SPACE — 等待
+M — КАРТА СЕКТОРА	M — SECTOR MAP	M — SEKTORKARTE	M — СЕКТОР КАРТАСЫ	M — 扇区地图
+A — ЭКСТРЕННОЕ ВСПЛЫТИЕ (70% ГРУЗА).	A — EMERGENCY ASCENT (70% OF CARGO).	A — NOTAUFTAUCHEN (70% DER FRACHT).	A — ШҰҒЫЛ БЕТКЕ ШЫҒУ (ЖҮКТІҢ 70%-Ы).	A — 紧急上浮 (70% 货物)。
+ПРОДОЛЖИТЬ [Esc]	RESUME [Esc]	FORTSETZEN [Esc]	ЖАЛҒАСТЫРУ [Esc]	继续 [Esc]
+ЭКСТРЕННОЕ ВСПЛЫТИЕ · 70%	EMERGENCY ASCENT · 70%	NOTAUFTAUCHEN · 70%	ШҰҒЫЛ БЕТКЕ ШЫҒУ · 70%	紧急上浮 · 70%
+Будет вынесено: %d из %d трития. Погружение завершится.	You will extract: %d of %d tritium. The dive will end.	Geborgen werden: %d von %d Tritium. Der Tauchgang endet.	Бетке шығарылады: %d / %d тритий. Сүңгу аяқталады.	将带回：%d / %d 氚。下潜将结束。
+Экстренное всплытие сохранит 70% груза, но оборвёт спуск.	Emergency ascent keeps 70% of the cargo but cuts the dive short.	Notauftauchen bewahrt 70% der Fracht, bricht aber den Abstieg ab.	Шұғыл бетке шығу жүктің 70%-ын сақтайды, бірақ сүңгуді үзеді.	紧急上浮将保留 70% 货物，但会中断下潜。
+Экстренное всплытие сохранит 70% груза и завершит контракт.	Emergency ascent keeps 70% of the cargo and ends the contract.	Notauftauchen bewahrt 70% der Fracht und beendet den Vertrag.	Шұғыл бетке шығу жүктің 70%-ын сақтап, келісімшартты аяқтайды.	紧急上浮将保留 70% 货物并完成合同。
+Экстренное всплытие сохранит 70% груза и оборвёт оборону Ядра.	Emergency ascent keeps 70% of the cargo and cuts the Core defense short.	Notauftauchen bewahrt 70% der Fracht und bricht die Kernverteidigung ab.	Шұғыл бетке шығу жүктің 70%-ын сақтап, Ядро қорғанысын үзеді.	紧急上浮将保留 70% 货物，但会中断核心防御。
+Экстренное всплытие — безопасный выход, но Ядро Тритона останется недостижимым.	Emergency ascent — a safe exit, but the Core of Triton will remain out of reach.	Notauftauchen — ein sicherer Ausweg, doch der Kern des Triton wird unerreichbar bleiben.	Шұғыл бетке шығу — қауіпсіз шығыс, бірақ Тритон ядросы қолжетімсіз болып қалады.	紧急上浮 — 安全出口，但特里同核心将无法到达。
+КАРТА СЕКТОРА	SECTOR MAP	SEKTORKARTE	СЕКТОР КАРТАСЫ	扇区地图
+СЕКТОР %02d · %s · БЕЗДНА	SECTOR %02d · %s · ABYSS	SEKTOR %02d · %s · ABGRUND	СЕКТОР %02d · %s · ТҰҢҒИЫҚ	扇区 %02d · %s · 深渊
+ЛАВОВЫЕ РИФЫ · %s	LAVA REEFS · %s	LAVARRIFFE · %s	ЛАВА РИФТЕРІ · %s	熔岩礁 · %s
+ЗАЩИТА ЯДРА · %s	CORE DEFENSE · %s	KERNVERTEIDIGUNG · %s	ЯДРО ҚОРҒАНЫСЫ · %s	核心防御 · %s
+СЕКТОР %02d · %s · %s	SECTOR %02d · %s · %s	SEKTOR %02d · %s · %s	СЕКТОР %02d · %s · %s	扇区 %02d · %s · %s
+ЗЕРНО %08X · %s	SEED %08X · %s	SEED %08X · %s	ТҰҚЫМ %08X · %s	种子 %08X · %s
+ПИЛОТ	PILOT	PILOT	ПИЛОТ	驾驶员
+ВРАГИ	ENEMIES	GEGNER	ЖАУЛАР	敌人
+ТЕРМИНАЛ	TERMINAL	TERMINAL	ТЕРМИНАЛ	终端
+РАЗЛОМ	RIFT	RISS	ЖАРЫҚ	裂隙
+ЯДРО	CORE	KERN	ЯДРО	核心
+КИСЛОТА	ACID	SÄURE	ҚЫШҚЫЛ	酸液
+ВОДА	WATER	WASSER	СУ	水
+ВОЗДУХ	AIR	LUFT	АУА	空气
+ЗАКРЫТЬ [M]	CLOSE [M]	SCHLIESSEN [M]	ЖАБУ [M]	关闭 [M]
+РАСШИФРОВАННЫЙ ФРАГМЕНТ	DECRYPTED FRAGMENT	ENTSCHLÜSSELTES FRAGMENT	ШИФРДАН ШЫҒАРЫЛҒАН ФРАГМЕНТ	已解密片段
+ЗАКРЫТЬ [E]	CLOSE [E]	SCHLIESSEN [E]	ЖАБУ [E]	关闭 [E]
+СЕРДЦЕ ТРИТОНА	HEART OF TRITON	HERZ DES TRITON	ТРИТОН ЖҮРЕГІ	特里同之心
+ПОСЛЕДНИЙ ВЫБОР	FINAL CHOICE	LETZTE WAHL	СОҢҒЫ ТАҢДАУ	最后的选择
+Ядро пульсирует в такт вашему пульсу. Три пути — и ни один не обещает тишины.	The Core pulses in time with your heartbeat. Three paths — and none promises silence.	Der Kern pulsiert im Takt deines Pulses. Drei Wege — und keiner verspricht Stille.	Ядро сіздің тамыр соғысыңызбен үндес пульс соғады. Үш жол — және ешқайсысы тыныштық уәде етпейді.	核心随你的脉搏搏动。三条道路 — 无一承诺宁静。
+ДОСТУПНО · %s	AVAILABLE · %s	VERFÜGBAR · %s	ҚОЛЖЕТІМДІ · %s	可用 · %s
+НЕДОСТУПНО · %s	UNAVAILABLE · %s	NICHT VERFÜGBAR · %s	ҚОЛЖЕТІМСІЗ · %s	不可用 · %s
+ВЫНЕСЕТЕ %d%%	YOU WILL EXTRACT %d%%	DU BIRGST %d%%	ШЫҒАРАСЫЗ %d%%	将带回 %d%%
+ВЫБОР ОТКРЫТ	CHOICE OPEN	WAHL OFFEN	ТАҢДАУ АШЫҚ	选择已开启
+УСЛОВИЕ НЕ ВЫПОЛНЕНО	CONDITION NOT MET	BEDINGUNG NICHT ERFÜLLT	ШАРТ ОРЫНДАЛМАДЫ	条件未满足
+В ТРЮМЕ: %d ТРИТИЯ · ОТКРЫТО ХРОНИК: %d / 16	IN HOLD: %d TRITIUM · CHRONICLES UNLOCKED: %d / 16	IM FRACHTRAUM: %d TRITIUM · CHRONIKEN FREIGESCHALTET: %d / 16	ТРЮМДЕ: %d ТРИТИЙ · АШЫЛҒАН ШЕЖІРЕ: %d / 16	货舱：%d 氚 · 已解锁编年史：%d / 16
+Выбор необратим. Одна из трёх концовок будет записана в архив.	The choice is irreversible. One of the three endings will be written to the archive.	Die Wahl ist unwiderruflich. Eines der drei Enden wird im Archiv festgehalten.	Таңдау қайтымсыз. Үш аяқталудың бірі мұрағатқа жазылады.	选择不可撤销。三种结局之一将被记入档案。
+ОТОЙТИ [Esc]	STEP BACK [Esc]	ZURÜCKTRETEN [Esc]	КЕРІ ҚАЙТУ [Esc]	离开 [Esc]
+HP %d / %d · броня %d\n%s\n%s	HP %d / %d · armor %d\n%s\n%s	HP %d / %d · Panzerung %d\n%s\n%s	HP %d / %d · сауыт %d\n%s\n%s	HP %d / %d · 护甲 %d\n%s\n%s
+Залежь трития	Tritium deposit	Tritiumvorkommen	Тритий кені	氚矿藏
+Тритий +%d. Ступите на клетку, чтобы забрать ресурс.	Tritium +%d. Step onto the tile to collect the resource.	Tritium +%d. Betritt das Feld, um die Ressource einzusammeln.	Тритий +%d. Ресурсты алу үшін ұяға қадам басыңыз.	氚 +%d。踏上格子即可拾取资源。
+Нажмите E, чтобы расшифровать одну из хроник И'Тарров.	Press E to decrypt one of the I'Tarr chronicles.	Drücke E, um eine der Chroniken der I'Tarr zu entschlüsseln.	И'Таррлар шежірелерінің бірін шифрдан шығару үшін E басыңыз.	按 E 解密一篇伊塔尔编年史。
+Нажмите E, чтобы спуститься в следующий сектор.	Press E to descend to the next sector.	Drücke E, um in den nächsten Sektor abzusteigen.	Келесі секторға сүңгу үшін E басыңыз.	按 E 下潜至下一扇区。
+Ядро Тритона	Core of Triton	Kern des Triton	Тритон ядросы	特里同核心
+Защищайте Ядро. Прочность: %d / %d. Бурите породу и ставьте турели рядом.	Defend the Core. Durability: %d / %d. Drill the rock and place turrets nearby.	Verteidige den Kern. Integrität: %d / %d. Bohre das Gestein und stelle Geschütze daneben auf.	Ядроны қорғаңыз. Беріктік: %d / %d. Жынысты бұрғылап, жанына мұнаралар қойыңыз.	守住核心。耐久：%d / %d。钻开岩层并在旁边布置炮塔。
+Победите Пожирателя Глубин и нажмите E, чтобы сделать финальный выбор.	Defeat the Abyss Devourer and press E to make the final choice.	Besiege den Tiefenverschlinger und drücke E, um die letzte Wahl zu treffen.	Тұңғиық жұтқыншағын жеңіп, соңғы таңдау жасау үшін E басыңыз.	击败深渊吞噬者并按 E 做出最终选择。
+Нажмите 1, чтобы восстановить 30 корпуса.	Press 1 to restore 30 hull.	Drücke 1, um 30 Hülle wiederherzustellen.	30 корпус қалпына келтіру үшін 1 басыңыз.	按 1 恢复 30 点船体。
+Нажмите 2, чтобы восстановить 4 энергии.	Press 2 to restore 4 energy.	Drücke 2, um 4 Energie wiederherzustellen.	4 энергия қалпына келтіру үшін 2 басыңыз.	按 2 恢复 4 点能量。
+Нажмите 3, чтобы снять яд и страх и восстановить 10 корпуса.	Press 3 to remove poison and fear and restore 10 hull.	Drücke 3, um Gift und Angst zu entfernen und 10 Hülle wiederherzustellen.	У мен қорқынышты кетіріп, 10 корпус қалпына келтіру үшін 3 басыңыз.	按 3 解除中毒与恐惧并恢复 10 点船体。
+Ступите на клетку, чтобы восполнить %d кислорода (не выше максимума). При полном резервуаре баллон остаётся на месте.	Step onto the tile to replenish %d oxygen (not above maximum). When the tank is full, the cylinder stays in place.	Betritt das Feld, um %d Sauerstoff aufzufüllen (nicht über das Maximum). Bei vollem Reservoir bleibt die Flasche liegen.	Оттегін %d-ге толықтыру үшін ұяға қадам басыңыз (максимумнан жоғары емес). Резервуар толы болса, баллон орнында қалады.	踏上格子以补充 %d 点氧气（不超过上限）。储气罐已满时，气瓶会留在原地。
+Нажмите E, чтобы вдохнуть: +%d кислорода. Осталось вдохов: %d.	Press E to inhale: +%d oxygen. Breaths remaining: %d.	Drücke E zum Einatmen: +%d Sauerstoff. Verbleibende Atemzüge: %d.	Дем алу үшін E басыңыз: +%d оттегі. Дем алу қалды: %d.	按 E 吸气：氧气 +%d。剩余吸气次数：%d。
+Реликвия Древних. +1 к урону до конца погружения.	Relic of the Ancients. +1 damage until the end of the dive.	Relikt der Alten. +1 Schaden bis zum Ende des Tauchgangs.	Ежелгілердің жәдігері. Сүңгу соңына дейін залалға +1.	远古遗物。本次下潜期间伤害 +1。
+Кислота	Acid	Säure	Қышқыл	酸液
+Разъедает корпус в конце каждого хода, проведённого в луже.	Corrodes the hull at the end of each turn spent in a puddle.	Zersetzt die Hülle am Ende jedes Zuges, den du in der Pfütze verbringst.	Шалшықта өткізілген әр жүрістің соңында корпусты жеп қояды.	在酸液池中每停留一回合，回合结束时腐蚀船体。
+Термальный жерл	Thermal vent	Thermaler Schlot	Термалды жерло	热喷口
+Выброс в этом ходу.	Eruption this turn.	Ausbruch in diesem Zug.	Осы жүрісте атқылау.	本回合喷发。
+До выброса ходов: %d.	Turns until eruption: %d.	Züge bis zum Ausbruch: %d.	Атқылауға дейін жүріс: %d.	距离喷发还有 %d 回合。
+Непроходимая раскалённая порода. Раз в %d ходов выбрасывает перегретый пар, обжигая всё в соседних клетках. Сонар и оружие сквозь неё не проходят. %s	Impassable superheated rock. Once every %d turns it releases superheated steam, scorching everything in adjacent cells. Sonar and weapons cannot pass through it. %s	Unpassierbares glühendes Gestein. Alle %d Züge stößt es überhitzten Dampf aus und versengt alles auf den Nachbarfeldern. Sonar und Waffen dringen nicht hindurch. %s	Өтпейтін қыздырылған жыныс. Әр %d жүрісте қатты қызған буды атқылап, көрші ұялардағының бәрін күйдіреді. Сонар мен қару одан өтпейді. %s	无法通行的炽热岩层。每 %d 回合喷出过热蒸汽，灼烧相邻格子中的一切。声呐与武器无法穿透。%s
+Вода	Water	Wasser	Су	水
+Проходима. Челнок не теряет скорость.	Passable. The shuttle does not lose speed.	Passierbar. Das Shuttle verliert keine Geschwindigkeit.	Өтпелі. Шаттл жылдамдығын жоғалтпайды.	可通行。潜航器不会减速。
+М	M	M	М	米

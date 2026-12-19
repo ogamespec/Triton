@@ -21,6 +21,8 @@
 #include <utility>
 #include <vector>
 
+#include "i18n.h"
+
 namespace triton {
 
 constexpr int SCREEN_W = 1280;
@@ -144,10 +146,13 @@ private:
 };
 
 inline std::string fmt(const char* format, ...) {
-    char buffer[1024];
+    // Human-readable messages keep their Russian source text as the catalog
+    // key. Internal/non-format strings simply pass through unchanged.
+    std::string translated = tr(format);
+    char buffer[4096];
     va_list args;
     va_start(args, format);
-    std::vsnprintf(buffer, sizeof(buffer), format, args);
+    std::vsnprintf(buffer, sizeof(buffer), translated.c_str(), args);
     va_end(args);
     return std::string(buffer);
 }

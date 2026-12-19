@@ -7,8 +7,12 @@ namespace triton {
 
 namespace {
 
-bool isNegativeBonus(const std::string& s) {
-    return s.find("раньше") != std::string::npos || s == "−10 к корпусу";
+bool isNegativeBonus(int shuttleIndex, int bonusIndex) {
+    // The Dragonfly's thin hull and the Geyser's higher detection radius are
+    // the only drawbacks in the shuttle list. Deciding this by identity keeps
+    // the colour coding stable in every interface language.
+    return (shuttleIndex == SH_DRAGONFLY && bonusIndex == 2) ||
+           (shuttleIndex == SH_GEYSER && bonusIndex == 1);
 }
 
 int popcount3(int mask) {
@@ -189,6 +193,70 @@ void App::drawKeyValue(const std::string& key, const std::string& value, float x
     gfx_.text(FontId::Pixel, 20, x + 300, y, valueColor, value, TextAlign::Right);
 }
 
+static SpriteId languageFlagSprite(Lang lang) {
+    switch (lang) {
+        case Lang::Russian: return SpriteId::FlagRU;
+        case Lang::English: return SpriteId::FlagEN;
+        case Lang::German: return SpriteId::FlagDE;
+        case Lang::Kazakh: return SpriteId::FlagKK;
+        case Lang::Chinese: return SpriteId::FlagCN;
+        default: return SpriteId::FlagEN;
+    }
+}
+
+void App::drawLanguageSwitcher() {
+    const Lang active = language_;
+    const Rect btn{1116.0f, 17.0f, 108.0f, 32.0f};
+    langButtonRect_ = btn;
+    const bool btnHover = gfx_.mouseIn(btn);
+    const bool open = langMenuOpen_;
+
+    gfx_.fillRect(btn, open ? rgba(15, 59, 70, 248) : (btnHover ? pal::PanelHi : rgba(5, 19, 28, 235)));
+    gfx_.rectOutline(btn, (open || btnHover) ? pal::CyanBright : pal::BorderHi, open ? 1.5f : 1.0f);
+    if (btnHover || open) gfx_.glow(btn.cx(), btn.cy(), 76.0f, withAlpha(pal::Cyan, 26), 1.0f);
+    gfx_.sprite(languageFlagSprite(active), btn.x + 8.0f, btn.y + 8.0f, 1.0f);
+    gfx_.text(FontId::Pixel, 19, btn.x + 39.0f, btn.y + 5.0f, (open || btnHover) ? pal::White : pal::CyanBright,
+              languageShortLabel(active));
+    const float chx = btn.right() - 16.0f, chy = btn.cy();
+    const Color chc = (open || btnHover) ? pal::White : pal::Cyan;
+    if (open) {
+        gfx_.line(chx - 4.0f, chy + 2.0f, chx, chy - 2.0f, chc, 1.5f);
+        gfx_.line(chx, chy - 2.0f, chx + 4.0f, chy + 2.0f, chc, 1.5f);
+    } else {
+        gfx_.line(chx - 4.0f, chy - 2.0f, chx, chy + 2.0f, chc, 1.5f);
+        gfx_.line(chx, chy + 2.0f, chx + 4.0f, chy - 2.0f, chc, 1.5f);
+    }
+    gfx_.hitRegion(btn, ACT_LANG_TOGGLE, true);
+
+    if (!open) {
+        langPopupRect_ = Rect{};
+        return;
+    }
+
+    const float rowH = 34.0f;
+    const Rect popup{btn.right() - 208.0f, btn.bottom() + 4.0f, 208.0f, rowH * LANG_COUNT + 10.0f};
+    langPopupRect_ = popup;
+    gfx_.panel(popup, rgba(4, 15, 23, 249), pal::BorderHi, true);
+    // Swallow clicks on the popup frame so they never fall through to the
+    // event board or the main menu behind it.
+    gfx_.hitRegion(popup, ACT_NONE, true);
+    for (int i = 0; i < LANG_COUNT; ++i) {
+        const Lang lang = static_cast<Lang>(i);
+        const Rect row{popup.x + 6.0f, popup.y + 5.0f + i * rowH, popup.w - 12.0f, rowH - 2.0f};
+        const bool selected = active == lang;
+        const bool hover = gfx_.mouseIn(row);
+        if (selected) gfx_.fillRect(row, rgba(17, 73, 82, 240));
+        else if (hover) gfx_.fillRect(row, pal::PanelHi);
+        if (selected || hover) gfx_.fillRect(Rect{row.x, row.y, 3.0f, row.h}, selected ? pal::CyanBright : pal::Cyan);
+        gfx_.sprite(languageFlagSprite(lang), row.x + 10.0f, row.y + 7.0f, 1.0f);
+        gfx_.text(FontId::Regular, 18, row.x + 44.0f, row.y + 4.0f,
+                  selected ? pal::White : (hover ? pal::CyanBright : pal::Text), languageNativeName(lang));
+        gfx_.text(FontId::Pixel, 16, row.right() - 10.0f, row.y + 7.0f,
+                  selected ? pal::CyanBright : pal::TextMuted, languageShortLabel(lang), TextAlign::Right);
+        gfx_.hitRegion(row, ACT_LANG_PICK + i, true);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Main menu
 // ---------------------------------------------------------------------------
@@ -205,7 +273,7 @@ void App::drawMenu() {
 
     gfx_.text(FontId::Pixel, 19, 56, 24, pal::Cyan,
               "СИСТЕМА НЕКРОПОЛИС // ПЛАНЕТА ТРИТОН // ПОЛЕВОЙ КОДЕКС 01", TextAlign::Left);
-    gfx_.text(FontId::Pixel, 19, 1224, 24, pal::TextDim,
+    gfx_.text(FontId::Pixel, 19, 1104, 24, pal::TextDim,
               "ГЛУБИННЫЙ СРЕЗ: 11 480 М // ДАВЛЕНИЕ: 114.6 МРА", TextAlign::Right);
     gfx_.fillRect(Rect{56, 52, 1168, 1}, withAlpha(pal::Border, 190));
 
@@ -309,6 +377,7 @@ void App::drawMenu() {
 
     gfx_.text(FontId::Pixel, 16, 56, 694, pal::TextMuted, "КСЕНОМОРФОЛОГИЯ / ЭКЗИСТЕНЦИАЛЬНЫЙ АНАЛИЗ · v1.0");
     gfx_.text(FontId::Pixel, 16, 1224, 694, pal::TextMuted, "F10 — ЗВУК · F11 — ПОЛНЫЙ ЭКРАН", TextAlign::Right);
+    drawLanguageSwitcher();
 }
 
 // ---------------------------------------------------------------------------
@@ -405,7 +474,7 @@ void App::drawShuttle() {
             for (int k = 0; k < 3; ++k) {
                 const std::string& b = *bonuses[k];
                 if (b.empty()) continue;
-                Color bc = isNegativeBonus(b) ? pal::Red : pal::Green;
+                Color bc = isNegativeBonus(i, k) ? pal::Red : pal::Green;
                 float bh = gfx_.textWrapped(FontId::Pixel, 15, tx, y, cw - 28, bc, b, 0.8f);
                 y += bh + 1.0f;
             }

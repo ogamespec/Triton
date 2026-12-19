@@ -10,10 +10,23 @@ namespace {
 constexpr Color H(uint32_t v) {
     return rgba((v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff, 255);
 }
+
+// Every definition table is authored once in Russian and mirrored into the
+// active language. The cache is rebuilt whenever the language changes.
+template <typename Container, typename Localizer>
+const Container& localized(const Container& base, Container& cache, unsigned& cacheRevision, Localizer localize) {
+    const unsigned revision = i18nRevision();
+    if (cacheRevision != revision) {
+        cache = base;
+        for (auto& entry : cache) localize(entry);
+        cacheRevision = revision;
+    }
+    return cache;
+}
 }  // namespace
 
 const std::vector<EnemyDef>& enemyDefs() {
-    static const std::vector<EnemyDef> defs = {
+    static const std::vector<EnemyDef> base = {
         EnemyDef{.id = "medusa",
                  .name = "Тритиевая медуза",
                  .desc = "Биолюминесцентная форма жизни, первый контакт в зоне крушения. Пассивно дрейфует и "
@@ -306,7 +319,15 @@ const std::vector<EnemyDef>& enemyDefs() {
                  .glow = rgba(255, 190, 92),
                  .mechanical = true},
     };
-    return defs;
+    static std::vector<EnemyDef> cache;
+    static unsigned cacheRevision = 0;
+    return localized(base, cache, cacheRevision, [](EnemyDef& d) {
+        d.name = tr(d.name);
+        d.desc = tr(d.desc);
+        d.role = tr(d.role);
+        d.habitat = tr(d.habitat);
+        d.behavior = tr(d.behavior);
+    });
 }
 
 const EnemyDef& enemyDef(int id) {
@@ -316,7 +337,7 @@ const EnemyDef& enemyDef(int id) {
 }
 
 const std::vector<BiomeDef>& biomeDefs() {
-    static const std::vector<BiomeDef> defs = {
+    static const std::vector<BiomeDef> base = {
         BiomeDef{
             .sectorLine = "СЕКТОР 01 // БИОСФЕРА",
             .chapter = "БИОЛЮМИНЕСЦЕНТНАЯ ТЬМА",
@@ -552,7 +573,17 @@ const std::vector<BiomeDef>& biomeDefs() {
             .finalSector = true,
             .enterLog = "Ядро. Здесь всё началось. Здесь всё может закончиться."},
     };
-    return defs;
+    static std::vector<BiomeDef> cache;
+    static unsigned cacheRevision = 0;
+    return localized(base, cache, cacheRevision, [](BiomeDef& d) {
+        d.sectorLine = tr(d.sectorLine);
+        d.chapter = tr(d.chapter);
+        d.tagline = tr(d.tagline);
+        d.depthLabel = tr(d.depthLabel);
+        d.enterLog = tr(d.enterLog);
+        for (auto& s : d.nameAdj) s = tr(s);
+        for (auto& s : d.nameNoun) s = tr(s);
+    });
 }
 
 const BiomeDef& biomeDef(int id) {
@@ -562,7 +593,7 @@ const BiomeDef& biomeDef(int id) {
 }
 
 const std::vector<LoreDef>& loreDefs() {
-    static const std::vector<LoreDef> defs = {
+    static const std::vector<LoreDef> base = {
         {"Зарождение идеи", "Кристаллическое ядро, Сектор 0",
          "Законы энтропии неумолимы. Вселенная угаснет. Наше сознание, наша песня — исчезнет. Мы, И'Тарры, не "
          "можем принять эту участь. Мы должны найти способ сохранить Голос Жизни. Начать Великий Проект."},
@@ -613,11 +644,17 @@ const std::vector<LoreDef>& loreDefs() {
          "может, единственное спасение — не вечность, а тихий конец. Быть может, кто-то найдёт и исправит нашу "
          "ошибку. Или... уничтожит её."},
     };
-    return defs;
+    static std::vector<LoreDef> cache;
+    static unsigned cacheRevision = 0;
+    return localized(base, cache, cacheRevision, [](LoreDef& d) {
+        d.title = tr(d.title);
+        d.source = tr(d.source);
+        d.text = tr(d.text);
+    });
 }
 
 const std::vector<ShuttleDef>& shuttleDefs() {
-    static const std::vector<ShuttleDef> defs = {
+    static const std::vector<ShuttleDef> base = {
         ShuttleDef{.name = "БАТИСКАФ",
                    .role = "ТЯЖЁЛЫЙ СКАФАНДР ГЛУБИН",
                    .desc = "Утилитарная титановая сфера. Прощает ошибки и держит удар.",
@@ -724,11 +761,25 @@ const std::vector<ShuttleDef>& shuttleDefs() {
                    .dmgDelta = 2,
                    .aggroDelta = 2},
     };
-    return defs;
+    static std::vector<ShuttleDef> cache;
+    static unsigned cacheRevision = 0;
+    return localized(base, cache, cacheRevision, [](ShuttleDef& d) {
+        d.name = tr(d.name);
+        d.role = tr(d.role);
+        d.desc = tr(d.desc);
+        d.bonus1 = tr(d.bonus1);
+        d.bonus2 = tr(d.bonus2);
+        d.bonus3 = tr(d.bonus3);
+        d.abilityName = tr(d.abilityName);
+        d.abilityDesc = tr(d.abilityDesc);
+        d.ultimateName = tr(d.ultimateName);
+        d.ultimateDesc = tr(d.ultimateDesc);
+        d.unlockDesc = tr(d.unlockDesc);
+    });
 }
 
 const std::vector<UpgradeDef>& upgradeDefs() {
-    static const std::vector<UpgradeDef> defs = {
+    static const std::vector<UpgradeDef> base = {
         {"БРОНЯ КОРПУСА", "+12 к максимальной прочности за уровень", 30, 20, 5, SpriteId::IconHull},
         {"ТРИТИЕВЫЙ ГАРПУН", "+1 к урону гарпуна за уровень", 35, 25, 5, SpriteId::IconHarpoon},
         {"РЕЗОНАТОР", "+1 к запасу энергии за уровень", 40, 25, 4, SpriteId::IconEnergy},
@@ -737,11 +788,16 @@ const std::vector<UpgradeDef>& upgradeDefs() {
         {"СИГНАТУРНЫЙ КОНТУР", "Усиливает особое умение челнока [Q].", 35, 25, 3, SpriteId::IconEnergy},
         {"УЛЬТИМАТИВНЫЙ КОНТУР", "Усиливает ультимативное умение [X] и его заряд.", 50, 35, 3, SpriteId::IconTitan},
     };
-    return defs;
+    static std::vector<UpgradeDef> cache;
+    static unsigned cacheRevision = 0;
+    return localized(base, cache, cacheRevision, [](UpgradeDef& d) {
+        d.name = tr(d.name);
+        d.desc = tr(d.desc);
+    });
 }
 
 const std::vector<ModifierDef>& modDefs() {
-    static const std::vector<ModifierDef> defs = {
+    static const std::vector<ModifierDef> base = {
         {"ШТИЛЬ", "Спокойный сектор. Радар работает штатно.", pal::TextDim},
         {"ГУСТАЯ ТЬМА", "Видимость снижена на 1 клетку.", pal::Violet},
         {"ТРИТИЕВЫЙ ШТОРМ", "Трития на 50% больше, но фауна активнее.", pal::Cyan},
@@ -750,11 +806,16 @@ const std::vector<ModifierDef>& modDefs() {
         {"ДРЕВНИЙ СИГНАЛ", "На один терминал больше, но враги замечают на 1 клетку раньше.", pal::Magenta},
         {"ЭХО ГЛУБИН", "Сонар дешевле на 1 энергию и видит на 2 клетки дальше.", pal::CyanBright},
     };
-    return defs;
+    static std::vector<ModifierDef> cache;
+    static unsigned cacheRevision = 0;
+    return localized(base, cache, cacheRevision, [](ModifierDef& d) {
+        d.name = tr(d.name);
+        d.desc = tr(d.desc);
+    });
 }
 
 const std::array<EndingDef, 3>& endingDefs() {
-    static const std::array<EndingDef, 3> defs = {{
+    static const std::array<EndingDef, 3> base = {{
         EndingDef{.title = "ТИХИЙ КОНЕЦ",
                   .option = "УНИЧТОЖИТЬ ИСТОЧНИК",
                   .desc = "Остановить заражение ценой энергетического будущего колонии.",
@@ -796,11 +857,19 @@ const std::array<EndingDef, 3>& endingDefs() {
                   .needLore = 4,
                   .color = pal::Magenta},
     }};
-    return defs;
+    static std::array<EndingDef, 3> cache;
+    static unsigned cacheRevision = 0;
+    return localized(base, cache, cacheRevision, [](EndingDef& d) {
+        d.title = tr(d.title);
+        d.option = tr(d.option);
+        d.desc = tr(d.desc);
+        d.requirement = tr(d.requirement);
+        d.epilogue = tr(d.epilogue);
+    });
 }
 
 const std::vector<ContractDef>& contractDefs() {
-    static const std::vector<ContractDef> defs = {
+    static const std::vector<ContractDef> base = {
         ContractDef{.name = "БЕЗДНА",
                     .role = "БЕСКОНЕЧНЫЙ СПУСК",
                     .desc = "Погружение ниже Сердца Тритона. Биомы идут по кругу, враги и трофеи растут с каждым "
@@ -832,11 +901,19 @@ const std::vector<ContractDef>& contractDefs() {
                     .needEndings = 1,
                     .color = pal::CyanBright},
     };
-    return defs;
+    static std::vector<ContractDef> cache;
+    static unsigned cacheRevision = 0;
+    return localized(base, cache, cacheRevision, [](ContractDef& d) {
+        d.name = tr(d.name);
+        d.role = tr(d.role);
+        d.desc = tr(d.desc);
+        d.objective = tr(d.objective);
+        d.requirement = tr(d.requirement);
+    });
 }
 
 const std::vector<EventDef>& eventDefs() {
-    static const std::vector<EventDef> defs = {
+    static const std::vector<EventDef> base = {
         EventDef{.name = "ТРАНСПОРТНЫЙ КОНВОЙ",
                  .company = "ТК «ГЛУБИННЫЙ ФРАХТ»",
                  .tagline = "ВРЕМЕННОЕ СОБЫТИЕ",
@@ -845,11 +922,18 @@ const std::vector<EventDef>& eventDefs() {
                  .startSecondsOfDay = 20 * 3600,
                  .durationSeconds = 30 * 60},
     };
-    return defs;
+    static std::vector<EventDef> cache;
+    static unsigned cacheRevision = 0;
+    return localized(base, cache, cacheRevision, [](EventDef& d) {
+        d.name = tr(d.name);
+        d.company = tr(d.company);
+        d.tagline = tr(d.tagline);
+        d.desc = tr(d.desc);
+    });
 }
 
 const std::vector<TurretDef>& turretDefs() {
-    static const std::vector<TurretDef> defs = {
+    static const std::vector<TurretDef> base = {
         TurretDef{.name = "ГАРПУННАЯ ТУРЕЛЬ",
                   .desc = "Бьёт одиночную цель в радиусе 6.",
                   .cost = 10,
@@ -867,7 +951,12 @@ const std::vector<TurretDef>& turretDefs() {
                   .splash = 2.0f,
                   .color = pal::Violet},
     };
-    return defs;
+    static std::vector<TurretDef> cache;
+    static unsigned cacheRevision = 0;
+    return localized(base, cache, cacheRevision, [](TurretDef& d) {
+        d.name = tr(d.name);
+        d.desc = tr(d.desc);
+    });
 }
 
 int currentLocalSecondsOfDay() {
@@ -956,13 +1045,13 @@ StationTier stationTier(int integrity) {
 
 const char* stationTierName(StationTier tier) {
     switch (tier) {
-        case StationTier::Stable: return "ШТАТНЫЙ РЕЖИМ";
-        case StationTier::Working: return "РАБОЧИЙ РЕЖИМ";
-        case StationTier::Emergency: return "АВАРИЙНЫЙ РЕЖИМ";
-        case StationTier::Critical: return "КРИТИЧЕСКИЙ РЕЖИМ";
-        case StationTier::Collapsed: return "КОЛЛАПС";
+        case StationTier::Stable: return trc("ШТАТНЫЙ РЕЖИМ");
+        case StationTier::Working: return trc("РАБОЧИЙ РЕЖИМ");
+        case StationTier::Emergency: return trc("АВАРИЙНЫЙ РЕЖИМ");
+        case StationTier::Critical: return trc("КРИТИЧЕСКИЙ РЕЖИМ");
+        case StationTier::Collapsed: return trc("КОЛЛАПС");
     }
-    return "КОЛЛАПС";
+    return trc("КОЛЛАПС");
 }
 
 Color stationTierColor(StationTier tier) {

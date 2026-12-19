@@ -86,12 +86,14 @@ bool App::init(int argc, char** argv) {
                 options_.seed = v;
                 ++i;
             }
+        } else if ((a == "--lang" || a == "--language") && i + 1 < argc) {
+            options_.language = argv[++i];
         }
     }
     if (options_.shots) options_.noSave = true;
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "ТРИТОН", SDL_GetError(), nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "TRITON", SDL_GetError(), nullptr);
         return false;
     }
 
@@ -104,7 +106,14 @@ bool App::init(int argc, char** argv) {
         else assetDir_ = "assets/";
     }
     savePath_ = defaultProfilePath();
+    initI18n(assetDir_);
     if (!options_.noSave) loadProfile(profile_, savePath_);
+    {
+        std::string requested = !options_.language.empty() ? options_.language : profile_.language;
+        Lang lang = requested.empty() ? detectSystemLanguage() : languageFromCode(requested);
+        applyLanguage(lang, false);
+        profile_.language = languageCode(language_);
+    }
     if (options_.richProfile) applyRichProfile();
 
     if (options_.shots) {
@@ -120,8 +129,10 @@ bool App::init(int argc, char** argv) {
     }
 
     if (!initWindow()) {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "ТРИТОН",
-                                 "Не удалось запустить SDL3-рендерер или загрузить ресурсы из папки assets.",
+        const std::string title = tr("ТРИТОН");
+        const std::string message =
+            tr("Не удалось запустить SDL3-рендерер или загрузить ресурсы из папки assets.");
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), message.c_str(),
                                  window_);
         return false;
     }
@@ -163,7 +174,8 @@ bool App::initCommon(const std::string& assetDir) {
 }
 
 bool App::initWindow() {
-    window_ = SDL_CreateWindow("ТРИТОН — Глубины Трития", SCREEN_W, SCREEN_H, SDL_WINDOW_RESIZABLE);
+    const std::string title = tr("ТРИТОН — Глубины Трития");
+    window_ = SDL_CreateWindow(title.c_str(), SCREEN_W, SCREEN_H, SDL_WINDOW_RESIZABLE);
     if (!window_) {
         SDL_Log("TRITON: SDL_CreateWindow failed: %s", SDL_GetError());
         return false;
@@ -173,6 +185,15 @@ bool App::initWindow() {
     if (!renderer_) {
         SDL_Log("TRITON: SDL_CreateRenderer failed: %s", SDL_GetError());
         return false;
+    }
+    {
+        const std::string iconPath = assetDir_ + "icon.bmp";
+        if (SDL_Surface* icon = SDL_LoadBMP(iconPath.c_str())) {
+            SDL_SetWindowIcon(window_, icon);
+            SDL_DestroySurface(icon);
+        } else {
+            SDL_Log("TRITON: window icon missing: %s", iconPath.c_str());
+        }
     }
     SDL_SetRenderVSync(renderer_, 1);
     offscreen_ = false;
@@ -322,6 +343,14 @@ bool App::handleEvent(const SDL_Event& ev) {
     }
     if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) {
         updateMouseFromWindow(ev.button.x, ev.button.y);
+        // An open language picker behaves like a menu: a click outside closes
+        // it instead of activating the control underneath.
+        if (screen_ == Screen::Menu && langMenuOpen_ && !langPopupRect_.contains(mouseX_, mouseY_) &&
+            !langButtonRect_.contains(mouseX_, mouseY_)) {
+            langMenuOpen_ = false;
+            audio_.play(Sfx::UiClick, 0.5f);
+            return true;
+        }
         // In aiming mode a click on the map fires the harpoon.
         if (screen_ == Screen::Play && overlay_ == Overlay::None && game.targeting) {
             Rect mapArea{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
@@ -392,6 +421,17 @@ bool App::handleEvent(const SDL_Event& ev) {
 
 void App::handleKey(const SDL_Keycode& key, int sc) {
     (void)key;
+    if (screen_ == Screen::Menu && langMenuOpen_) {
+        if (sc == SDL_SCANCODE_ESCAPE) {
+            langMenuOpen_ = false;
+            audio_.play(Sfx::UiClick, 0.5f);
+            return;
+        }
+        if (sc >= SDL_SCANCODE_1 && sc < SDL_SCANCODE_1 + LANG_COUNT) {
+            dispatchAction(ACT_LANG_PICK + (sc - SDL_SCANCODE_1));
+            return;
+        }
+    }
     auto activateMenu = [&](int idx) {
         switch (idx) {
             case 0: dispatchAction(ACT_MENU_DIVE); break;
@@ -833,6 +873,19 @@ void App::setHubToast(const std::string& text, Color color) {
     hubToastTime_ = 2.6f;
 }
 
+void App::applyLanguage(Lang lang, bool save) {
+    int index = static_cast<int>(lang);
+    if (index < 0 || index >= LANG_COUNT) lang = Lang::Russian;
+    setI18nLanguage(lang);
+    language_ = lang;
+    profile_.language = languageCode(lang);
+    if (window_) {
+        const std::string title = tr("ТРИТОН — Глубины Трития");
+        SDL_SetWindowTitle(window_, title.c_str());
+    }
+    if (save && active_ && !options_.noSave && !savePath_.empty()) saveProfile(profile_, savePath_);
+}
+
 void App::repairStation() {
     if (screen_ != Screen::Hub) return;
     const int integrity = clampInt(profile_.stationIntegrity, 0, STATION_MAX_INTEGRITY);
@@ -909,6 +962,7 @@ void App::updateAudioMode() {
 
 void App::setScreen(Screen s) {
     screen_ = s;
+    if (s != Screen::Menu) langMenuOpen_ = false;
     overlay_ = Overlay::None;
     choiceHover_ = -1;
     hubToastTime_ = 0.0f;
@@ -947,6 +1001,7 @@ void App::closeOverlay() {
 
 void App::applyRichProfile() {
     profile_ = Profile{};
+    profile_.language = languageCode(language_);
     profile_.bank = 165;
     profile_.stationIntegrity = 43;
     profile_.upgrades[SH_BATH] = {2, 2, 2, 1, 1, 1, 1};
@@ -1294,8 +1349,8 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
             if (profile_.endingsMask & (1 << i)) ++endingsOpen;
         sd.note = fmt("Хроник открыто: %d / 16 · Концовок открыто: %d / 3", loreUnlockedCount(profile_), endingsOpen);
         if (endingsBefore == 0 && endingsOpen > 0)
-            sd.note += " Транспортная компания открыла контракты.";
-        if (endingsBefore < 3 && endingsOpen == 3) sd.note += " Открыт контракт «БЕЗДНА».";
+            sd.note += tr(" Транспортная компания открыла контракты.");
+        if (endingsBefore < 3 && endingsOpen == 3) sd.note += tr(" Открыт контракт «БЕЗДНА».");
         finishSfx = Sfx::Confirm;
     }
     int banked = carried * percent / 100;
@@ -1339,6 +1394,7 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
                       wear, STATION_REPAIR_COST);
         finishSfx = Sfx::Death;
         profile_ = Profile{};
+        profile_.language = languageCode(language_);
     } else {
         for (int s = 0; s < SHUTTLE_COUNT; ++s) {
             if (!wasUnlocked[static_cast<size_t>(s)] && shuttleUnlocked(profile_, s)) {
@@ -1368,6 +1424,15 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
 }
 
 void App::dispatchAction(int action) {
+    if (action >= ACT_LANG_PICK && action < ACT_LANG_PICK + LANG_COUNT) {
+        if (screen_ == Screen::Menu) {
+            const Lang lang = static_cast<Lang>(action - ACT_LANG_PICK);
+            applyLanguage(lang);
+            langMenuOpen_ = false;
+            audio_.play(Sfx::UiClick, 0.7f);
+        }
+        return;
+    }
     if (action >= ACT_SHUTTLE_PICK && action < ACT_SHUTTLE_PICK + SHUTTLE_COUNT) {
         if (screen_ == Screen::Shuttle) {
             const int picked = action - ACT_SHUTTLE_PICK;
@@ -1473,6 +1538,12 @@ void App::dispatchAction(int action) {
     }
 
     switch (action) {
+        case ACT_LANG_TOGGLE:
+            if (screen_ == Screen::Menu) {
+                langMenuOpen_ = !langMenuOpen_;
+                audio_.play(Sfx::UiClick, 0.6f);
+            }
+            break;
         case ACT_MENU_DIVE:
             audio_.play(Sfx::UiClick);
             contractIndex_ = -1;

@@ -429,16 +429,16 @@ std::vector<int> computeDistances(const Level& lv, int sx, int sy) {
 
 const char* objectDisplayName(ObjType obj) {
     switch (obj) {
-        case ObjType::Tritium: return "Тритий";
-        case ObjType::Repair: return "Ремкомплект";
-        case ObjType::Cell: return "Энергоячейка";
-        case ObjType::Antidote: return "Антидот";
-        case ObjType::Oxygen: return "Кислородный баллон";
-        case ObjType::AirPocket: return "Воздушный карман";
-        case ObjType::Artifact: return "Осколок И'Тарров";
-        case ObjType::Terminal: return "Терминал Древних";
-        case ObjType::Exit: return "Разлом погружения";
-        case ObjType::Core: return "Сердце Тритона";
+        case ObjType::Tritium: return trc("Тритий");
+        case ObjType::Repair: return trc("Ремкомплект");
+        case ObjType::Cell: return trc("Энергоячейка");
+        case ObjType::Antidote: return trc("Антидот");
+        case ObjType::Oxygen: return trc("Кислородный баллон");
+        case ObjType::AirPocket: return trc("Воздушный карман");
+        case ObjType::Artifact: return trc("Осколок И'Тарров");
+        case ObjType::Terminal: return trc("Терминал Древних");
+        case ObjType::Exit: return trc("Разлом погружения");
+        case ObjType::Core: return trc("Сердце Тритона");
         default: return "—";
     }
 }
@@ -865,7 +865,7 @@ LevelBuildResult buildLavaReefsLevel(uint64_t seed) {
     lv.seed = static_cast<uint32_t>(seed);
     lv.finalSector = false;
     static const char* names[] = {"Пылающие рифы", "Раскалённые рифы", "Огненные рифы", "Дымные рифы"};
-    lv.name = names[rng.range(0, 3)];
+    lv.name = tr(names[rng.range(0, 3)]);
     lv.tiles.assign(static_cast<size_t>(lv.w * lv.h), Tile{});
     lavaInitColumns(lv, rng, 0, lv.w - 1);
     lavaAddRockBlobs(lv, rng, 4, lv.w - 6, 46);
@@ -918,7 +918,7 @@ LevelBuildResult buildCoreDefenseLevel(uint64_t seed) {
     lv.modifierId = MOD_NONE;
     lv.seed = static_cast<uint32_t>(seed);
     lv.finalSector = false;
-    lv.name = "ПЕРИМЕТР ЯДРА";
+    lv.name = tr("ПЕРИМЕТР ЯДРА");
     lv.tiles.assign(static_cast<size_t>(lv.w * lv.h), Tile{});
 
     const int cx = lv.w / 2, cy = lv.h / 2;

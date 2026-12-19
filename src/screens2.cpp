@@ -82,7 +82,7 @@ std::string groupedMetres(int meters) {
         if (i > 0 && (digits.size() - i) % 3 == 0) out += ' ';
         out += digits[i];
     }
-    return out + " М";
+    return out + " " + tr("М");
 }
 
 float hash01App(uint32_t x, uint32_t y, uint32_t seed) {
@@ -736,7 +736,7 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
                         hoverActive_ = true;
                         hoverTitle_ = "Термальный жерл";
                         std::string when = game.ventCountdown <= 1
-                                               ? std::string("Выброс в этом ходу.")
+                                               ? tr("Выброс в этом ходу.")
                                                : fmt("До выброса ходов: %d.", game.ventCountdown);
                         hoverBody_ =
                             fmt("Непроходимая раскалённая порода. Раз в %d ходов выбрасывает перегретый пар, "
@@ -1097,7 +1097,7 @@ void App::drawPlay() {
     } else if (game.mode == GameMode::Abyss) {
         modeHeader = fmt("СЕКТОР %02d · БЕЗДНА", game.sector);
         modeLine = bio.chapter;
-        metaLine = "ГЛУБИНА " + groupedMetres(12000 + (game.sector - 1) * 1200);
+        metaLine = fmt("ГЛУБИНА %s", groupedMetres(12000 + (game.sector - 1) * 1200).c_str());
         metaRight = modDef(lv.modifierId).name;
     } else if (game.mode == GameMode::LavaReefs) {
         modeHeader = "ЛАВОВЫЕ РИФЫ";
@@ -1192,7 +1192,7 @@ void App::drawPlay() {
         goal = "Найдите разлом и спуститесь глубже (E).";
     }
     gfx_.textWrapped(FontId::Regular, 15, sxp, 386.0f, sw, pal::Text, goal, 1.5f);
-    auto cdText = [](int cd) { return cd > 0 ? fmt("%d", cd) : std::string("ГОТОВ"); };
+    auto cdText = [](int cd) { return cd > 0 ? fmt("%d", cd) : tr("ГОТОВ"); };
     gfx_.text(FontId::Pixel, 16, sxp, 428.0f, pal::TextDim,
               fmt("СОНАР: %s   РАЗРЯД: %s", cdText(game.player.sonarCd).c_str(), cdText(game.player.shockCd).c_str()));
     if (defense) {
@@ -1203,7 +1203,7 @@ void App::drawPlay() {
             Color tc = turretPlacement_ == i ? pal::Yellow
                                              : (game.carriedTritium >= td.cost ? td.color : pal::TextMuted);
             gfx_.text(FontId::Pixel, 16, sxp + i * 156.0f, 446.0f, tc,
-                      fmt("[%d] %s %d", i + 4, shortNames[i], td.cost));
+                      fmt("[%d] %s %d", i + 4, tr(shortNames[i]).c_str(), td.cost));
         }
     }
 
@@ -1424,7 +1424,13 @@ void App::drawSummary() {
               stationLost ? "ПРОТОКОЛ СТАНЦИИ // АВАРИЯ"
                           : (summary_.mode == GameMode::Campaign ? "ПРОТОКОЛ ПОГРУЖЕНИЯ // ЗАВЕРШЁН"
                                                                  : "ПРОТОКОЛ КОНТРАКТА // ЗАВЕРШЁН"));
-    gfx_.text(FontId::Bold, 54, p.x + 32, p.y + 42, summary_.color, summary_.title, TextAlign::Left, true);
+    // Long localized titles (for example the German and Kazakh defeat
+    // headlines) shrink to stay inside the protocol panel instead of spilling
+    // past its border. Russian, English and Chinese keep the original size.
+    const float titleMaxW = p.w - 64.0f;
+    int titleSize = 54;
+    while (titleSize > 32 && gfx_.textWidth(FontId::Bold, titleSize, summary_.title) > titleMaxW) --titleSize;
+    gfx_.text(FontId::Bold, titleSize, p.x + 32, p.y + 42, summary_.color, summary_.title, TextAlign::Left, true);
     gfx_.text(FontId::Pixel, 26, p.x + 34, p.y + 108, pal::Amber, summary_.subtitle, TextAlign::Left, true);
     gfx_.fillRect(Rect{p.x + 32, p.y + 144, p.w - 64, 1}, withAlpha(pal::Border, 210));
 
@@ -1648,7 +1654,8 @@ void App::drawChoiceOverlay() {
                   def.option, TextAlign::Left, true);
         gfx_.textWrapped(FontId::Regular, 17, card.x + 86, card.y + 46, card.w - 330, avail ? pal::TextDim : pal::TextMuted,
                          def.desc, 2.0f);
-        std::string req = avail ? ("ДОСТУПНО · " + def.requirement) : ("НЕДОСТУПНО · " + def.requirement);
+        const std::string req = avail ? fmt("ДОСТУПНО · %s", def.requirement.c_str())
+                                      : fmt("НЕДОСТУПНО · %s", def.requirement.c_str());
         gfx_.text(FontId::Pixel, 18, card.x + 86, card.y + 82, avail ? pal::Green : pal::Red, req);
         gfx_.text(FontId::Pixel, 23, card.right() - 16, card.y + 20, avail ? col : pal::TextMuted,
                   fmt("ВЫНЕСЕТЕ %d%%", def.bankPercent), TextAlign::Right, true);

@@ -86,7 +86,10 @@ enum Action : int {
     ACT_CONTRACTS_BACK = 120,
     ACT_CONTRACTS_ACCEPT = 121,  // + contract index
     ACT_CONTRACTS_PREV = 300,
-    ACT_CONTRACTS_NEXT = 301
+    ACT_CONTRACTS_NEXT = 301,
+
+    ACT_LANG_TOGGLE = 130,
+    ACT_LANG_PICK = 131  // + language index
 };
 
 static_assert(ACT_SHUTTLE_PICK + 5 <= ACT_SHUTTLE_START, "Action range collision: shuttle pick");
@@ -95,6 +98,7 @@ static_assert(ACT_HUB_UPGRADE + U_COUNT <= ACT_ARCHIVE_BACK, "Action range colli
 static_assert(ACT_HUB_REPAIR < ACT_ARCHIVE_BACK, "Action range collision: hub repair");
 static_assert(ACT_ARCHIVE_ENTRY + E_COUNT <= ACT_HELP_BACK, "Action range collision: archive entries");
 static_assert(ACT_CHOICE + 3 <= ACT_CHOICE_CANCEL, "Action range collision: ending choice");
+static_assert(ACT_LANG_PICK + LANG_COUNT <= ACT_CONTRACTS_PREV, "Action range collision: language picker");
 
 struct SummaryData {
     SummaryKind kind = SummaryKind::Death;
@@ -129,6 +133,7 @@ struct AppOptions {
     uint64_t seed = 0;
     bool mute = false;
     std::string shotsDir;
+    std::string language;
 };
 
 class App {
@@ -153,6 +158,7 @@ public:
     Gfx gfx_;
     Audio audio_;
     Profile profile_;
+    Lang language_ = Lang::Russian;
     Game game;
     std::vector<UIButton> buttons_;
 
@@ -175,6 +181,9 @@ public:
     int loreModalIndex_ = -1;
     SummaryData summary_;
     int choiceHover_ = -1;
+    bool langMenuOpen_ = false;
+    Rect langButtonRect_{};
+    Rect langPopupRect_{};
 
     float hubToastTime_ = 0.0f;
     std::string hubToast_;
@@ -224,6 +233,7 @@ public:
 
     // UI helpers and actions.
     void setScreen(Screen s);
+    void applyLanguage(Lang lang, bool save = true);
     void applyRichProfile();
     void dispatchAction(int action);
     bool validateRunStart();
@@ -272,6 +282,7 @@ private:
     float musicTension() const;
 
     void drawCurrent();
+    void drawLanguageSwitcher();
     void drawMenu();
     void drawShuttle();
     void drawDiveOverlay();

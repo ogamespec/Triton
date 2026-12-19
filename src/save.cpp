@@ -115,6 +115,7 @@ bool loadProfile(Profile& profile, const std::string& path) {
         else if (key == "lavaRuns") profile.lavaRuns = std::max(0, parseInt(val, 0));
         else if (key == "coreBest") profile.coreBest = clampInt(parseInt(val, 0), 0, 9999);
         else if (key == "coreRuns") profile.coreRuns = std::max(0, parseInt(val, 0));
+        else if (key == "language") profile.language = val;
     }
     return true;
 }
@@ -167,6 +168,7 @@ bool saveProfile(const Profile& profile, const std::string& path) {
     out << "lavaRuns=" << profile.lavaRuns << "\n";
     out << "coreBest=" << profile.coreBest << "\n";
     out << "coreRuns=" << profile.coreRuns << "\n";
+    if (!profile.language.empty()) out << "language=" << profile.language << "\n";
     return static_cast<bool>(out);
 }
 
@@ -218,7 +220,7 @@ std::string shuttleUnlockProgressText(const Profile& profile, int shuttleId) {
     const ShuttleDef& def = defs[static_cast<size_t>(shuttleId)];
     switch (def.unlockKind) {
         case ShuttleUnlock::Always:
-            return "ДОСТУПЕН";
+            return tr("ДОСТУПЕН");
         case ShuttleUnlock::Sector:
             return fmt("СЕКТОР %d / %d", profile.bestDepth, def.unlockValue);
         case ShuttleUnlock::Lore:

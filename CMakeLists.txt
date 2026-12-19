@@ -2,6 +2,10 @@ cmake_minimum_required(VERSION 3.24)
 
 project(Triton VERSION 1.0.0 LANGUAGES CXX)
 
+if(WIN32)
+    enable_language(RC)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -50,10 +54,15 @@ set(TRITON_SOURCES
     src/audio.cpp
     src/music.cpp
     src/save.cpp
+    src/i18n.cpp
     src/selftest.cpp
 )
 
 add_executable(Triton WIN32 ${TRITON_SOURCES})
+
+if(WIN32)
+    target_sources(Triton PRIVATE src/triton.rc)
+endif()
 
 target_include_directories(Triton PRIVATE src)
 target_compile_definitions(Triton PRIVATE

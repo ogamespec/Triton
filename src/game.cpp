@@ -193,7 +193,7 @@ void Game::loadSector(int newSector) {
     const BiomeDef& bio = biomeDef(biomeIndex);
     if (isAbyss()) addLog(fmt("СЕКТОР %02d · БЕЗДНА · КРУГ %d", sector, abyssCycle()), pal::CyanBright);
     else addLog(fmt("СЕКТОР %02d · %s", sector, bio.chapter.c_str()), pal::CyanBright);
-    addLog(level.name + ". " + bio.enterLog, pal::Text);
+    addLog(fmt("%s. %s", level.name.c_str(), bio.enterLog.c_str()), pal::Text);
     if (newAbyssRecord) addLog(fmt("Новый рекорд Бездны: сектор %02d.", sector), pal::Amber);
     if (level.modifierId != MOD_NONE) {
         const ModifierDef& md = modDef(level.modifierId);
@@ -267,7 +267,8 @@ void Game::loadLavaLevel() {
     lavaCountdown = LAVA_FIRST_ADVANCE;
     lavaSpawnTimer = 16;
     addLog("КОНТРАКТ: ЛАВОВЫЕ РИФЫ", pal::Orange);
-    addLog(level.name + ". Расплав наступает слева. Уходите вправо или всплывайте с тритием.", pal::Text);
+    addLog(fmt("%s. Расплав наступает слева. Уходите вправо или всплывайте с тритием.", level.name.c_str()),
+           pal::Text);
     addLog(fmt("Лава двинется через %d ходов. Карта продолжается в бесконечность.", lavaCountdown),
            pal::Amber);
     computeFOV();
@@ -287,7 +288,7 @@ void Game::loadDefenseLevel() {
     wavesCleared = 0;
     turrets.clear();
     addLog("КОНТРАКТ: ЗАЩИТА ЯДРА", pal::CyanBright);
-    addLog(level.name + ". Бур активирован: шагайте в породу, чтобы пробивать стены.", pal::Text);
+    addLog(fmt("%s. Бур активирован: шагайте в породу, чтобы пробивать стены.", level.name.c_str()), pal::Text);
     addLog("Сонар (G) показывает пещеры за породой. Тритий в пещерах — валюта для турелей.", pal::TextDim);
     addLog(fmt("Первая волна через %d ходов.", waveTimer), pal::Amber);
     computeFOV();
@@ -634,7 +635,7 @@ void Game::revealEnemy(Enemy& e, const std::string& why) {
     e.disguised = false;
     e.aggroed = true;
     e.hitFlash = 0.2f;
-    addLog(why + " " + e.name + " сбрасывает маскировку!", pal::Amber);
+    addLog(fmt("%s %s сбрасывает маскировку!", tr(why).c_str(), e.name.c_str()), pal::Amber);
     addRing(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 1.5f, 0.45f);
     addSparks(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 8, 1.3f);
 }
@@ -663,9 +664,9 @@ void Game::applyDamageToEnemy(int idx, int rawDamage, bool ignoreArmor, bool ran
     e.aggroed = true;
     e.hp -= dmg;
     e.hitFlash = 0.2f;
-    std::string verbText = verb ? verb : (ranged ? "Гарпун" : (melee ? "Удар" : "Разряд"));
+    std::string verbText = verb ? tr(verb) : (ranged ? tr("Гарпун") : (melee ? tr("Удар") : tr("Разряд")));
     Color logCol = logColor.a > 0 ? logColor : (ranged ? pal::CyanBright : (melee ? pal::Text : pal::Violet));
-    addLog(fmt("%s: %d%s — %s", verbText.c_str(), dmg, crit ? " (крит!)" : "", e.name.c_str()), logCol);
+    addLog(fmt("%s: %d%s — %s", verbText.c_str(), dmg, crit ? tr(" (крит!)").c_str() : "", e.name.c_str()), logCol);
     addFloat(e.x + 0.5f, e.y + 0.16f, fmt("-%d", dmg), crit ? pal::Yellow : pal::White, crit ? 22.0f : 18.0f);
     addSparks(e.x + 0.5f, e.y + 0.55f, crit ? pal::Yellow : pal::Cyan, crit ? 10 : 5, 1.2f);
     if (e.hp <= 0) killEnemy(idx);
@@ -681,7 +682,7 @@ void Game::killEnemy(int idx) {
     addUltCharge(6 + shuttleUltRank());
     if (e.boss) {
         ++bossKills;
-        addLog("БОСС ПОВЕРЖЕН: " + e.name + "!", pal::Yellow);
+        addLog(fmt("БОСС ПОВЕРЖЕН: %s!", e.name.c_str()), pal::Yellow);
     }
     if (e.tritiumDrop > 0) {
         carriedTritium += e.tritiumDrop;
@@ -698,7 +699,7 @@ void Game::killEnemy(int idx) {
         if (player.consumables[slot] < 9) {
             player.consumables[slot]++;
             const char* names[3] = {"ремкомплект", "энергоячейка", "антидот"};
-            addLog(fmt("Трофей: %s.", names[slot]), pal::Green);
+            addLog(fmt("Трофей: %s.", tr(names[slot]).c_str()), pal::Green);
             addFloat(e.x + 0.5f, e.y - 0.1f, names[slot], pal::Green, 15.0f);
         }
     }
@@ -739,7 +740,7 @@ void Game::hurtPlayer(int damage, const std::string& cause) {
     addFloat(player.x + 0.5f, player.y + 0.1f, fmt("-%d", actual), pal::Red, 20.0f);
     addSparks(player.x + 0.5f, player.y + 0.5f, pal::Red, 6, 1.0f);
     if (!cause.empty()) {
-        addLog(fmt("%s (−%d корпуса)", cause.c_str(), actual), pal::Red);
+        addLog(fmt("%s (−%d корпуса)", tr(cause).c_str(), actual), pal::Red);
     }
     addUltCharge(std::min(6, (actual + absorbed + 2) / 3));
     if (player.hp == 0) {
@@ -800,7 +801,7 @@ void Game::pickupAt(int x, int y) {
             const char* names[3] = {"ремкомплект", "энергоячейка", "антидот"};
             const char* icons[3] = {"РЕМКОМПЛЕКТ", "ЭНЕРГОЯЧЕЙКА", "АНТИДОТ"};
             (void)icons;
-            addLog(fmt("Получено: %s.", names[slot]), pal::Green);
+            addLog(fmt("Получено: %s.", tr(names[slot]).c_str()), pal::Green);
             addFloat(x + 0.5f, y + 0.35f, names[slot], pal::Green, 15.0f);
             t.obj = ObjType::None;
             t.amount = 0;
@@ -1728,11 +1729,11 @@ void Game::enemyAttackMelee(int idx) {
     Enemy& e = enemies[static_cast<size_t>(idx)];
     int raw = applyPlayerArmor(e.dmg + rng.range(0, 1));
     std::string name = e.name;
-    hurtPlayer(raw, name + " атакует");
+    hurtPlayer(raw, fmt("%s атакует", name.c_str()));
     if (player.hp <= 0) return;
     if (e.special == Special::Blind && rng.chance(0.55f)) {
         player.blind = std::max(player.blind, 2);
-        addLog(e.name + " гасит свет: обзор снижен на 2.", pal::Violet);
+        addLog(fmt("%s гасит свет: обзор снижен на 2.", e.name.c_str()), pal::Violet);
         addRing(player.x + 0.5f, player.y + 0.5f, pal::Violet, 1.6f, 0.5f);
     }
     if (e.type == E_MIMIC) {
@@ -1747,7 +1748,7 @@ bool Game::enemyRangedAttack(int idx, int rawDamage, bool drainEnergy, int drain
     int dmg = applyPlayerArmor(rawDamage + rng.range(0, 1));
     std::string name = e.name;
     addSparks(player.x + 0.5f, player.y + 0.5f, e.glow, 6, 1.0f);
-    hurtPlayer(dmg, name + " бьёт на дистанции");
+    hurtPlayer(dmg, fmt("%s бьёт на дистанции", name.c_str()));
     if (player.hp <= 0) return true;
     if (drainEnergy && player.energy > 0) {
         int before = player.energy;
@@ -1786,7 +1787,7 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
             if (freeCells.empty()) return false;
             rng.shuffle(freeCells);
             enemies[static_cast<size_t>(idx)].specialCd = 5;
-            addLog(name + " раскрывает кокон и призывает дронов!", pal::Amber);
+            addLog(fmt("%s раскрывает кокон и призывает дронов!", name.c_str()), pal::Amber);
             addRing(sx + 0.5f, sy + 0.5f, pal::Amber, 2.2f, 0.6f);
             for (int k = 0; k < 2 && k < static_cast<int>(freeCells.size()); ++k) {
                 spawnEnemy(E_DRONE, freeCells[static_cast<size_t>(k)].x, freeCells[static_cast<size_t>(k)].y, false,
@@ -1804,7 +1805,7 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
             player.fear = std::max(player.fear, 3);
             int before = player.energy;
             player.energy = std::max(0, player.energy - 1);
-            addLog(name + " шепчет: страх сковывает волю, энергия утекает.", pal::Magenta);
+            addLog(fmt("%s шепчет: страх сковывает волю, энергия утекает.", name.c_str()), pal::Magenta);
             if (player.energy < before) {
                 addFloat(player.x + 0.5f, player.y - 0.15f, "СТРАХ", pal::Magenta, 16.0f);
             }
@@ -1836,7 +1837,7 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
             addRing(ox + 0.5f, oy + 0.5f, pal::Magenta, 1.8f, 0.45f);
             addRing(dest.x + 0.5f, dest.y + 0.5f, pal::Magenta, 1.8f, 0.45f);
             if (wasVisible || level.at(dest.x, dest.y).visible()) {
-                addLog(e.name + " искажает пространство и исчезает.", pal::Magenta);
+                addLog(fmt("%s искажает пространство и исчезает.", e.name.c_str()), pal::Magenta);
             }
             return true;
         }
@@ -1847,7 +1848,7 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
             int ex = e.x, ey = e.y;
             int oldPx = player.x, oldPy = player.y;
             int dmg = applyPlayerArmor(e.dmg + rng.range(0, 1));
-            addLog(e.name + " обрушивает ударную волну!", pal::Red);
+            addLog(fmt("%s обрушивает ударную волну!", e.name.c_str()), pal::Red);
             addRing(ex + 0.5f, ey + 0.5f, pal::Red, 2.4f, 0.55f);
             addRing(player.x + 0.5f, player.y + 0.5f, pal::Red, 2.0f, 0.55f);
             // Shockwave hurls the diver one tile away from the maw.
@@ -1894,7 +1895,7 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
             wall.type = TileType::Floor;
             wall.variant = pickTileVariant(rng, false);
             if (level.at(bx, by).visible() || level.at(ex, ey).visible()) {
-                addLog(e.name + " пробивает скалу — открыт новый проход.", pal::Amber);
+                addLog(fmt("%s пробивает скалу — открыт новый проход.", e.name.c_str()), pal::Amber);
             }
             addSparks(bx + 0.5f, by + 0.5f, pal::Orange, 12, 1.6f);
             addRing(bx + 0.5f, by + 0.5f, pal::Orange, 1.6f, 0.45f);
@@ -1947,7 +1948,7 @@ void Game::enemyAct(int idx, const std::vector<int>& dist) {
             return;
         }
         e.aggroed = true;
-        if (e.boss) addLog(e.name + " пробуждается!", pal::Amber);
+        if (e.boss) addLog(fmt("%s пробуждается!", e.name.c_str()), pal::Amber);
     }
 
     if (tryUseSpecial(idx, dist)) return;

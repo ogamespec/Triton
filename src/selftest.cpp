@@ -1239,6 +1239,7 @@ int runSelfTestMode(const std::string& reportPath) {
         p.lavaRuns = 2;
         p.coreBest = 12;
         p.coreRuns = 3;
+        p.language = "kk";
         std::filesystem::path tmp = std::filesystem::temp_directory_path() / "triton_selftest_profile.txt";
         t.check(saveProfile(p, tmp.string()), "Профиль сохраняется в файл");
         Profile q;
@@ -1251,6 +1252,7 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(q.abyssBest == 23 && q.abyssRuns == 4, "Рекорд и счётчик спусков Бездны восстановлены");
         t.check(q.lavaBest == 317 && q.lavaRuns == 2 && q.coreBest == 12 && q.coreRuns == 3,
                 "Рекорды и счётчики «Лавовых рифов» и «Защиты Ядра» восстановлены");
+        t.check(q.language == "kk", "Выбранный язык интерфейса сохраняется в профиле");
         std::error_code ec;
         std::filesystem::remove(tmp, ec);
 
@@ -1289,6 +1291,20 @@ int runSelfTestMode(const std::string& reportPath) {
     {
         App app;
         app.options_.noSave = true;
+
+        // Language picker: toggle opens the list, picking applies and closes it.
+        app.screen_ = Screen::Menu;
+        app.profile_.language = "ru";
+        app.langMenuOpen_ = false;
+        app.dispatchAction(ACT_LANG_TOGGLE);
+        t.check(app.langMenuOpen_, "Переключатель языка открывает список");
+        app.dispatchAction(ACT_LANG_PICK + static_cast<int>(Lang::German));
+        t.check(!app.langMenuOpen_ && app.language_ == Lang::German && i18nLanguage() == Lang::German &&
+                    app.profile_.language == "de",
+                "Выбор языка из списка применяется и сохраняется в поле профиля");
+        app.dispatchAction(ACT_LANG_PICK + static_cast<int>(Lang::Russian));
+        t.check(app.language_ == Lang::Russian && app.profile_.language == "ru",
+                "Русский язык остаётся доступным в переключателе");
 
         // Help: both Esc and the button dispatch ACT_HELP_BACK.
         app.screen_ = Screen::Help;
@@ -2227,6 +2243,9 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.setScreen(Screen::Menu);
     app.menuIndex_ = 0;
     shot(app, directory, "01_menu");
+    app.langMenuOpen_ = true;
+    shot(app, directory, "01b_language_menu");
+    app.langMenuOpen_ = false;
 
     app.shuttleSelected_ = 0;
     app.setScreen(Screen::Shuttle);
@@ -2249,7 +2268,9 @@ void runScreenshotTour(App& app, const std::string& directory) {
 
     app.setScreen(Screen::Hub);
     app.time_ = 3.9f;
-    app.setHubToast("БАТИСКАФ · БРОНЯ КОРПУСА: уровень 3 / 5.");
+    app.setHubToast(fmt("%s · %s: уровень %d / %d.", shuttleDefs()[0].name.c_str(),
+                        upgradeDefs()[U_HULL].name.c_str(),
+                        app.profile_.upgrades[SH_BATH][U_HULL] + 1, upgradeDefs()[U_HULL].maxLevel));
     shot(app, directory, "03_hub");
 
     app.openArchive(Screen::Hub);
@@ -2469,6 +2490,25 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.finishRun(SummaryKind::Ascent);
     app.time_ = 8.4f;
     shot(app, directory, "21_station_lost");
+
+    // Defeat summary in the Abyss: the localized headline is long in several
+    // languages, so this frame also verifies the title auto-fit.
+    app.profile_ = Profile{};
+    app.applyRichProfile();
+    app.profile_.bank = 500;
+    app.profile_.endingsMask = 7;
+    app.contractIndex_ = CONTRACT_ABYSS;
+    app.options_.seed = 20261224ULL;
+    app.shuttleSelected_ = SH_BATH;
+    app.startNewRun();
+    app.game.carriedTritium = 64;
+    app.game.sector = 14;
+    app.game.turnsTaken = 183;
+    app.game.kills = 22;
+    app.profile_.abyssBest = 23;
+    app.finishRun(SummaryKind::Death);
+    app.time_ = 8.8f;
+    shot(app, directory, "22_death_summary");
 
     app.contractIndex_ = -1;
     app.setScreen(Screen::Menu);

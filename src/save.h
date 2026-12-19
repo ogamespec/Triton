@@ -26,6 +26,9 @@ struct Profile {
     int lavaRuns = 0;
     int coreBest = 0;    // most waves repelled in the Core Defense contract
     int coreRuns = 0;
+    // Interface language code ("en", "de", "kk", "zh"). Empty in profile files
+    // written before localization existed; the app then detects the OS locale.
+    std::string language;
 };
 
 std::string defaultProfilePath();
