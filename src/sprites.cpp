@@ -1125,66 +1125,84 @@ PixelArt makeMaw() {
 // its footprint covers 8×8 tiles. Redrawn after the design sheet's art plate
 // 05: dark plated armour with pale teal rims, a beaded glowing spine, frilled
 // anchor fins, hanging drips and a black ring maw with dark teardrop teeth.
+// The body undulates along a bowed spine (as in the art plate) instead of
+// standing straight, and every hanging strand is mirrored left–right.
 PixelArt makeAbyssMaw() {
     PixelArt a(128, 128);
     const float cx = 64.0f;
-    const float my = 88.0f;  // ring-maw centre, near the bottom of the frame
+    const float my = 90.0f;   // ring-maw centre, near the bottom of the frame
+    const float topY = 8.0f;  // tail tip
+    const float bodyH = 62.0f;
     auto jit = [](int seed) {
         float v = std::sin(static_cast<float>(seed) * 12.9898f) * 43758.5453f;
         return v - std::floor(v);
     };
+    // The spine bows sideways through the mid-body and straightens toward the
+    // maw: the worm reads as undulating, not as a straight stick.
+    auto spineX = [&](float y) {
+        const float t = clampF((y - topY) / bodyH, 0.0f, 1.0f);
+        return cx + 12.0f * std::sin(t * 3.14159f);
+    };
     addGlow(a, static_cast<int>(cx), static_cast<int>(my), 56.0f, withAlpha(c, 46), 1.0f);
 
-    // Central mass unifying the plate rows.
-    ellipse(a, cx, 46.0f, 17.0f, 42.0f, K);
-    ellipse(a, cx, 48.0f, 14.0f, 38.0f, B);
+    // Central mass: overlapping blobs following the bowed spine.
+    for (int k = 0; k < 9; ++k) {
+        const float y = topY + 5.0f + static_cast<float>(k) * 6.2f;
+        const float frac = clampF((y - topY) / bodyH, 0.0f, 1.0f);
+        const float sx = spineX(y);
+        ellipse(a, sx, y, 12.0f + 6.0f * frac, 7.5f, K);
+        ellipse(a, sx, y + 1.0f, 9.5f + 4.5f * frac, 5.5f, B);
+    }
 
-    // Armoured plate rows from the tail to the maw: V-shaped petals with pale
-    // teal rims, beaded spine dots and drips hanging from the tips.
+    // Armoured plate rows from the tail to the maw: mirrored V-shaped petals
+    // with pale teal rims, beaded spine dots and equal drips on both flanks.
     for (int i = 0; i < 8; ++i) {
         const float frac = static_cast<float>(i) / 7.0f;
-        const float y = 12.0f + frac * 54.0f;
-        const float spread = 16.0f + frac * 27.0f;
+        const float y = 13.0f + frac * 52.0f;
+        const float sx = spineX(y);
+        const float spread = 16.0f + frac * 26.0f;
         const float drop = 8.0f + frac * 9.0f;
         for (int side = -1; side <= 1; side += 2) {
-            const float tipx = cx + side * spread;
+            const float tipx = sx + side * spread;
             const float tipy = y + drop;
-            tri(a, cx, y - 7.0f, tipx, tipy, cx, y + 9.0f, K);
-            tri(a, cx + side * 2.0f, y - 2.0f, cx + side * spread * 0.72f, y + drop * 0.62f,
-                cx + side * 2.0f, y + 5.0f, D);
-            tri(a, cx + side * 2.0f, y + 1.0f, cx + side * spread * 0.5f, y + drop * 0.42f,
-                cx + side * 2.0f, y + 4.0f, N);
-            line(a, static_cast<int>(cx + side * 3.0f), static_cast<int>(y + 6.0f),
+            tri(a, sx, y - 7.0f, tipx, tipy, sx, y + 9.0f, K);
+            tri(a, sx + side * 2.0f, y - 2.0f, sx + side * spread * 0.72f, y + drop * 0.62f,
+                sx + side * 2.0f, y + 5.0f, D);
+            tri(a, sx + side * 2.0f, y + 1.0f, sx + side * spread * 0.5f, y + drop * 0.42f,
+                sx + side * 2.0f, y + 4.0f, N);
+            line(a, static_cast<int>(sx + side * 3.0f), static_cast<int>(y + 6.0f),
                  static_cast<int>(tipx - side * 2.0f), static_cast<int>(tipy - 1.0f), withAlpha(c, 190), 1, true);
             if (i >= 2) {
+                // Mirrored drip strands: same length both sides, droplet tip.
                 const int dx = static_cast<int>(tipx - side * 3.0f);
                 const int dy0 = static_cast<int>(tipy + 2.0f);
-                const int len = 5 + static_cast<int>(jit(i * 13 + (side > 0 ? 7 : 3)) * 9.0f);
+                const int len = 5 + static_cast<int>(jit(i * 13) * 9.0f);
                 for (int k = 0; k < len; ++k)
                     dot(a, dx, dy0 + k, withAlpha(c, std::max(30, 170 - k * 130 / std::max(1, len))), true);
                 dot(a, dx, dy0 + len, withAlpha(t, 160), true);
             }
         }
-        addGlow(a, static_cast<int>(cx), static_cast<int>(y), 5.5f, withAlpha(C, 105), 1.0f);
-        dot(a, static_cast<int>(cx), static_cast<int>(y), t);
-        dot(a, static_cast<int>(cx), static_cast<int>(y) - 1, withAlpha(T, 190), true);
+        addGlow(a, static_cast<int>(sx), static_cast<int>(y), 5.5f, withAlpha(C, 105), 1.0f);
+        dot(a, static_cast<int>(sx), static_cast<int>(y), t);
+        dot(a, static_cast<int>(sx), static_cast<int>(y) - 1, withAlpha(T, 190), true);
     }
 
-    // Frilled anchor fins flaring out at the mid-body.
+    // Frilled anchor fins flaring out at the mid-body, anchored to the spine.
     for (int level = 0; level < 3; ++level) {
-        const float fy = 30.0f + level * 16.0f;
+        const float fy = 30.0f + level * 15.0f;
+        const float sx = spineX(fy);
         for (int side = -1; side <= 1; side += 2) {
-            const float tipx = cx + side * (34.0f + level * 6.0f);
+            const float tipx = sx + side * (34.0f + level * 6.0f);
             const float tipy = fy + 16.0f + level * 4.0f;
-            tri(a, cx + side * 8.0f, fy, tipx, tipy, cx + side * 8.0f, fy + 10.0f, K);
-            tri(a, cx + side * 10.0f, fy + 2.0f, cx + side * (26.0f + level * 5.0f), tipy - 4.0f,
-                cx + side * 10.0f, fy + 8.0f, B);
-            line(a, static_cast<int>(cx + side * 9.0f), static_cast<int>(fy + 9.0f),
+            tri(a, sx + side * 8.0f, fy, tipx, tipy, sx + side * 8.0f, fy + 10.0f, K);
+            tri(a, sx + side * 10.0f, fy + 2.0f, sx + side * (26.0f + level * 5.0f), tipy - 4.0f,
+                sx + side * 10.0f, fy + 8.0f, B);
+            line(a, static_cast<int>(sx + side * 9.0f), static_cast<int>(fy + 9.0f),
                  static_cast<int>(tipx - side * 2.0f), static_cast<int>(tipy - 1.0f), withAlpha(C, 150), 1, true);
         }
     }
 
-    // Tritium cracks crawling across the armour.
+    // Tritium cracks crawling across the armour, mirrored around the spine.
     auto crack = [&](int x0, int y0, int seed) {
         int x = x0, y = y0;
         for (int k = 0; k < 6; ++k) {
@@ -1196,8 +1214,11 @@ PixelArt makeAbyssMaw() {
         }
         dot(a, x, y, withAlpha(T, 200), true);
     };
-    crack(44, 32, 5);
-    crack(86, 50, 17);
+    {
+        const int mx = static_cast<int>(spineX(36.0f));
+        crack(mx - 15, 30, 5);
+        crack(mx + 15, 30, 5);
+    }
 
     // Ring maw: dark rim, black throat, long dark teardrop teeth with pale tips.
     circle(a, cx, my, 27.0f, K);
@@ -1226,20 +1247,23 @@ PixelArt makeAbyssMaw() {
         toothDark(ang, 23.0f, 13.0f, 2.6f);
     }
 
-    // Whiskers trailing below the maw, each ending in a faint teal light.
+    // Whiskers trailing from the maw rim, hanging down in mirrored pairs —
+    // three per side with the same curls and glowing tips.
     for (int i = 0; i < 6; ++i) {
-        const float ang = -0.5f + static_cast<float>(i) * 0.5f;
-        float wx = cx + std::cos(ang) * 24.0f;
-        float wy = my + std::sin(ang) * 22.0f + 8.0f;
-        float dxw = std::cos(ang) * 1.5f;
-        float dyw = 2.4f;
+        const int side = i < 3 ? 1 : -1;
+        const int k = i % 3;
+        const float spreadA = 0.35f + static_cast<float>(k) * 0.5f;
+        float wx = cx + side * std::sin(spreadA) * 24.0f;
+        float wy = my + std::cos(spreadA) * 22.0f + 7.0f;
+        float dxw = side * std::sin(spreadA) * 1.4f;
+        float dyw = 2.3f;
         for (int seg = 0; seg < 5; ++seg) {
             const int nx = static_cast<int>(wx + dxw * 4.0f);
             const int ny = static_cast<int>(wy + dyw * 4.0f);
             line(a, static_cast<int>(wx), static_cast<int>(wy), nx, ny, withAlpha(N, 150), 1, true);
             wx += dxw * 4.0f;
             wy += dyw * 4.0f;
-            dxw += (jit(i * 9 + seg) - 0.5f) * 1.2f;
+            dxw += side * (jit(k * 9 + seg) - 0.5f) * 1.2f;
         }
         dot(a, static_cast<int>(wx), static_cast<int>(wy), withAlpha(T, 200), true);
         addGlow(a, static_cast<int>(wx), static_cast<int>(wy), 3.0f, withAlpha(C, 110), 1.0f);
