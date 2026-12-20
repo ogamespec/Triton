@@ -1914,6 +1914,27 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(ev.screen_ == Screen::Abyssal, "Событие: вне окна конвоя кнопка ведёт в брифинг Абиссали");
         ev.dispatchAction(ACT_ABYSSAL_BACK);
         t.check(ev.screen_ == Screen::Menu, "Абиссаль: назад из брифинга возвращает на главное меню");
+
+        // The abyssal dive goes through the dock, same as the contracts.
+        App ab;
+        ab.options_.noSave = true;
+        ab.profile_ = Profile{};
+        ab.setScreen(Screen::Menu);
+        ab.dispatchAction(ACT_ABYSSAL_OPEN);
+        t.check(ab.screen_ == Screen::Abyssal, "Абиссаль: брифинг открывается с доски событий");
+        ab.dispatchAction(ACT_ABYSSAL_DIVE);
+        t.check(ab.screen_ == Screen::Shuttle && ab.abyssalPending_ && ab.shuttleReturn_ == Screen::Abyssal,
+                "Абиссаль: кнопка погружения ведёт в док выбора челнока");
+        ab.dispatchAction(ACT_SHUTTLE_BACK);
+        t.check(ab.screen_ == Screen::Abyssal && !ab.abyssalPending_,
+                "Абиссаль: назад из дока возвращает в брифинг и снимает заявку");
+        ab.dispatchAction(ACT_ABYSSAL_DIVE);
+        ab.shuttleSelected_ = SH_BATH;
+        ab.dispatchAction(ACT_SHUTTLE_START);
+        finishDiveAnimation(ab);
+        t.check(ab.screen_ == Screen::Play && ab.game.mode == GameMode::Abyssal && !ab.abyssalPending_ &&
+                    ab.game.world != nullptr,
+                "Абиссаль: погружение стартует из дока в режиме Абиссали");
         ev.eventTimeOverride_ = localEpochAt(eventStart + 300);
         ev.dispatchAction(ACT_MENU_EVENT);
         t.check(ev.screen_ == Screen::Contracts && ev.contractsReturn_ == Screen::Menu,

@@ -476,12 +476,16 @@ void App::drawShuttle() {
     gfx_.text(FontId::Bold, 52, 48, 28, pal::White, "ВЫБОР ЧЕЛНОКА", TextAlign::Left, true);
     gfx_.text(FontId::Pixel, 23, 50, 92, pal::Cyan,
               contract ? "ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // КОНТРАКТ ТРАНСПОРТНОЙ КОМПАНИИ"
-                       : "ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // ПОДГОТОВКА К ПОГРУЖЕНИЮ");
+                       : (abyssalPending_ ? "ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // ПОГРУЖЕНИЕ В АБИССАЛЬ"
+                                          : "ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // ПОДГОТОВКА К ПОГРУЖЕНИЮ"));
     if (contract) {
         gfx_.text(FontId::Pixel, 24, 1232, 40, contract->color, fmt("КОНТРАКТ: %s", contract->name.c_str()),
                   TextAlign::Right, true);
         gfx_.text(FontId::Pixel, 18, 1232, 76, pal::TextDim,
                   fmt("ФРАХТ: %d · НА СКЛАДЕ: %d", contract->fee, profile_.bank), TextAlign::Right);
+    } else if (abyssalPending_) {
+        gfx_.text(FontId::Pixel, 24, 1232, 40, rgba(83, 214, 196), tr("АБИССАЛЬ // ВЫСАДКА"), TextAlign::Right, true);
+        gfx_.text(FontId::Pixel, 18, 1232, 76, pal::TextDim, tr("КУЛДАУН ПОСЛЕ ЗАПЛЫВА: 1 ЧАС"), TextAlign::Right);
     }
     gfx_.fillRect(Rect{48, 124, 1184, 1}, withAlpha(pal::Border, 200));
 

@@ -1677,6 +1677,7 @@ void App::dispatchAction(int action) {
                 audio_.play(Sfx::UiClick);
                 Screen back = shuttleReturn_;
                 contractIndex_ = -1;
+                abyssalPending_ = false;
                 shuttleReturn_ = Screen::Hub;
                 setScreen(back);
             }
@@ -1743,11 +1744,14 @@ void App::dispatchAction(int action) {
                                 pal::Amber);
                     break;
                 }
-                audio_.play(Sfx::Confirm, 0.8f);
+                // Same path as the contracts: the diver first picks a hull in
+                // the dock, the dive itself starts from the shuttle screen.
+                audio_.play(Sfx::UiClick);
                 abyssalPending_ = true;
                 contractIndex_ = -1;
+                shuttleReturn_ = Screen::Abyssal;
                 shuttleSelected_ = clampShuttleSelection(profile_, profile_.lastShuttle);
-                beginDive();
+                setScreen(Screen::Shuttle);
             }
             break;
         case ACT_CONTRACTS_BACK:

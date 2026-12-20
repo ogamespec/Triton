@@ -1010,3 +1010,6 @@ HP %d / %d · броня %d\n%s\n%s	HP %d / %d · armor %d\n%s\n%s	HP %d / %d ·
 %d ТРИТИЯ	%d TRITIUM	%d TRITIUM	%d ТРИТИЙ	%d氚
 Червь отступает от входа — теснота ему не по нраву.	The maw backs away from the entrance — cramped places are not to its liking.	Der Wurm weicht vom Eingang zurück — enge Räume sind nicht nach seinem Geschmack.	Құрт кіреберістен шегінеді — тар орындар оған ұнамайды.	巨虫从入口退去——狭窄之地不合它的心意。
 Где-то снаружи протяжно воет Абиссальный Червь...	Somewhere outside, the Abyssal Maw lets out a long, mournful wail...	Irgendwo draußen stößt der Abyssal-Maw ein langes, klagendes Heulen aus...	Бір жерде сыртта Абиссалдық құрт созылыңқы мұңлы ырылдайды...	某处外面传来深渊巨虫悠长哀婉的嚎叫……
+ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // ПОГРУЖЕНИЕ В АБИССАЛЬ	CALLISTO-II PORT DOCK // ABYSSAL DIVE	Hafen docks «Callisto-II» // Abysstauchgang	ПОРТ ДОК «КАЛЛИСТО-II» // АБИССАЛЬҒА СҰҢҒЫРУ	「卡里斯托-II」港口船坞 // 深渊下潜
+АБИССАЛЬ // ВЫСАДКА	ABYSSAL // LANDING	ABYSSAL // LANDUNG	АБИССАЛЬ // ТҮСУ	深渊 // 着陆
+КУЛДАУН ПОСЛЕ ЗАПЛЫВА: 1 ЧАС	COOLDOWN AFTER A DIVE: 1 HOUR	ABKLINGZEIT NACH DEM TAUCHGANG: 1 STUNDE	СҰҢҒЫРУДАН КЕЙІНГІ КҮТУ: 1 САҒАТ	下潜后冷却：1小时
