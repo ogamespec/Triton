@@ -402,7 +402,7 @@ void App::drawMenu() {
                         timerText = fmt("ПЕРЕЗАРЯДКА %s", countdownText(left).c_str());
                         timerColor = pal::Amber;
                     }
-                    rangeText = tr("КУЛДАУН 1 ЧАС ПОСЛЕ ЗАПЛЫВА");
+                    rangeText = fmt("КУЛДАУН ПОСЛЕ ЗАПЛЫВА: %d МИН", ABYSSAL_COOLDOWN_SECONDS / 60);
                     buttonAction = ACT_ABYSSAL_OPEN;
                     buttonLabel = left <= 0 ? "ОТКРЫТЬ [B]" : "БРИФИНГ";
                     buttonEnabled = true;
@@ -485,7 +485,8 @@ void App::drawShuttle() {
                   fmt("ФРАХТ: %d · НА СКЛАДЕ: %d", contract->fee, profile_.bank), TextAlign::Right);
     } else if (abyssalPending_) {
         gfx_.text(FontId::Pixel, 24, 1232, 40, rgba(83, 214, 196), tr("АБИССАЛЬ // ВЫСАДКА"), TextAlign::Right, true);
-        gfx_.text(FontId::Pixel, 18, 1232, 76, pal::TextDim, tr("КУЛДАУН ПОСЛЕ ЗАПЛЫВА: 1 ЧАС"), TextAlign::Right);
+        gfx_.text(FontId::Pixel, 18, 1232, 76, pal::TextDim,
+                  fmt("КУЛДАУН ПОСЛЕ ЗАПЛЫВА: %d МИН", ABYSSAL_COOLDOWN_SECONDS / 60), TextAlign::Right);
     }
     gfx_.fillRect(Rect{48, 124, 1184, 1}, withAlpha(pal::Border, 200));
 

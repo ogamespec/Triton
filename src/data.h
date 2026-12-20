@@ -248,7 +248,8 @@ struct EndingDef {
 enum ContractId : int { CONTRACT_ABYSS = 0, CONTRACT_LAVA, CONTRACT_CORE, CONTRACT_COUNT };
 
 // The Abyssal event reopens this many seconds after the previous dive ends.
-constexpr int ABYSSAL_COOLDOWN_SECONDS = 3600;
+// ВРЕМЕННО для отладки: 1 минута. Вернуть 3600 (1 час) по команде.
+constexpr int ABYSSAL_COOLDOWN_SECONDS = 60;
 
 struct ContractDef {
     std::string name;
