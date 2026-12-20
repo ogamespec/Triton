@@ -55,7 +55,8 @@
 %s · %s уже улучшен до предела.	%s · %s is already upgraded to the max.	%s · %s ist bereits maximal ausgebaut.	%s · %s шегіне дейін жақсартылған.	%s · %s 已强化至上限。
 Недостаточно трития: нужно %d, на складе %d.	Not enough tritium: need %d, in storage %d.	Nicht genug Tritium: benötigt %d, im Lager %d.	Тритий жеткіліксіз: қажет %d, қоймада %d.	氚不足：需要 %d，仓库中有 %d。
 %s · %s: уровень %d / %d.	%s · %s: level %d / %d.	%s · %s: Stufe %d / %d.	%s · %s: деңгей %d / %d.	%s · %s：等级 %d / %d。
-Транспортный конвой уже покинул док.	The transport convoy has already left the dock.	Der Transportkonvoi hat das Dock bereits verlassen.	Көлік конвойы доктан кетіп қалды.	运输船队已离开船坞。
+«%s» уже завершилось.	“%s” has already ended.	„%s“ ist bereits beendet.	«%s» аяқталды.	“%s”已结束
+Событие не активно.	No event is running.	Kein Ereignis aktiv.	Оқиға белсенді емес.	没有进行中的事件。
 Контракт закрыт: %s (концовок открыто: %d / %d).	Contract locked: %s (endings unlocked: %d / %d).	Vertrag abgeschlossen: %s (Enden freigeschaltet: %d / %d).	Келісімшарт жабық: %s (ашылған аяқталу: %d / %d).	合同未解锁：%s（已解锁结局：%d / %d）。
 ТРИТОН — Глубины Трития	TRITON — Depths of Tritium	TRITON — Die Tiefen des Tritiums	ТРИТОН — Тритий тереңдіктері	特里同 — 氚之深处
 Недостаточно трития для %s: нужно %d, в трюме %d.	Not enough tritium for %s: need %d, in the hold %d.	Nicht genug Tritium für %s: benötigt %d, im Frachtraum %d.	%s үшін тритий жеткіліксіз: қажет %d, трюмде %d.	氚不足，无法部署%s：需要 %d，货舱中有 %d。
@@ -677,9 +678,14 @@ WASD / СТРЕЛКИ	WASD / ARROW KEYS	WASD / PFEILTASTEN	WASD / БАҒЫТ К�
 ВЫХОД	EXIT	BEENDEN	ШЫҒУ	退出
 СОБЫТИЯ	EVENTS	EREIGNISSE	ОҚИҒАЛАР	事件
 ОСТАЛОСЬ %s	REMAINING %s	NOCH %s	ҚАЛДЫ %s	剩余 %s
+ОСТАЛОСЬ %d ДН.	REMAINING %d DAYS	NOCH %d TAGE	%d КҮН ҚАЛДЫ	剩余 %d 天
 ЧЕРЕЗ %s	IN %s	IN %s	%s КЕЙІН	%s 后
 ОТКРЫТЬ [B]	OPEN [B]	ÖFFNEN [B]	АШУ [B]	打开 [B]
 ОЖИДАНИЕ	WAITING	WARTEN	КҮТУ	等待中
+С %s ПО %s	FROM %s TO %s	VON %s BIS %s	%s БАСТАЛУЫ ЖӘНЕ %s АЯҚТАЛУЫ	从%s到%s
+ЧЕРЕЗ %d ДН.	IN %d DAYS	IN %d TAGEN	%d КҮННЕН КЕЙІН	%d 天后
+НАЧАЛО %s	STARTS %s	BEGINNT %s	БАСТАЛУЫ %s	开始：%s
+СОБЫТИЕ ЗАВЕРШИЛОСЬ	EVENT FINISHED	EREIGNIS BEENDET	ОҚИҒА АЯҚТАЛДЫ	事件已结束
 ЖУРНАЛ ПРОГРАММЫ «ТРИТОН»	“TRITON” PROGRAM LOG	LOGBUCH DES PROGRAMMS „TRITON“	«ТРИТОН» БАҒДАРЛАМАСЫНЫҢ ЖУРНАЛЫ	“特里同”计划日志
 ТРИТИЙ НА СКЛАДЕ: %d	TRITIUM IN STORAGE: %d	TRITIUM IM LAGER: %d	ҚОЙМАДАҒЫ ТРИТИЙ: %d	仓库中的氚：%d
 ПОГРУЖЕНИЙ: %d // ГЛУБИНА: %d / 9	DIVES: %d // DEPTH: %d / 9	TAUCHGÄNGE: %d // TIEFE: %d / 9	СҮҢГУЛЕР: %d // ТЕРЕҢДІК: %d / 9	下潜次数：%d // 深度：%d / 9

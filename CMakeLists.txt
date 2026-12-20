@@ -55,10 +55,14 @@ set(TRITON_SOURCES
     src/music.cpp
     src/save.cpp
     src/i18n.cpp
+    src/events.cpp
     src/selftest.cpp
 )
 
-add_executable(Triton WIN32 ${TRITON_SOURCES})
+# Event modules: one .cpp per event in src/events/ — picked up automatically.
+file(GLOB TRITON_EVENT_MODULES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/events/*.cpp)
+
+add_executable(Triton WIN32 ${TRITON_SOURCES} ${TRITON_EVENT_MODULES})
 
 if(WIN32)
     target_sources(Triton PRIVATE src/triton.rc)

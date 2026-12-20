@@ -912,26 +912,6 @@ const std::vector<ContractDef>& contractDefs() {
     });
 }
 
-const std::vector<EventDef>& eventDefs() {
-    static const std::vector<EventDef> base = {
-        EventDef{.name = "ТРАНСПОРТНЫЙ КОНВОЙ",
-                 .company = "ТК «ГЛУБИННЫЙ ФРАХТ»",
-                 .tagline = "ВРЕМЕННОЕ СОБЫТИЕ",
-                 .desc = "Грузовой конвой компании «Глубинный фрахт» вошёл в док. Компания принимает тритий в "
-                         "оплату фрахта и выдаёт контракты на глубинные операции.",
-                 .startSecondsOfDay = 20 * 3600,
-                 .durationSeconds = 30 * 60},
-    };
-    static std::vector<EventDef> cache;
-    static unsigned cacheRevision = 0;
-    return localized(base, cache, cacheRevision, [](EventDef& d) {
-        d.name = tr(d.name);
-        d.company = tr(d.company);
-        d.tagline = tr(d.tagline);
-        d.desc = tr(d.desc);
-    });
-}
-
 const std::vector<TurretDef>& turretDefs() {
     static const std::vector<TurretDef> base = {
         TurretDef{.name = "ГАРПУННАЯ ТУРЕЛЬ",
@@ -957,76 +937,6 @@ const std::vector<TurretDef>& turretDefs() {
         d.name = tr(d.name);
         d.desc = tr(d.desc);
     });
-}
-
-int currentLocalSecondsOfDay() {
-    std::time_t now = std::time(nullptr);
-    std::tm tm{};
-#ifdef _WIN32
-    if (localtime_s(&tm, &now) != 0) return 0;
-#else
-    if (!localtime_r(&now, &tm)) return 0;
-#endif
-    return tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec;
-}
-
-bool eventActiveAt(int eventId, int secondsOfDay) {
-    const auto& defs = eventDefs();
-    if (eventId < 0 || eventId >= static_cast<int>(defs.size())) return false;
-    const EventDef& def = defs[static_cast<size_t>(eventId)];
-    const int day = 24 * 3600;
-    int duration = clampInt(def.durationSeconds, 0, day);
-    if (duration <= 0) return false;
-    int start = ((def.startSecondsOfDay % day) + day) % day;
-    int sec = ((secondsOfDay % day) + day) % day;
-    int rel = (sec - start + day) % day;
-    return rel < duration;
-}
-
-int activeEventAt(int secondsOfDay) {
-    for (int i = 0; i < static_cast<int>(eventDefs().size()); ++i) {
-        if (eventActiveAt(i, secondsOfDay)) return i;
-    }
-    return -1;
-}
-
-int eventSecondsLeft(int eventId, int secondsOfDay) {
-    if (!eventActiveAt(eventId, secondsOfDay)) return 0;
-    const EventDef& def = eventDefs()[static_cast<size_t>(eventId)];
-    const int day = 24 * 3600;
-    int duration = clampInt(def.durationSeconds, 0, day);
-    int start = ((def.startSecondsOfDay % day) + day) % day;
-    int sec = ((secondsOfDay % day) + day) % day;
-    int rel = (sec - start + day) % day;
-    return std::max(0, duration - rel);
-}
-
-int eventSecondsUntilStart(int eventId, int secondsOfDay) {
-    const auto& defs = eventDefs();
-    if (eventId < 0 || eventId >= static_cast<int>(defs.size())) return 0;
-    if (eventActiveAt(eventId, secondsOfDay)) return 0;
-    const EventDef& def = defs[static_cast<size_t>(eventId)];
-    const int day = 24 * 3600;
-    int start = ((def.startSecondsOfDay % day) + day) % day;
-    int sec = ((secondsOfDay % day) + day) % day;
-    int delta = (start - sec + day) % day;
-    return delta == 0 ? day : delta;
-}
-
-bool eventScheduleValid() {
-    const int day = 24 * 3600;
-    for (int i = 0; i < static_cast<int>(eventDefs().size()); ++i) {
-        if (eventDefs()[static_cast<size_t>(i)].durationSeconds <= 0 ||
-            eventDefs()[static_cast<size_t>(i)].durationSeconds > day)
-            return false;
-    }
-    for (int sec = 0; sec < day; sec += 30) {
-        int active = 0;
-        for (int i = 0; i < static_cast<int>(eventDefs().size()); ++i)
-            if (eventActiveAt(i, sec)) ++active;
-        if (active > 1) return false;
-    }
-    return true;
 }
 
 int upgradeCost(int upgradeId, int currentLevel) {

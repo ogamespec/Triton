@@ -39,10 +39,34 @@ std::string countdownText(int seconds) {
 }
 
 std::string eventTimeRangeText(const EventDef& ev) {
+    if (ev.window == EventWindow::Range) {
+        return fmt("С %s ПО %s", eventDateTimeText(ev.startEpoch).c_str(), eventDateTimeText(ev.endEpoch).c_str());
+    }
     int start = ((ev.startSecondsOfDay % (24 * 3600)) + 24 * 3600) % (24 * 3600);
     int end = (start + std::max(0, ev.durationSeconds)) % (24 * 3600);
     return fmt("ЕЖЕДНЕВНО %s-%s ПО МЕСТНОМУ ВРЕМЕНИ", clockTimeText(start).c_str(),
                clockTimeText(end).c_str());
+}
+
+// The per-row countdown line: remaining while live, otherwise time until the
+// start (hours for the near future, days for far-away one-off events).
+std::string eventTimerText(const EventDef& ev, std::time_t now, bool active, int untilStart) {
+    constexpr int day = 24 * 3600;
+    if (active) {
+        const int left = eventDefSecondsLeft(ev, now);
+        if (left > day) return fmt("ОСТАЛОСЬ %d ДН.", (left + day - 1) / day);
+        return fmt("ОСТАЛОСЬ %s", countdownText(left).c_str());
+    }
+    if (untilStart > day) return fmt("ЧЕРЕЗ %d ДН.", (untilStart + day - 1) / day);
+    return fmt("ЧЕРЕЗ %s", countdownText(untilStart).c_str());
+}
+
+// Header countdown on the contract board, event-agnostic.
+std::string contractsTimerText(const EventDef& ev, std::time_t now, bool live) {
+    if (live) return fmt("ОСТАЛОСЬ %s", countdownText(eventDefSecondsLeft(ev, now)).c_str());
+    if (ev.window == EventWindow::Range && now >= ev.endEpoch) return "СОБЫТИЕ ЗАВЕРШИЛОСЬ";
+    if (ev.window == EventWindow::Range) return fmt("НАЧАЛО %s", eventDateTimeText(ev.startEpoch).c_str());
+    return fmt("СЛЕДУЮЩЕЕ ПРИБЫТИЕ ЧЕРЕЗ %s", countdownText(eventDefSecondsUntilStart(ev, now)).c_str());
 }
 
 std::string contractRecordText(const Profile& p, GameMode mode) {
@@ -262,9 +286,12 @@ void App::drawLanguageSwitcher() {
 // ---------------------------------------------------------------------------
 
 void App::drawMenu() {
-    const bool convoyActive = activeEventAt(eventSecondsOfDay()) == EVENT_TRANSPORT;
-    SDL_Texture* menuBg = (convoyActive && gfx_.transportBg()) ? gfx_.transportBg() : gfx_.titleBg();
-    gfx_.drawBackground(menuBg, convoyActive ? 0.18f : 0.14f);
+    const EventDef* liveEvent = activeEvent(eventNow());
+    // A live event may theme the menu; register new backgrounds here.
+    SDL_Texture* themed = nullptr;
+    if (liveEvent && !liveEvent->bg.empty() && liveEvent->bg == "transport") themed = gfx_.transportBg();
+    SDL_Texture* menuBg = themed ? themed : gfx_.titleBg();
+    gfx_.drawBackground(menuBg, liveEvent ? 0.18f : 0.14f);
     gfx_.gradientRect(Rect{0, 0, 790, SCREEN_H}, rgba(2, 7, 13, 246), rgba(2, 7, 13, 0), true);
     gfx_.gradientRect(Rect{0, 0, SCREEN_W, 74}, rgba(2, 7, 13, 220), rgba(2, 7, 13, 0), false);
     gfx_.gradientRect(Rect{0, SCREEN_H - 92, SCREEN_W, 92}, rgba(2, 7, 13, 0), rgba(2, 7, 13, 235), false);
@@ -315,11 +342,27 @@ void App::drawMenu() {
                     menuIndex_ == i);
     }
 
-    // Event board: all scheduled events are shown in the top-right corner.
+    // Event board: every registered event is shown in the top-right corner,
+    // active first, then by soonest start. Finished one-off events are not
+    // listed at all.
     {
-        const auto& evs = eventDefs();
-        const int count = static_cast<int>(evs.size());
-        const int now = eventSecondsOfDay();
+        struct BoardRow {
+            const EventDef* ev;
+            bool active = false;
+            int untilStart = 0;
+        };
+        const std::time_t now = eventNow();
+        std::vector<BoardRow> rows;
+        for (const EventDef& ev : eventDefs()) {
+            const bool active = eventDefActiveAt(ev, now);
+            if (!active && ev.window == EventWindow::Range && now >= ev.endEpoch) continue;  // finished one-off
+            rows.push_back(BoardRow{&ev, active, eventDefSecondsUntilStart(ev, now)});
+        }
+        std::sort(rows.begin(), rows.end(), [](const BoardRow& a, const BoardRow& b) {
+            if (a.active != b.active) return a.active;
+            return a.untilStart < b.untilStart;
+        });
+        const int count = static_cast<int>(rows.size());
         if (count > 0) {
             const float rowH = count <= 3 ? 94.0f : 74.0f;
             const float gap = 8.0f;
@@ -328,9 +371,10 @@ void App::drawMenu() {
             gfx_.panel(panel, rgba(4, 15, 23, 234), pal::Border, true);
             gfx_.text(FontId::Pixel, 21, panel.x + 16, panel.y + 9, pal::Cyan, "СОБЫТИЯ");
             for (int i = 0; i < count; ++i) {
-                const EventDef& ev = evs[static_cast<size_t>(i)];
+                const BoardRow& entry = rows[static_cast<size_t>(i)];
+                const EventDef& ev = *entry.ev;
                 Rect row{panel.x + 12, panel.y + 38.0f + i * (rowH + gap), panel.w - 24, rowH};
-                const bool active = eventActiveAt(i, now);
+                const bool active = entry.active;
                 if (active) gfx_.glow(row.cx(), row.cy(), row.w * 0.55f, withAlpha(pal::Cyan, 22), 1.0f);
                 gfx_.panel(row, active ? rgba(9, 36, 46, 238) : rgba(4, 14, 22, 228),
                            active ? pal::CyanBright : pal::Border, true);
@@ -340,16 +384,16 @@ void App::drawMenu() {
                           active ? pal::CyanBright : pal::TextDim, ev.name);
                 gfx_.text(FontId::Pixel, compact ? 12 : 14, row.x + 12, row.y + (compact ? 21.0f : 30.0f),
                           pal::TextDim, ev.company);
-                const int left = active ? eventSecondsLeft(i, now) : eventSecondsUntilStart(i, now);
-                const std::string timer = active ? fmt("ОСТАЛОСЬ %s", countdownText(left).c_str())
-                                                 : fmt("ЧЕРЕЗ %s", countdownText(left).c_str());
                 gfx_.text(FontId::Pixel, compact ? 16 : 19, row.x + 12, row.y + (compact ? 38.0f : 50.0f),
-                          active ? pal::Amber : pal::Text, timer);
+                          active ? pal::Amber : pal::Text, eventTimerText(ev, now, active, entry.untilStart));
                 gfx_.text(FontId::Pixel, compact ? 11 : 13, row.x + 12, row.y + (compact ? 56.0f : 74.0f),
                           pal::TextMuted, eventTimeRangeText(ev));
-                gfx_.button(Rect{row.right() - 136, row.y + (compact ? 4.0f : 8.0f), 124, compact ? 28.0f : 32.0f},
-                            active ? "ОТКРЫТЬ [B]" : "ОЖИДАНИЕ", ACT_MENU_EVENT, ButtonStyle::Primary, active,
-                            compact ? 14 : 16);
+                // Only events with a target screen get the action button.
+                if (!ev.screen.empty()) {
+                    gfx_.button(Rect{row.right() - 136, row.y + (compact ? 4.0f : 8.0f), 124, compact ? 28.0f : 32.0f},
+                                active ? "ОТКРЫТЬ [B]" : "ОЖИДАНИЕ", ACT_MENU_EVENT, ButtonStyle::Primary, active,
+                                compact ? 14 : 16);
+                }
             }
         }
     }
@@ -828,10 +872,9 @@ void App::drawHub() {
 
 void App::drawContracts() {
     const auto& defs = contractDefs();
-    const auto& evs = eventDefs();
-    const EventDef* ev = evs.empty() ? nullptr : &evs[0];
-    const int now = eventSecondsOfDay();
-    const bool live = activeEventAt(now) == EVENT_TRANSPORT;
+    const EventDef* ev = contractsEvent();
+    const std::time_t now = eventNow();
+    const bool live = ev != nullptr && contractsAvailable(now);
 
     gfx_.drawBackground(gfx_.transportBg(), 0.28f);
     gfx_.gradientRect(Rect{0, 0, SCREEN_W, 150}, rgba(2, 7, 13, 232), rgba(2, 7, 13, 40), false);
@@ -847,10 +890,7 @@ void App::drawContracts() {
     gfx_.text(FontId::Bold, 50, 1232, 10, pal::CyanBright, fmt("%d", profile_.bank), TextAlign::Right, true);
     gfx_.text(FontId::Pixel, 17, 1232, 64, pal::TextDim, "ТРИТИЙ НА СКЛАДЕ", TextAlign::Right);
     gfx_.text(FontId::Pixel, 18, 1232, 92, live ? pal::Amber : pal::TextDim,
-              live ? fmt("ОСТАЛОСЬ %s", countdownText(eventSecondsLeft(EVENT_TRANSPORT, now)).c_str())
-                   : fmt("СЛЕДУЮЩЕЕ ПРИБЫТИЕ ЧЕРЕЗ %s",
-                         countdownText(eventSecondsUntilStart(EVENT_TRANSPORT, now)).c_str()),
-              TextAlign::Right);
+              ev ? contractsTimerText(*ev, now, live) : std::string("—"), TextAlign::Right);
     gfx_.text(FontId::Pixel, 15, 1232, 116, pal::TextMuted, "ФРАХТ СПИСЫВАЕТСЯ ПРИ СТАРТЕ", TextAlign::Right);
     gfx_.fillRect(Rect{48, 148, 1184, 1}, withAlpha(pal::Border, 200));
 

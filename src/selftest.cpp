@@ -308,6 +308,20 @@ int runSelfTestMode(const std::string& reportPath) {
     t.check(endingDefs().size() == 3, "Три финальных выбора");
     t.check(contractDefs().size() == 3, "Три контракта транспортной компании");
     t.check(!eventDefs().empty(), "Есть описание временного события");
+    for (const EventDef& ev : eventDefs()) {
+        t.check(!ev.id.empty() && !ev.name.empty() && !ev.desc.empty() && !ev.company.empty() && !ev.tagline.empty(),
+                "Событие «" + ev.name + "» заполнено");
+    }
+    {
+        int contractsEvents = 0;
+        std::set<std::string> ids;
+        for (const EventDef& ev : eventDefs()) {
+            if (ev.screen == "contracts") ++contractsEvents;
+            ids.insert(ev.id);
+        }
+        t.check(ids.size() == eventDefs().size(), "Идентификаторы событий уникальны");
+        t.check(contractsEvents == 1, "Ровно одно событие открывает доску контрактов");
+    }
     t.check(turretDefs().size() >= 2, "Есть два типа турелей для «Защиты Ядра»");
     for (const ContractDef& c : contractDefs()) {
         t.check(!c.name.empty() && !c.desc.empty() && !c.objective.empty() && c.fee >= 0,
@@ -956,24 +970,81 @@ int runSelfTestMode(const std::string& reportPath) {
     // --- Transport event and contracts -------------------------------------
     t.report << "\n[5] Транспортный конвой и контракты\n";
     {
-        const EventDef& ev = eventDefs()[0];
+        const std::vector<EventDef>& evs = eventDefs();
+        const EventDef& ev = evs[0];
         const int day = 24 * 3600;
-        const int start = ((ev.startSecondsOfDay % day) + day) % day;
-        const int duration = ev.durationSeconds;
-        t.check(duration == 30 * 60, "Событие: конвой приходит на полчаса");
-        t.check(!eventActiveAt(0, (start + day - 60) % day), "Событие: за минуту до окна конвой не активен");
-        t.check(eventActiveAt(0, start), "Событие: окно начинается по расписанию");
-        t.check(eventActiveAt(0, start + duration / 2), "Событие: середина окна активна");
-        t.check(!eventActiveAt(0, start + duration), "Событие: окно заканчивается по расписанию");
-        t.check(activeEventAt(start + 60) == 0, "Событие: в окне ровно одно активное событие");
-        t.check(activeEventAt((start + duration + 60) % day) == -1, "Событие: вне окна активных событий нет");
-        t.check(eventSecondsLeft(0, start + 600) == duration - 600, "Событие: обратный отсчёт до конца корректен");
-        t.check(eventSecondsUntilStart(0, (start + day - 3600) % day) == 3600,
+        t.check(ev.window == EventWindow::Daily, "Событие: конвой — ежедневное окно");
+        t.check(ev.durationSeconds == 30 * 60, "Событие: конвой приходит на полчаса");
+        const std::time_t start = localEpochAt(ev.startSecondsOfDay);
+        t.check(!eventDefActiveAt(ev, start - 60), "Событие: за минуту до окна конвой не активен");
+        t.check(eventDefActiveAt(ev, start), "Событие: окно начинается по расписанию");
+        t.check(eventDefActiveAt(ev, start + ev.durationSeconds / 2), "Событие: середина окна активна");
+        t.check(!eventDefActiveAt(ev, start + ev.durationSeconds), "Событие: окно заканчивается по расписанию");
+        t.check(activeEvent(start + 60) == &ev, "Событие: в окне конвой активен первым по реестру");
+        const std::time_t afterWindow = start + ev.durationSeconds + 60;
+        const EventDef* outside = activeEvent(afterWindow);
+        t.check(!eventDefActiveAt(ev, afterWindow) && outside != &ev,
+                "Событие: вне окна конвой не активен");
+        t.check(eventDefSecondsLeft(ev, start + 600) == ev.durationSeconds - 600,
+                "Событие: обратный отсчёт до конца корректен");
+        t.check(eventDefSecondsUntilStart(ev, start - 3600) == 3600,
                 "Событие: обратный отсчёт до начала корректен");
-        t.check(eventSecondsUntilStart(0, start) == 0, "Событие: отсчёт до старта во время окна равен нулю");
-        t.check(eventScheduleValid(), "Событие: окна событий не пересекаются");
+        t.check(eventDefSecondsUntilStart(ev, start) == 0, "Событие: отсчёт до старта во время окна равен нулю");
+        t.check(eventScheduleValid(), "Событие: окна событий корректны");
+        if (eventWindowsOverlap(evs)) {
+            t.report << "  ПРЕДУПРЕЖДЕНИЕ: окна событий пересекаются — приоритет у более ранней строки реестра\n";
+        }
+        t.check(contractsEvent() != nullptr && contractsEvent()->id == "transport",
+                "Событие: конвой открывает доску контрактов");
+        t.check(contractsAvailable(start + 60), "Событие: в окне контракты доступны");
+        t.check(!contractsAvailable(start - 60), "Событие: вне окна контракты закрыты");
         const int localNow = currentLocalSecondsOfDay();
         t.check(localNow >= 0 && localNow < day, "Событие: локальные часы возвращают время суток");
+
+        // One-off range events: boundaries of a synthetic def, never registered.
+        EventDef ranged;
+        ranged.id = "test-range";
+        ranged.name = "ТЕСТОВОЕ РАЗОВОЕ СОБЫТИЕ";
+        ranged.company = "ТК";
+        ranged.tagline = "ТЕСТ";
+        ranged.desc = "Тестовое разовое событие.";
+        ranged.window = EventWindow::Range;
+        ranged.startEpoch = parseEventDateTime("2026-01-01 10:00");
+        ranged.endEpoch = parseEventDateTime("2026-01-03 12:00");
+        t.check(ranged.startEpoch > 0 && ranged.endEpoch > ranged.startEpoch,
+                "Разовое: парсер дат возвращает корректный диапазон");
+        t.check(parseEventDateTime("мусорная строка") == 0, "Разовое: парсер отклоняет не-даты");
+        t.check(parseEventDateTime("2026-13-40 25:70") == 0, "Разовое: парсер отклоняет неверные значения");
+        t.check(!eventDefActiveAt(ranged, ranged.startEpoch - 1), "Разовое: до начала не активно");
+        t.check(eventDefActiveAt(ranged, ranged.startEpoch), "Разовое: активно с первой секунды");
+        t.check(eventDefActiveAt(ranged, ranged.endEpoch - 1), "Разовое: активно до последней секунды");
+        t.check(!eventDefActiveAt(ranged, ranged.endEpoch), "Разовое: после конца не активно");
+        t.check(eventDefSecondsLeft(ranged, ranged.startEpoch + 3600) == 49 * 3600,
+                "Разовое: обратный отсчёт до конца корректен");
+        t.check(eventDefSecondsUntilStart(ranged, ranged.startEpoch - 1800) == 1800,
+                "Разовое: обратный отсчёт до начала корректен");
+        t.check(eventDefSecondsUntilStart(ranged, ranged.endEpoch + 60) == 0,
+                "Разовое: завершившееся событие больше не ждёт старта");
+
+        // Window sanity and collision detection across window kinds. Overlaps
+        // are legal (registry order gives priority), so they are reported by
+        // eventWindowsOverlap rather than rejected by the sanity check.
+        EventDef overlapDaily = evs[0];
+        overlapDaily.id = "test-overlap";
+        overlapDaily.startSecondsOfDay = 20 * 3600 + 15 * 60;  // внутри окна конвоя
+        t.check(eventScheduleValidFor({evs[0], overlapDaily}),
+                "Расписание: перекрывающиеся окна проходят проверку корректности");
+        t.check(eventWindowsOverlap({evs[0], overlapDaily}), "Расписание: пересечение ежедневных окон обнаружено");
+        overlapDaily.startSecondsOfDay = 21 * 3600;
+        t.check(!eventWindowsOverlap({evs[0], overlapDaily}), "Расписание: разнесённые окна не пересекаются");
+        EventDef coverNow = ranged;
+        coverNow.id = "test-range-now";
+        coverNow.startEpoch = localEpochAt(0) - 3600;      // идёт прямо сейчас
+        coverNow.endEpoch = localEpochAt(0) + 25 * 3600;
+        t.check(eventWindowsOverlap({evs[0], coverNow}), "Расписание: пересечение разового и ежедневного окон");
+        coverNow.startEpoch = localEpochAt(6 * 3600);
+        coverNow.endEpoch = localEpochAt(6 * 3600) + 3600;  // утро, вне окна конвоя
+        t.check(!eventWindowsOverlap({evs[0], coverNow}), "Расписание: разовые и ежедневные окна не пересекаются");
 
         Profile p;
         for (int i = 0; i < CONTRACT_COUNT; ++i)
@@ -1500,10 +1571,10 @@ int runSelfTestMode(const std::string& reportPath) {
         ev.options_.noSave = true;
         ev.profile_ = Profile{};
         ev.screen_ = Screen::Menu;
-        ev.eventSecondsOverride_ = (eventStart + day - 3600) % day;
+        ev.eventTimeOverride_ = localEpochAt((eventStart + day - 3600) % day);
         ev.dispatchAction(ACT_MENU_EVENT);
         t.check(ev.screen_ == Screen::Menu, "Событие: вне окна кнопка события не открывает контракты");
-        ev.eventSecondsOverride_ = eventStart + 300;
+        ev.eventTimeOverride_ = localEpochAt(eventStart + 300);
         ev.dispatchAction(ACT_MENU_EVENT);
         t.check(ev.screen_ == Screen::Contracts && ev.contractsReturn_ == Screen::Menu,
                 "Событие: кнопка на главной открывает доску контрактов");
@@ -1525,16 +1596,16 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(ev.screen_ == Screen::Menu, "Контракты: возврат на главное меню");
 
         // Event window can close while the board is open.
-        ev.eventSecondsOverride_ = eventStart + 300;
+        ev.eventTimeOverride_ = localEpochAt(eventStart + 300);
         ev.screen_ = Screen::Menu;
         ev.dispatchAction(ACT_MENU_EVENT);
-        ev.eventSecondsOverride_ = (eventStart + eventDuration + 60) % day;
+        ev.eventTimeOverride_ = localEpochAt((eventStart + eventDuration + 60) % day);
         ev.dispatchAction(ACT_CONTRACTS_ACCEPT + 1);
         t.check(ev.screen_ == Screen::Contracts && ev.contractIndex_ == -1,
                 "Контракт: после окончания события подписать нельзя");
 
         // Back to an active window and the Abyss contract.
-        ev.eventSecondsOverride_ = eventStart + 600;
+        ev.eventTimeOverride_ = localEpochAt(eventStart + 600);
         ev.profile_.endingsMask = 7;
         ev.profile_.bank = 300;
         ev.dispatchAction(ACT_CONTRACTS_ACCEPT + 0);
@@ -1564,7 +1635,7 @@ int runSelfTestMode(const std::string& reportPath) {
         lv.profile_ = Profile{};
         lv.profile_.endingsMask = 1;
         lv.profile_.bank = 300;
-        lv.eventSecondsOverride_ = eventStart + 600;
+        lv.eventTimeOverride_ = localEpochAt(eventStart + 600);
         lv.screen_ = Screen::Menu;
         lv.dispatchAction(ACT_MENU_EVENT);
         lv.dispatchAction(ACT_CONTRACTS_ACCEPT + 1);
@@ -1593,7 +1664,7 @@ int runSelfTestMode(const std::string& reportPath) {
         cd.profile_ = Profile{};
         cd.profile_.endingsMask = 1;
         cd.profile_.bank = 300;
-        cd.eventSecondsOverride_ = eventStart + 600;
+        cd.eventTimeOverride_ = localEpochAt(eventStart + 600);
         cd.screen_ = Screen::Menu;
         cd.dispatchAction(ACT_MENU_EVENT);
         cd.dispatchAction(ACT_CONTRACTS_ACCEPT + 2);
@@ -2324,7 +2395,7 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.options_.noSave = true;
     app.profile_ = Profile{};
     app.applyRichProfile();
-    app.eventSecondsOverride_ = 12 * 3600;  // convoy is away for the title-screen shot
+    app.eventTimeOverride_ = localEpochAt(12 * 3600);  // convoy is away for the title-screen shot
     app.mouseX_ = app.mouseY_ = -1000.0f;
     app.time_ = 3.2f;
 
@@ -2473,7 +2544,7 @@ void runScreenshotTour(App& app, const std::string& directory) {
     shot(app, directory, "13_ending");
 
     // Post-game: temporary transport event, contracts and the new modes.
-    app.eventSecondsOverride_ = eventDefs()[0].startSecondsOfDay + 300;
+    app.eventTimeOverride_ = localEpochAt(eventDefs()[0].startSecondsOfDay + 300);
     app.profile_.endingsMask = 7;
     app.profile_.wins = 3;
     app.profile_.bank = 500;

@@ -254,15 +254,6 @@ struct ContractDef {
     Color color = pal::Cyan;
 };
 
-struct EventDef {
-    std::string name;
-    std::string company;
-    std::string tagline;
-    std::string desc;
-    int startSecondsOfDay = 20 * 3600;  // local time, seconds since midnight
-    int durationSeconds = 30 * 60;
-};
-
 struct TurretDef {
     std::string name;
     std::string desc;
@@ -273,8 +264,6 @@ struct TurretDef {
     float splash = 0.0f;
     Color color = pal::Cyan;
 };
-
-constexpr int EVENT_TRANSPORT = 0;
 
 const std::vector<EnemyDef>& enemyDefs();
 const EnemyDef& enemyDef(int id);
@@ -288,15 +277,8 @@ const std::vector<UpgradeDef>& upgradeDefs();
 const std::vector<ModifierDef>& modDefs();
 const std::array<EndingDef, 3>& endingDefs();
 const std::vector<ContractDef>& contractDefs();
-const std::vector<EventDef>& eventDefs();
 const std::vector<TurretDef>& turretDefs();
 
-int currentLocalSecondsOfDay();
-bool eventActiveAt(int eventId, int secondsOfDay);
-int activeEventAt(int secondsOfDay);
-int eventSecondsLeft(int eventId, int secondsOfDay);
-int eventSecondsUntilStart(int eventId, int secondsOfDay);
-bool eventScheduleValid();
 
 int upgradeCost(int upgradeId, int currentLevel);
 const ModifierDef& modDef(int id);

@@ -56,9 +56,9 @@ int dirFromScancode(int sc, int& dx, int& dy) {
 App::App() = default;
 App::~App() { cleanup(); }
 
-int App::eventSecondsOfDay() const {
-    if (eventSecondsOverride_ >= 0) return eventSecondsOverride_ % (24 * 3600);
-    return currentLocalSecondsOfDay();
+std::time_t App::eventNow() const {
+    if (eventTimeOverride_ >= 0) return eventTimeOverride_;
+    return std::time(nullptr);
 }
 
 bool App::init(int argc, char** argv) {
@@ -1045,7 +1045,7 @@ bool App::validateRunStart() {
     if (contractIndex_ >= 0) {
         const auto& defs = contractDefs();
         if (contractIndex_ >= static_cast<int>(defs.size()) || !contractUnlocked(profile_, contractIndex_) ||
-            activeEventAt(eventSecondsOfDay()) != EVENT_TRANSPORT) {
+            !contractsAvailable(eventNow())) {
             audio_.play(Sfx::Error, 0.7f);
             setHubToast("Контракт недоступен.", pal::Amber);
             return false;
@@ -1513,9 +1513,11 @@ void App::dispatchAction(int action) {
         if (screen_ == Screen::Contracts) {
             int idx = action - ACT_CONTRACTS_ACCEPT;
             const ContractDef& def = contractDefs()[static_cast<size_t>(idx)];
-            if (activeEventAt(eventSecondsOfDay()) != EVENT_TRANSPORT) {
+            if (!contractsAvailable(eventNow())) {
                 audio_.play(Sfx::Error, 0.7f);
-                setHubToast("Транспортный конвой уже покинул док.", pal::Amber);
+                const EventDef* ev = contractsEvent();
+                setHubToast(ev ? fmt("«%s» уже завершилось.", ev->name.c_str()) : std::string("Событие не активно."),
+                            pal::Amber);
                 return;
             }
             if (!contractUnlocked(profile_, idx)) {
@@ -1609,7 +1611,10 @@ void App::dispatchAction(int action) {
             break;
         case ACT_MENU_EVENT:
             if (screen_ == Screen::Menu) {
-                if (activeEventAt(eventSecondsOfDay()) != EVENT_TRANSPORT) {
+                // The board's «ОТКРЫТЬ» button routes to the live event's
+                // target screen; extend the mapping as new screen effects land.
+                const EventDef* ev = activeEvent(eventNow());
+                if (!ev || ev->screen != "contracts") {
                     audio_.play(Sfx::Error, 0.7f);
                 } else {
                     audio_.play(Sfx::UiClick);

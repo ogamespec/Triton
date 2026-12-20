@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE_FILES = [
     "app.cpp",
     "data.cpp",
+    "events.cpp",
+    "events/transport.cpp",
     "game.cpp",
     "level.cpp",
     "save.cpp",

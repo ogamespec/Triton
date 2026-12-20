@@ -3,6 +3,7 @@
 #include "audio.h"
 #include "core.h"
 #include "data.h"
+#include "events.h"
 #include "game.h"
 #include "gfx.h"
 #include "save.h"
@@ -151,7 +152,8 @@ public:
     bool shouldQuit() const { return quitRequested_ || quitAfterInit_; }
 
     Screen screen() const { return screen_; }
-    int eventSecondsOfDay() const;
+    // The authoritative "now" for the event schedule, in epoch seconds.
+    std::time_t eventNow() const;
 
     // State (kept public so the built-in screenshot tour and tests can drive the app).
     AppOptions options_;
@@ -174,7 +176,7 @@ public:
     int contractPage_ = 0;
     Screen shuttleReturn_ = Screen::Hub;
     Screen contractsReturn_ = Screen::Menu;
-    int eventSecondsOverride_ = -1;
+    std::time_t eventTimeOverride_ = -1;  // epoch seconds; tests fake the clock with it
     int turretPlacement_ = -1;
     int archiveTab_ = 0;
     int archiveSelected_ = 0;
