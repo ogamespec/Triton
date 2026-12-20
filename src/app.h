@@ -45,7 +45,7 @@ constexpr float DIVE_SINK_T0 = 1.85f;  // descent begins (bubbling sound)
 constexpr float DIVE_SINK_T1 = 4.15f;  // fully submerged → switch to Play
 constexpr float DIVE_ANIM_T = DIVE_SINK_T1;
 
-enum class Screen : int { Menu = 0, Shuttle, Hub, Play, Archive, Help, Summary, Contracts, Abyssal };
+enum class Screen : int { Menu = 0, Shuttle, Hub, Play, Archive, Help, Summary, Contracts, Abyssal, Armory };
 enum class Overlay : int { None = 0, Pause, Map, Lore, Choice };
 enum class SummaryKind : int { Death = 0, Ascent, EndingDestroy, EndingControl, EndingSignal, StationLost };
 
@@ -67,6 +67,11 @@ enum Action : int {
     ACT_HUB_SHUTTLE = 34,  // + 0..4 (inspect a shuttle in the dock)
     ACT_HUB_UPGRADE = 40,  // + 0..U_COUNT-1
     ACT_HUB_REPAIR = 48,
+    ACT_HUB_ARMORY = 49,   // open the dock supply stock screen
+
+    ACT_ARMORY_BACK = 140,
+    ACT_ARMORY_BUY = 141,     // + 0..ITEM_COUNT-1
+    ACT_ARMORY_SHUTTLE = 145, // + 0..4 (pick a shuttle on the stock screen)
 
     ACT_ARCHIVE_BACK = 50,
     ACT_ARCHIVE_TAB_LORE,
@@ -99,9 +104,11 @@ enum Action : int {
 static_assert(ACT_SHUTTLE_PICK + 5 <= ACT_SHUTTLE_START, "Action range collision: shuttle pick");
 static_assert(ACT_HUB_SHUTTLE + SHUTTLE_COUNT <= ACT_HUB_UPGRADE, "Action range collision: hub shuttle");
 static_assert(ACT_HUB_UPGRADE + U_COUNT <= ACT_ARCHIVE_BACK, "Action range collision: hub upgrade");
-static_assert(ACT_HUB_REPAIR < ACT_ARCHIVE_BACK, "Action range collision: hub repair");
+static_assert(ACT_HUB_ARMORY < ACT_ARCHIVE_BACK, "Action range collision: hub armory");
 static_assert(ACT_ARCHIVE_ENTRY + E_COUNT <= ACT_HELP_BACK, "Action range collision: archive entries");
 static_assert(ACT_CHOICE + 3 <= ACT_CHOICE_CANCEL, "Action range collision: ending choice");
+static_assert(ACT_ARMORY_SHUTTLE + SHUTTLE_COUNT <= ACT_CONTRACTS_PREV, "Action range collision: armory shuttle");
+static_assert(ACT_ARMORY_BUY + ITEM_COUNT <= ACT_ARMORY_SHUTTLE, "Action range collision: armory buy");
 static_assert(ACT_LANG_PICK + LANG_COUNT <= ACT_CONTRACTS_PREV, "Action range collision: language picker");
 
 struct SummaryData {
@@ -302,6 +309,7 @@ private:
     void drawShuttle();
     void drawDiveOverlay();
     void drawHub();
+    void drawArmory();
     void drawArchive();
     void drawHelp();
     void drawPlay();

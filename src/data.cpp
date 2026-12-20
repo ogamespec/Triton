@@ -817,6 +817,21 @@ const std::vector<UpgradeDef>& upgradeDefs() {
     });
 }
 
+const std::vector<ItemDef>& itemDefs() {
+    static const std::vector<ItemDef> base = {
+        {"РЕМКОМПЛЕКТ", "Восстанавливает 30 корпуса по клавише [1].", 12, SpriteId::ObjRepair},
+        {"ЭНЕРГОЯЧЕЙКА", "Восстанавливает 4 заряда энергии по клавише [2].", 10, SpriteId::ObjCell},
+        {"АНТИДОТ", "Снимает яд и страх, даёт 10 корпуса. Клавиша [3].", 12, SpriteId::ObjAntidote},
+        {"КИСЛОРОДНЫЙ БАЛЛОН", "+35 кислорода по клавише [4]. В отсеке хранится до 3.", 15, SpriteId::ObjOxygen},
+    };
+    static std::vector<ItemDef> cache;
+    static unsigned cacheRevision = 0;
+    return localized(base, cache, cacheRevision, [](ItemDef& d) {
+        d.name = tr(d.name);
+        d.desc = tr(d.desc);
+    });
+}
+
 const std::vector<ModifierDef>& modDefs() {
     static const std::vector<ModifierDef> base = {
         {"ШТИЛЬ", "Спокойный сектор: меньше врагов и кислоты.", pal::TextDim},

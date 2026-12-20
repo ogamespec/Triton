@@ -745,9 +745,9 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
                                 break;
                             case ObjType::Oxygen:
                                 hoverTitle_ = "Кислородный баллон";
-                                hoverBody_ = fmt("Ступите на клетку, чтобы восполнить %d кислорода (не выше максимума). "
-                                                 "При полном резервуаре баллон остаётся на месте.",
-                                                 OXYGEN_CANISTER_REFILL);
+                                hoverBody_ = fmt("Ступите на клетку, чтобы забрать баллон в отсек (не более %d шт.). "
+                                                 "Клавиша 4 пополняет %d кислорода.",
+                                                 OXYGEN_ITEM_PICKUP_CAP, OXYGEN_CANISTER_REFILL);
                                 break;
                             case ObjType::AirPocket:
                                 hoverTitle_ = "Воздушный карман";
@@ -1238,7 +1238,7 @@ void App::drawPlay() {
     } else if (game.mode == GameMode::LavaReefs) {
         goal = "Уходите вправо от лавы. Всплытие — 70% груза.";
     } else if (game.mode == GameMode::CoreDefense) {
-        goal = "Бур — шаг в стену. Тритий — на турели [4/5].";
+        goal = "Бур — шаг в стену. Тритий — на турели [5/6].";
     } else if (lv.finalSector) {
         goal = game.bossAlive() ? "Победите Пожирателя и активируйте Сердце (E)."
                                 : "Сердце Тритона открыто. Активируйте его (E).";
@@ -1272,7 +1272,7 @@ void App::drawPlay() {
             Color tc = turretPlacement_ == i ? pal::Yellow
                                              : (game.carriedTritium >= td.cost ? td.color : pal::TextMuted);
             gfx_.text(FontId::Pixel, 16, sxp + i * 156.0f, 446.0f, tc,
-                      fmt("[%d] %s %d", i + 4, tr(shortNames[i]).c_str(), td.cost));
+                      fmt("[%d] %s %d", i + 5, tr(shortNames[i]).c_str(), td.cost));
         }
     }
 
@@ -1324,12 +1324,12 @@ void App::drawPlay() {
     };
     std::vector<std::pair<std::string, Color>> hint2;
     if (defense) {
-        hint2 = {{"4 / 5", pal::CyanBright}, {" — ТУРЕЛИ · ", pal::TextDim}, {"1 / 2 / 3", pal::CyanBright},
+        hint2 = {{"5 / 6", pal::CyanBright}, {" — ТУРЕЛИ · ", pal::TextDim}, {"1–4", pal::CyanBright},
                  {" — МОДУЛИ · ", pal::TextDim}, {"E", pal::CyanBright}, {" — ДЕЙСТВИЕ · ", pal::TextDim},
                  {"M", pal::CyanBright}, {" — КАРТА · ", pal::TextDim}, {"ESC", pal::CyanBright},
                  {" — ПАУЗА", pal::TextDim}};
     } else {
-        hint2 = {{"E", pal::CyanBright}, {" — ДЕЙСТВИЕ · ", pal::TextDim}, {"1 / 2 / 3", pal::CyanBright},
+        hint2 = {{"E", pal::CyanBright}, {" — ДЕЙСТВИЕ · ", pal::TextDim}, {"1–4", pal::CyanBright},
                  {" — МОДУЛИ · ", pal::TextDim}, {"SPACE", pal::CyanBright}, {" — ЖДАТЬ · ", pal::TextDim},
                  {"M", pal::CyanBright}, {" — КАРТА · ", pal::TextDim}, {"ESC", pal::CyanBright},
                  {" — ПАУЗА", pal::TextDim}};
@@ -1419,15 +1419,29 @@ void App::drawPlay() {
     gfx_.text(FontId::Bold, 30, 952.0f, 1.0f, pal::CyanBright, fmt("%d", game.carriedTritium), TextAlign::Left,
               true);
     gfx_.text(FontId::Pixel, 16, 953.0f, 37.0f, pal::TextDim, "ТРИТИЙ");
-    const SpriteId slotSprites[3] = {SpriteId::ObjRepair, SpriteId::ObjCell, SpriteId::ObjAntidote};
-    for (int i = 0; i < 3; ++i) {
-        float scx = 1066.0f + i * 66.0f;
+    const SpriteId slotSprites[ITEM_COUNT] = {SpriteId::ObjRepair, SpriteId::ObjCell, SpriteId::ObjAntidote,
+                                              SpriteId::ObjOxygen};
+    for (int i = 0; i < ITEM_COUNT; ++i) {
+        float scx = 1046.0f + i * 60.0f;
         int count = game.player.consumables[i];
+        int stock = game.dockStock(i);
         gfx_.sprite(slotSprites[i], scx - 18.0f, 10.0f, 1.25f,
-                    count > 0 ? Color{255, 255, 255, 255} : rgba(110, 130, 140, 255));
-        gfx_.text(FontId::Bold, 22, scx + 2.0f, 6.0f, count > 0 ? pal::Text : pal::TextMuted, fmt("%d", count),
-                  TextAlign::Left, true);
+                    count > 0 || stock > 0 ? Color{255, 255, 255, 255} : rgba(110, 130, 140, 255));
+        // The bay counter comes first; the dock reserve is shown as "+N" and
+        // feeds the slot automatically once the bay is empty.
+        std::string countText = stock > 0 ? fmt("%d+%d", count, stock) : fmt("%d", count);
+        gfx_.text(FontId::Bold, 20, scx + 2.0f, 6.0f, stock > 0 ? pal::CyanBright : (count > 0 ? pal::Text : pal::TextMuted),
+                  countText, TextAlign::Left, true);
         gfx_.text(FontId::Pixel, 16, scx + 2.0f, 35.0f, pal::TextMuted, fmt("%d", i + 1));
+        Rect slotArea{scx - 20.0f, 4.0f, 54.0f, 52.0f};
+        if (gfx_.mouseIn(slotArea)) {
+            hoverActive_ = true;
+            hoverTitle_ = itemDefs()[static_cast<size_t>(i)].name;
+            hoverBody_ = fmt("В отсеке: %d (лимит %d)\nСо склада дока: %d\n[%d] — использовать.",
+                             count, game.consumableCap(i), stock, i + 1);
+            hoverX_ = mouseX_;
+            hoverY_ = mouseY_;
+        }
     }
 
     // Status ailments and temporary effects.
@@ -1630,7 +1644,7 @@ void App::drawPauseOverlay() {
     static const char* lines[] = {
         "F — ГАРПУН · G — СОНАР · R — РАЗРЯД",
         "Q — УМЕНИЕ ЧЕЛНКА · X — УЛЬТИМАТИВ",
-        "E — ДЕЙСТВИЕ · 1–3 — МОДУЛИ · SPACE — ЖДАТЬ",
+        "E — ДЕЙСТВИЕ · 1–4 — МОДУЛИ · SPACE — ЖДАТЬ",
         "M — КАРТА СЕКТОРА",
         "A — ЭКСТРЕННОЕ ВСПЛЫТИЕ (70% ГРУЗА).",
     };

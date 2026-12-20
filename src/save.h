@@ -12,6 +12,10 @@ struct Profile {
     int stationIntegrity = STATION_INITIAL_INTEGRITY;
     // Upgrades are bought separately for every shuttle (shuttle id, upgrade id).
     std::array<std::array<int, U_COUNT>, SHUTTLE_COUNT> upgrades{};
+    // Dock stock: consumables bought for tritium, per shuttle (shuttle id,
+    // item id). Unlimited purchase; during a dive the stock feeds the
+    // consumable slots once the items found in the level run out.
+    std::array<std::array<int, ITEM_COUNT>, SHUTTLE_COUNT> items{};
     std::array<bool, 16> lore{};
     std::array<bool, E_COUNT> bestiary{};
     int runs = 0;

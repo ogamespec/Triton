@@ -305,6 +305,10 @@ int runSelfTestMode(const std::string& reportPath) {
     t.check(loreDefs().size() == 16, "Шестнадцать хроник И'Тарров");
     t.check(shuttleDefs().size() == 5, "Пять шаттлов");
     t.check(upgradeDefs().size() == U_COUNT, "Семь модулей улучшения");
+    t.check(itemDefs().size() == ITEM_COUNT, "Четыре вида расходников на складе дока");
+    for (const ItemDef& d : itemDefs()) {
+        t.check(!d.name.empty() && !d.desc.empty() && d.cost > 0, "Расходник «" + d.name + "» заполнен");
+    }
     t.check(modDefs().size() == MOD_COUNT, "Семь модификаторов сектора");
     t.check(endingDefs().size() == 3, "Три финальных выбора");
     t.check(contractDefs().size() == 3, "Три контракта транспортной компании");
@@ -815,28 +819,70 @@ int runSelfTestMode(const std::string& reportPath) {
         int canX = pick.player.x + 1, canY = pick.player.y;
         pick.level.at(canX, canY).obj = ObjType::Oxygen;
         pick.level.at(canX, canY).amount = 1;
+        int bayBefore = pick.player.consumables[ITEM_OXYGEN];
         bool reachedCan = pick.tryMove(1, 0);
-        t.check(reachedCan &&
-                    pick.player.oxygen == 40 + OXYGEN_CANISTER_REFILL - OXYGEN_DRAIN_PER_TURN &&
+        t.check(reachedCan && pick.player.consumables[ITEM_OXYGEN] == bayBefore + 1 &&
                     pick.level.at(canX, canY).obj == ObjType::None,
-                "Кислородный баллон: восполняет часть запаса и расходуется");
+                "Кислородный баллон: подбирается в отсек, а не тратится мгновенно");
 
-        pick.player.oxygen = pick.player.maxOxygen - 10;
+        pick.player.consumables[ITEM_OXYGEN] = OXYGEN_ITEM_PICKUP_CAP;
         int capX = pick.player.x + 1, capY = pick.player.y;
         pick.level.at(capX, capY).obj = ObjType::Oxygen;
         pick.level.at(capX, capY).amount = 1;
         bool reachedCap = pick.tryMove(1, 0);
-        t.check(reachedCap && pick.player.oxygen == pick.player.maxOxygen - OXYGEN_DRAIN_PER_TURN,
-                "Кислородный баллон: не поднимает запас выше максимума");
+        t.check(reachedCap && pick.level.at(capX, capY).obj == ObjType::Oxygen &&
+                    pick.player.consumables[ITEM_OXYGEN] == OXYGEN_ITEM_PICKUP_CAP,
+                "Кислородный баллон: отсек вмещает не больше трёх, лишний остаётся на месте");
 
-        pick.player.oxygen = pick.player.maxOxygen;
-        int fullX = pick.player.x + 1, fullY = pick.player.y;
-        pick.level.at(fullX, fullY).obj = ObjType::Oxygen;
-        pick.level.at(fullX, fullY).amount = 1;
-        bool reachedFull = pick.tryMove(1, 0);
-        t.check(reachedFull && pick.level.at(fullX, fullY).obj == ObjType::Oxygen &&
-                    pick.player.oxygen == pick.player.maxOxygen - OXYGEN_DRAIN_PER_TURN,
-                "Кислородный баллон: при полном резервуаре остаётся на клетке");
+        Game canUse;
+        canUse.newRun(prof, SH_DRAGONFLY, 3205u);
+        prepareOpenArena(canUse);
+        canUse.player.oxygen = 40;
+        canUse.player.consumables[ITEM_OXYGEN] = 1;
+        const int canOxBefore = canUse.player.oxygen;
+        const int canTurnBefore = canUse.turn;
+        bool canUsed = canUse.useItem(ITEM_OXYGEN);
+        t.check(canUsed && canUse.player.consumables[ITEM_OXYGEN] == 0 &&
+                    canUse.player.oxygen == std::min(canUse.player.maxOxygen,
+                                                     canOxBefore + OXYGEN_CANISTER_REFILL) - OXYGEN_DRAIN_PER_TURN &&
+                    canUse.turn == canTurnBefore + 1,
+                "Кислородный баллон: клавиша 4 восполняет запас и тратит ход");
+
+        canUse.player.oxygen = canUse.player.maxOxygen;
+        canUse.player.consumables[ITEM_OXYGEN] = 1;
+        bool canWasteBlocked = !canUse.useItem(ITEM_OXYGEN);
+        t.check(canWasteBlocked && canUse.player.consumables[ITEM_OXYGEN] == 1,
+                "Кислородный баллон: при полном резервуаре не расходуется");
+
+        // Dock stock: an empty bay pulls items from the shuttle's own reserve.
+        Game stockRun;
+        stockRun.newRun(prof, SH_DRAGONFLY, 3206u);
+        prepareOpenArena(stockRun);
+        prof.items[SH_DRAGONFLY][ITEM_OXYGEN] = 2;
+        stockRun.player.oxygen = 30;
+        stockRun.player.consumables[ITEM_OXYGEN] = 0;
+        const int stockBefore = prof.items[SH_DRAGONFLY][ITEM_OXYGEN];
+        const int stockOxBefore = stockRun.player.oxygen;
+        bool delivered = stockRun.useItem(ITEM_OXYGEN);
+        t.check(delivered && prof.items[SH_DRAGONFLY][ITEM_OXYGEN] == stockBefore - 1 &&
+                    stockRun.player.oxygen ==
+                        std::min(stockRun.player.maxOxygen, stockOxBefore + OXYGEN_CANISTER_REFILL) -
+                            OXYGEN_DRAIN_PER_TURN,
+                "Склад дока: пустой отсек доставляет баллон из запаса челнока");
+
+        prof.items[SH_DRAGONFLY][ITEM_REPAIR] = 1;
+        stockRun.player.hp = stockRun.player.maxHp;
+        stockRun.player.consumables[ITEM_REPAIR] = 0;
+        bool stockWasteBlocked = !stockRun.useItem(ITEM_REPAIR);
+        t.check(stockWasteBlocked && prof.items[SH_DRAGONFLY][ITEM_REPAIR] == 1,
+                "Склад дока: бесполезный модуль не списывается со склада");
+
+        prof.items[SH_DRAGONFLY][ITEM_OXYGEN] = 0;
+        stockRun.player.oxygen = 10;
+        stockRun.player.consumables[ITEM_OXYGEN] = 0;
+        bool emptyBlocked = !stockRun.useItem(ITEM_OXYGEN);
+        t.check(emptyBlocked && stockRun.player.oxygen == 10,
+                "Склад дока: без отсека и без запаса использование не удаётся");
 
         Tile& pocketTile = pick.level.at(pick.player.x, pick.player.y);
         pocketTile.obj = ObjType::AirPocket;
@@ -1718,6 +1764,8 @@ int runSelfTestMode(const std::string& reportPath) {
         p.upgrades[SH_NAUTILUS] = {5, 5, 4, 4, 2, 3, 3};
         p.upgrades[SH_SYMBIONT] = {0, 0, 0, 0, 0, 0, 0};
         p.upgrades[SH_GEYSER] = {3, 3, 3, 3, 2, 3, 3};
+        p.items[SH_BATH] = {2, 1, 0, 5};
+        p.items[SH_DRAGONFLY] = {0, 0, 0, 12};
         p.lore[0] = p.lore[2] = p.lore[5] = true;
         p.bestiary[E_MEDUSA] = p.bestiary[E_MAW] = true;
         p.runs = 9;
@@ -1740,6 +1788,7 @@ int runSelfTestMode(const std::string& reportPath) {
         Profile q;
         t.check(loadProfile(q, tmp.string()), "Профиль читается из файла");
         t.check(q.bank == 321 && q.upgrades == p.upgrades, "Банк и улучшения восстановлены");
+        t.check(q.items == p.items, "Запас расходников каждого челнока восстановлен");
         t.check(q.stationIntegrity == 43, "Целостность станции восстановлена из профиля");
         t.check(q.lore == p.lore && q.bestiary == p.bestiary, "Архив и бестиарий восстановлены");
         t.check(q.runs == 9 && q.wins == 2 && q.bestDepth == 8 && q.endingsMask == 5 && q.lastShuttle == 3,
@@ -1761,6 +1810,13 @@ int runSelfTestMode(const std::string& reportPath) {
                     old.abyssBest == 0 && old.lavaBest == 0 && old.coreBest == 0 &&
                     old.stationIntegrity == STATION_INITIAL_INTEGRITY,
                 "Старый профиль без полей контрактов читается с нулевыми рекордами");
+        bool oldStockEmpty = true;
+        for (const auto& row : old.items) {
+            for (int v : row) {
+                if (v != 0) oldStockEmpty = false;
+            }
+        }
+        t.check(oldStockEmpty, "Старый профиль получает пустой склад снаряжения");
         std::filesystem::remove(oldPath, ec);
 
         std::filesystem::path legacyUpgradesPath = std::filesystem::temp_directory_path() / "triton_selftest_legacy_upgrades.txt";
@@ -2536,6 +2592,34 @@ int runSelfTestMode(const std::string& reportPath) {
                     !brokeApp.hubToast_.empty(),
                 "Меньше 3 трития на складе — ремонт станции недоступен");
 
+        // Dock supply stock: opened from the hub, bought per shuttle, stored
+        // in the profile and reported at dive start.
+        App armoryApp;
+        armoryApp.options_.noSave = true;
+        armoryApp.profile_ = Profile{};
+        armoryApp.profile_.bank = 100;
+        armoryApp.setScreen(Screen::Hub);
+        armoryApp.dispatchAction(ACT_HUB_ARMORY);
+        t.check(armoryApp.screen_ == Screen::Armory, "Склад снаряжения открывается из дока");
+        armoryApp.dispatchAction(ACT_ARMORY_BUY + ITEM_OXYGEN);
+        armoryApp.dispatchAction(ACT_ARMORY_BUY + ITEM_OXYGEN);
+        armoryApp.dispatchAction(ACT_ARMORY_BUY + ITEM_REPAIR);
+        t.check(armoryApp.profile_.bank == 100 - 2 * itemDefs()[ITEM_OXYGEN].cost - itemDefs()[ITEM_REPAIR].cost &&
+                    armoryApp.profile_.items[SH_BATH][ITEM_OXYGEN] == 2 &&
+                    armoryApp.profile_.items[SH_BATH][ITEM_REPAIR] == 1,
+                "Покупка со склада списывает тритий и копит запас выбранного челнока");
+        armoryApp.profile_.bank = 1;
+        armoryApp.dispatchAction(ACT_ARMORY_BUY + ITEM_CELL);
+        t.check(armoryApp.profile_.bank == 1 && armoryApp.profile_.items[SH_BATH][ITEM_CELL] == 0 &&
+                    !armoryApp.hubToast_.empty(),
+                "Без трития покупка со склада не проходит");
+        armoryApp.setScreen(Screen::Armory);
+        armoryApp.dispatchAction(ACT_ARMORY_SHUTTLE + SH_GEYSER);
+        t.check(armoryApp.hubShuttle_ == SH_GEYSER && armoryApp.profile_.items[SH_GEYSER][ITEM_OXYGEN] == 0,
+                "Склад переключается между челноками, запасы не смешиваются");
+        armoryApp.dispatchAction(ACT_ARMORY_BACK);
+        t.check(armoryApp.screen_ == Screen::Hub, "Назад со склада возвращает в док");
+
         // Starting resources follow the current station tier.
         auto hasLogText = [](const Game& g, const char* text) {
             for (const LogEntry& entry : g.logs) {
@@ -2548,11 +2632,14 @@ int runSelfTestMode(const std::string& reportPath) {
         startApp.profile_ = Profile{};
         startApp.shuttleSelected_ = SH_BATH;
         startApp.profile_.stationIntegrity = 85;
+        startApp.profile_.items[SH_BATH][ITEM_OXYGEN] = 3;
         startApp.startNewRun();
         t.check(startApp.game.player.maxOxygen == 130 && startApp.game.player.oxygen == 130 &&
                     startApp.game.player.energy == startApp.game.player.maxEnergy &&
                     hasLogText(startApp.game, "штатном режиме"),
                 "Штатная станция даёт +10 кислорода на старте");
+        t.check(hasLogText(startApp.game, "Резерв дока"),
+                "Запас склада объявляется в журнале на старте погружения");
         startApp.profile_.stationIntegrity = 60;
         startApp.startNewRun();
         t.check(startApp.game.player.maxOxygen == 120 && startApp.game.player.oxygen == 120 &&
@@ -2792,6 +2879,14 @@ void runScreenshotTour(App& app, const std::string& directory) {
                         upgradeDefs()[U_HULL].name.c_str(),
                         app.profile_.upgrades[SH_BATH][U_HULL] + 1, upgradeDefs()[U_HULL].maxLevel));
     shot(app, directory, "03_hub");
+
+    // Dock supply stock: a filled reserve makes the card list look lived-in.
+    app.profile_.items[SH_BATH] = {3, 2, 2, 6};
+    app.profile_.items[SH_DRAGONFLY] = {0, 0, 0, 2};
+    app.setScreen(Screen::Armory);
+    app.time_ = 4.0f;
+    shot(app, directory, "03b_armory");
+    app.setScreen(Screen::Hub);
 
     app.openArchive(Screen::Hub);
     app.archiveTab_ = 0;

@@ -516,6 +516,7 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
             if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE)
                 dispatchAction(ACT_HUB_DIVE);
             else if (sc == SDL_SCANCODE_A) dispatchAction(ACT_HUB_ARCHIVE);
+            else if (sc == SDL_SCANCODE_I) dispatchAction(ACT_HUB_ARMORY);
             else if (sc == SDL_SCANCODE_R) dispatchAction(ACT_HUB_REPAIR);
             else if (sc == SDL_SCANCODE_ESCAPE) dispatchAction(ACT_HUB_MENU);
             else if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT) {
@@ -585,6 +586,18 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
                 dispatchAction(ACT_ABYSSAL_BACK);
             } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE) {
                 dispatchAction(ACT_ABYSSAL_DIVE);
+            }
+            break;
+        }
+        case Screen::Armory: {
+            if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE) {
+                dispatchAction(ACT_ARMORY_BACK);
+            } else if (sc >= SDL_SCANCODE_1 && sc < SDL_SCANCODE_1 + ITEM_COUNT) {
+                dispatchAction(ACT_ARMORY_BUY + (sc - SDL_SCANCODE_1));
+            } else if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT) {
+                const int count = static_cast<int>(shuttleDefs().size());
+                int next = (hubShuttle_ + (sc == SDL_SCANCODE_LEFT ? -1 : 1) + count) % count;
+                dispatchAction(ACT_ARMORY_SHUTTLE + next);
             }
             break;
         }
@@ -663,9 +676,12 @@ void App::handlePlayKey(int sc) {
             doUseItem(2);
             break;
         case SDL_SCANCODE_4:
-        case SDL_SCANCODE_5: {
+            doUseItem(3);
+            break;
+        case SDL_SCANCODE_5:
+        case SDL_SCANCODE_6: {
             if (!game.isDefense()) break;
-            int type = sc - SDL_SCANCODE_4;
+            int type = sc - SDL_SCANCODE_5;
             if (type < 0 || type >= static_cast<int>(turretDefs().size())) break;
             if (turretPlacement_ == type) {
                 turretPlacement_ = -1;
@@ -1244,6 +1260,18 @@ bool App::startNewRun() {
     shuttleReturn_ = Screen::Hub;
     turretPlacement_ = -1;
     overlay_ = Overlay::None;
+    // Report the shuttle's dock stock so the reserve on keys 1–4 is visible
+    // from the first turn of the dive.
+    {
+        std::string stockText;
+        const auto& stock = profile_.items[static_cast<size_t>(game.shuttleIdx)];
+        for (int i = 0; i < ITEM_COUNT; ++i) {
+            if (stock[static_cast<size_t>(i)] <= 0) continue;
+            if (!stockText.empty()) stockText += ", ";
+            stockText += fmt("%s ×%d", itemDefs()[static_cast<size_t>(i)].name.c_str(), stock[static_cast<size_t>(i)]);
+        }
+        if (!stockText.empty()) game.addLog(fmt("Резерв дока «Каллисто-II»: %s.", stockText.c_str()), pal::Cyan);
+    }
     playBannerKey_ = 0;
     playBannerTime_ = 0.0f;
     playBannerText_.clear();
@@ -1557,6 +1585,41 @@ void App::dispatchAction(int action) {
         }
         return;
     }
+    if (action >= ACT_ARMORY_SHUTTLE && action < ACT_ARMORY_SHUTTLE + SHUTTLE_COUNT) {
+        if (screen_ == Screen::Armory) {
+            hubShuttle_ = action - ACT_ARMORY_SHUTTLE;
+            audio_.play(Sfx::UiMove);
+        }
+        return;
+    }
+    if (action >= ACT_ARMORY_BUY && action < ACT_ARMORY_BUY + ITEM_COUNT) {
+        if (screen_ != Screen::Armory) return;
+        const int sh = clampInt(hubShuttle_, 0, static_cast<int>(shuttleDefs().size()) - 1);
+        const ShuttleDef& selectedDef = shuttleDefs()[static_cast<size_t>(sh)];
+        if (!shuttleUnlocked(profile_, sh)) {
+            audio_.play(Sfx::Error, 0.7f);
+            setHubToast(fmt("%s закрыт: %s (%s).", selectedDef.name.c_str(), selectedDef.unlockDesc.c_str(),
+                            shuttleUnlockProgressText(profile_, sh).c_str()),
+                        pal::Amber);
+            return;
+        }
+        const int id = action - ACT_ARMORY_BUY;
+        const ItemDef& def = itemDefs()[static_cast<size_t>(id)];
+        if (profile_.bank < def.cost) {
+            audio_.play(Sfx::Error, 0.7f);
+            setHubToast(fmt("Недостаточно трития: нужно %d, на складе %d.", def.cost, profile_.bank), pal::Amber);
+            return;
+        }
+        // Unlimited purchases: every unit lands in the shuttle's own stock and
+        // stays there until it is spent during a dive.
+        profile_.bank -= def.cost;
+        profile_.items[static_cast<size_t>(sh)][static_cast<size_t>(id)]++;
+        if (!options_.noSave) saveProfile(profile_, savePath_);
+        audio_.play(Sfx::Confirm, 0.9f);
+        setHubToast(fmt("%s · %s: на складе %d.", selectedDef.name.c_str(), def.name.c_str(),
+                        profile_.items[static_cast<size_t>(sh)][static_cast<size_t>(id)]));
+        return;
+    }
     if (action >= ACT_HUB_UPGRADE && action < ACT_HUB_UPGRADE + U_COUNT) {
         if (screen_ != Screen::Hub) return;
         const int sh = clampInt(hubShuttle_, 0, static_cast<int>(shuttleDefs().size()) - 1);
@@ -1707,6 +1770,18 @@ void App::dispatchAction(int action) {
             break;
         case ACT_HUB_REPAIR:
             if (screen_ == Screen::Hub) repairStation();
+            break;
+        case ACT_HUB_ARMORY:
+            if (screen_ == Screen::Hub) {
+                audio_.play(Sfx::UiClick);
+                setScreen(Screen::Armory);
+            }
+            break;
+        case ACT_ARMORY_BACK:
+            if (screen_ == Screen::Armory) {
+                audio_.play(Sfx::UiClick);
+                setScreen(Screen::Hub);
+            }
             break;
         case ACT_MENU_EVENT:
             if (screen_ == Screen::Menu) {

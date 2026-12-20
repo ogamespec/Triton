@@ -103,6 +103,16 @@ bool loadProfile(Profile& profile, const std::string& path) {
                     }
                 }
             }
+        } else if (key == "items") {
+            auto v = parseIntList(val);
+            for (auto& row : profile.items) row.fill(0);
+            for (int sh = 0; sh < SHUTTLE_COUNT; ++sh) {
+                for (int i = 0; i < ITEM_COUNT; ++i) {
+                    size_t pos = static_cast<size_t>(sh * ITEM_COUNT + i);
+                    if (pos >= v.size()) continue;
+                    profile.items[static_cast<size_t>(sh)][static_cast<size_t>(i)] = std::max(0, v[pos]);
+                }
+            }
         } else if (key == "lore") {
             profile.lore.fill(false);
             for (int v : parseIntList(val)) {
@@ -154,6 +164,16 @@ bool saveProfile(const Profile& profile, const std::string& path) {
             if (!firstUpgrade) out << ',';
             firstUpgrade = false;
             out << profile.upgrades[static_cast<size_t>(sh)][static_cast<size_t>(i)];
+        }
+    }
+    out << "\n";
+    out << "items=";
+    bool firstItem = true;
+    for (int sh = 0; sh < SHUTTLE_COUNT; ++sh) {
+        for (int i = 0; i < ITEM_COUNT; ++i) {
+            if (!firstItem) out << ',';
+            firstItem = false;
+            out << profile.items[static_cast<size_t>(sh)][static_cast<size_t>(i)];
         }
     }
     out << "\n";

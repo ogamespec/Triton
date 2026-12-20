@@ -41,6 +41,12 @@ std::vector<Vec2i> linePoints(int x0, int y0, int x1, int y1) {
 const int DX8[8] = {1, -1, 0, 0, 1, 1, -1, -1};
 const int DY8[8] = {0, 0, 1, -1, 1, -1, 1, -1};
 
+// Lowercase consumable names for logs and floating texts, indexed by slot.
+const char* consumableName(int idx) {
+    static const char* kNames[ITEM_COUNT] = {"ремкомплект", "энергоячейка", "антидот", "кислородный баллон"};
+    return idx >= 0 && idx < ITEM_COUNT ? kNames[idx] : "?";
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -85,6 +91,7 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     player.consumables[0] = 1 + sh.extraRepair;
     player.consumables[1] = 1 + sh.extraCell;
     player.consumables[2] = 1 + sh.extraAntidote;
+    player.consumables[3] = 0;  // oxygen canisters are never free; stock stays in the dock
     player.sonarCd = player.shockCd = player.sonarTurns = player.energyTick = 0;
     player.poison = player.fear = player.blind = 0;
     player.hitFlash = 0.0f;
@@ -901,11 +908,10 @@ void Game::killEnemy(int idx) {
     if (rng.chance(dropChance)) {
         int pick = rng.range(0, 99);
         int slot = pick < 42 ? 0 : (pick < 78 ? 1 : 2);
-        if (player.consumables[slot] < 9) {
+        if (player.consumables[slot] < consumableCap(slot)) {
             player.consumables[slot]++;
-            const char* names[3] = {"ремкомплект", "энергоячейка", "антидот"};
-            addLog(fmt("Трофей: %s.", tr(names[slot]).c_str()), pal::Green);
-            addFloat(e.x + 0.5f, e.y - 0.1f, names[slot], pal::Green, 15.0f);
+            addLog(fmt("Трофей: %s.", tr(consumableName(slot)).c_str()), pal::Green);
+            addFloat(e.x + 0.5f, e.y - 0.1f, consumableName(slot), pal::Green, 15.0f);
         }
     }
     addRing(e.x + 0.5f, e.y + 0.5f, e.glow, e.boss ? 2.8f : 1.6f, e.boss ? 0.8f : 0.45f);
@@ -996,18 +1002,19 @@ void Game::pickupAt(int x, int y) {
         }
         case ObjType::Repair:
         case ObjType::Cell:
-        case ObjType::Antidote: {
-            int slot = t.obj == ObjType::Repair ? 0 : (t.obj == ObjType::Cell ? 1 : 2);
-            if (player.consumables[slot] >= 9) {
+        case ObjType::Antidote:
+        case ObjType::Oxygen: {
+            int slot = t.obj == ObjType::Repair ? ITEM_REPAIR
+                     : (t.obj == ObjType::Cell  ? ITEM_CELL
+                        : (t.obj == ObjType::Antidote ? ITEM_ANTIDOTE : ITEM_OXYGEN));
+            if (player.consumables[slot] >= consumableCap(slot)) {
                 addLog("Отсек модулей заполнен — предмет остался на месте.", pal::Amber);
                 break;
             }
             player.consumables[slot]++;
-            const char* names[3] = {"ремкомплект", "энергоячейка", "антидот"};
-            const char* icons[3] = {"РЕМКОМПЛЕКТ", "ЭНЕРГОЯЧЕЙКА", "АНТИДОТ"};
-            (void)icons;
-            addLog(fmt("Получено: %s.", tr(names[slot]).c_str()), pal::Green);
-            addFloat(x + 0.5f, y + 0.35f, names[slot], pal::Green, 15.0f);
+            addLog(fmt("Получено: %s.", tr(consumableName(slot)).c_str()), pal::Green);
+            addFloat(x + 0.5f, y + 0.35f, consumableName(slot), slot == ITEM_OXYGEN ? pal::CyanBright : pal::Green,
+                     15.0f);
             t.obj = ObjType::None;
             t.amount = 0;
             break;
@@ -1017,23 +1024,6 @@ void Game::pickupAt(int x, int y) {
             addLog("Осколок И'Тарров вживляется в гарпун: урон +1 до конца погружения.", pal::Yellow);
             addFloat(x + 0.5f, y + 0.35f, "УРОН +1", pal::Yellow, 18.0f);
             addRing(x + 0.5f, y + 0.5f, pal::Yellow, 1.6f, 0.5f);
-            t.obj = ObjType::None;
-            t.amount = 0;
-            break;
-        }
-        case ObjType::Oxygen: {
-            const int missing = player.maxOxygen - player.oxygen;
-            if (missing <= 0) {
-                addLog("Кислородный баллон: резервуар полон — баллон остался на месте.", pal::TextDim);
-                break;
-            }
-            const int gained = std::min(OXYGEN_CANISTER_REFILL, missing);
-            player.oxygen += gained;
-            addLog(fmt("Кислородный баллон: +%d кислорода (%d / %d).", gained, player.oxygen, player.maxOxygen),
-                   pal::CyanBright);
-            addFloat(x + 0.5f, y + 0.35f, fmt("+%d кислорода", gained), pal::CyanBright, 16.0f);
-            addRing(x + 0.5f, y + 0.5f, pal::CyanBright, 1.6f, 0.45f);
-            addSparks(x + 0.5f, y + 0.5f, pal::Cyan, 7, 0.9f);
             t.obj = ObjType::None;
             t.amount = 0;
             break;
@@ -1717,42 +1707,62 @@ bool Game::executeUltimateAbility() {
     return false;
 }
 
+int Game::dockStock(int idx) const {
+    if (!profile || idx < 0 || idx >= ITEM_COUNT) return 0;
+    if (shuttleIdx < 0 || shuttleIdx >= SHUTTLE_COUNT) return 0;
+    return profile->items[static_cast<size_t>(shuttleIdx)][static_cast<size_t>(idx)];
+}
+
+int Game::consumableCap(int idx) const {
+    // Items found in the level are capped per slot; the dock stock is not.
+    return idx == ITEM_OXYGEN ? OXYGEN_ITEM_PICKUP_CAP : ITEM_PICKUP_CAP;
+}
+
 bool Game::useItem(int idx) {
     if (player.hp <= 0) return false;
-    if (idx < 0 || idx > 2) return false;
-    if (player.consumables[idx] <= 0) {
+    if (idx < 0 || idx >= ITEM_COUNT) return false;
+    // Item-specific need checks run before any consumption: a wasted module
+    // must never leave the bay or the dock stock.
+    if (idx == ITEM_REPAIR && player.hp >= player.maxHp) {
+        addLog("Корпус не повреждён — ремкомплект не нужен.", pal::TextDim);
+        return false;
+    }
+    if (idx == ITEM_CELL && player.energy >= player.maxEnergy) {
+        addLog("Энергия уже на максимуме — ячейка не нужна.", pal::TextDim);
+        return false;
+    }
+    if (idx == ITEM_ANTIDOTE && player.poison <= 0 && player.fear <= 0 && player.hp >= player.maxHp) {
+        addLog("Антидот не требуется.", pal::TextDim);
+        return false;
+    }
+    if (idx == ITEM_OXYGEN && player.oxygen >= player.maxOxygen) {
+        addLog("Кислородный резервуар полон — баллон не нужен.", pal::TextDim);
+        return false;
+    }
+    // The bay counter is spent first; the dock stock is the reserve.
+    if (player.consumables[idx] > 0) {
+        player.consumables[idx]--;
+    } else if (dockStock(idx) > 0) {
+        profile->items[static_cast<size_t>(shuttleIdx)][static_cast<size_t>(idx)]--;
+        addLog(fmt("Со склада дока доставлен: %s (осталось %d).", tr(consumableName(idx)).c_str(), dockStock(idx)),
+               pal::Cyan);
+    } else {
         addLog("Такого модуля нет в отсеке.", pal::TextDim);
         return false;
     }
-    if (idx == 0) {
-        if (player.hp >= player.maxHp) {
-            addLog("Корпус не повреждён — ремкомплект не нужен.", pal::TextDim);
-            return false;
-        }
-        player.consumables[idx]--;
+    if (idx == ITEM_REPAIR) {
         int healed = std::min(30, player.maxHp - player.hp);
         player.hp += healed;
         addLog(fmt("Ремкомплект: корпус восстановлен на %d.", healed), pal::Green);
         addFloat(player.x + 0.5f, player.y + 0.1f, fmt("+%d", healed), pal::Green, 20.0f);
         addRing(player.x + 0.5f, player.y + 0.5f, pal::Green, 1.4f, 0.45f);
-    } else if (idx == 1) {
-        if (player.energy >= player.maxEnergy) {
-            addLog("Энергия уже на максимуме — ячейка не нужна.", pal::TextDim);
-            return false;
-        }
-        player.consumables[idx]--;
+    } else if (idx == ITEM_CELL) {
         int gained = std::min(4, player.maxEnergy - player.energy);
         player.energy += gained;
         addLog(fmt("Энергоячейка: заряд восстановлен на %d.", gained), pal::CyanBright);
         addFloat(player.x + 0.5f, player.y + 0.1f, fmt("+%d энергии", gained), pal::CyanBright, 18.0f);
         addRing(player.x + 0.5f, player.y + 0.5f, pal::Cyan, 1.4f, 0.4f);
-    } else {
-        bool needs = player.poison > 0 || player.fear > 0 || player.hp < player.maxHp;
-        if (!needs) {
-            addLog("Антидот не требуется.", pal::TextDim);
-            return false;
-        }
-        player.consumables[idx]--;
+    } else if (idx == ITEM_ANTIDOTE) {
         player.poison = 0;
         player.fear = 0;
         int healed = std::min(10, player.maxHp - player.hp);
@@ -1760,6 +1770,14 @@ bool Game::useItem(int idx) {
         addLog(fmt("Антидот очищает кровь и восстанавливает %d корпуса.", healed), pal::Green);
         addFloat(player.x + 0.5f, player.y + 0.1f, "ОЧИЩЕНО", pal::Green, 16.0f);
         addRing(player.x + 0.5f, player.y + 0.5f, pal::Green, 1.4f, 0.4f);
+    } else {
+        const int gained = std::min(OXYGEN_CANISTER_REFILL, player.maxOxygen - player.oxygen);
+        player.oxygen += gained;
+        addLog(fmt("Кислородный баллон: +%d кислорода (%d / %d).", gained, player.oxygen, player.maxOxygen),
+               pal::CyanBright);
+        addFloat(player.x + 0.5f, player.y + 0.1f, fmt("+%d кислорода", gained), pal::CyanBright, 17.0f);
+        addRing(player.x + 0.5f, player.y + 0.5f, pal::CyanBright, 1.6f, 0.45f);
+        addSparks(player.x + 0.5f, player.y + 0.5f, pal::Cyan, 7, 0.9f);
     }
     ++itemsUsed;
     endTurn();

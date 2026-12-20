@@ -176,6 +176,7 @@ void App::drawCurrent() {
         case Screen::Summary: drawSummary(); break;
         case Screen::Contracts: drawContracts(); break;
         case Screen::Abyssal: drawAbyssal(); break;
+        case Screen::Armory: drawArmory(); break;
     }
 }
 
@@ -676,7 +677,7 @@ void App::drawHub() {
         while (fs > 11 && gfx_.textWidth(FontId::Pixel, fs, hubToast_) > 470.0f) --fs;
         gfx_.text(FontId::Pixel, fs, 808, 128, hubToastColor_, hubToast_, TextAlign::Right);
     } else {
-        gfx_.text(FontId::Pixel, 15, 808, 128, pal::TextMuted, "1–7 — ПОКУПКА · R — РЕМОНТ · ←→ — ЧЕЛНОК",
+        gfx_.text(FontId::Pixel, 15, 808, 128, pal::TextMuted, "1–7 — ПОКУПКА · I — СКЛАД · R — РЕМОНТ · ←→ — ЧЕЛНОК",
                   TextAlign::Right);
     }
 
@@ -883,16 +884,149 @@ void App::drawHub() {
     }
 
     gfx_.button(Rect{824, 500, 408, 54}, "НОВОЕ ПОГРУЖЕНИЕ [Enter]", ACT_HUB_DIVE, ButtonStyle::Primary, true, 22);
-    gfx_.button(Rect{824, 562, 197, 44}, "АРХИВ [A]", ACT_HUB_ARCHIVE, ButtonStyle::Ghost, true, 19);
-    gfx_.button(Rect{1035, 562, 197, 44}, "В МЕНЮ [Esc]", ACT_HUB_MENU, ButtonStyle::Ghost, true, 19);
+    gfx_.button(Rect{824, 562, 128, 44}, "АРХИВ [A]", ACT_HUB_ARCHIVE, ButtonStyle::Ghost, true, 17);
+    gfx_.button(Rect{956, 562, 128, 44}, "СКЛАД [I]", ACT_HUB_ARMORY, ButtonStyle::Ghost, true, 17);
+    gfx_.button(Rect{1088, 562, 144, 44}, "В МЕНЮ [Esc]", ACT_HUB_MENU, ButtonStyle::Ghost, true, 17);
     gfx_.text(FontId::Pixel, 16, 1232, 612, pal::TextMuted, "F10 — ЗВУК · F11 — ПОЛНЫЙ ЭКРАН", TextAlign::Right);
 
     Rect tip{824, 630, 408, 66};
     gfx_.panel(tip, rgba(5, 18, 27, 224), pal::Border, false);
     gfx_.text(FontId::Pixel, 18, tip.x + 14, tip.y + 7, pal::Cyan, "СОВЕТ");
     gfx_.textWrapped(FontId::Regular, 15, tip.x + 14, tip.y + 28, tip.w - 28, pal::TextDim,
-                     "Улучшения покупаются отдельно для каждого челнока. [Q] и [X] зависят от выбранного корпуса.", 2.0f);
+                     "Улучшения и запас модулей покупаются отдельно для каждого челнока. Клавиша [I] открывает склад "
+                     "снаряжения.",
+                     2.0f);
 
+}
+
+// ---------------------------------------------------------------------------
+// Dock supply stock: buy consumables for tritium, per shuttle
+// ---------------------------------------------------------------------------
+
+void App::drawArmory() {
+    gfx_.drawBackground(gfx_.stationBg(), 0.32f);
+    gfx_.gradientRect(Rect{0, 0, SCREEN_W, 128}, rgba(2, 8, 14, 235), rgba(2, 8, 14, 70), false);
+    gfx_.gradientRect(Rect{0, 0, 800, SCREEN_H}, rgba(2, 8, 14, 100), rgba(2, 8, 14, 0), true);
+    drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.45f, 0.75f);
+    gfx_.vignette(0.35f);
+
+    gfx_.text(FontId::Bold, 40, 48, 23, pal::White, tr("СКЛАД СНАРЯЖЕНИЯ"), TextAlign::Left, true);
+    gfx_.text(FontId::Pixel, 21, 50, 74, pal::Cyan,
+              tr("ПОРТОВЫЙ ДОК «КАЛЛИСТО-II» // РАСХОДНИКИ ДЛЯ ПОГРУЖЕНИЙ"));
+    gfx_.text(FontId::Bold, 50, 1232, 15, pal::CyanBright, fmt("%d", profile_.bank), TextAlign::Right, true);
+    gfx_.text(FontId::Pixel, 17, 1232, 76, pal::TextDim, tr("ТРИТИЙ НА СКЛАДЕ"), TextAlign::Right);
+    gfx_.fillRect(Rect{48, 108, 1184, 1}, withAlpha(pal::Border, 200));
+
+    // Shuttle tabs: the stock belongs to one specific shuttle, like upgrades.
+    const int armorySh = clampInt(hubShuttle_, 0, static_cast<int>(shuttleDefs().size()) - 1);
+    const ShuttleDef& armoryDef = shuttleDefs()[static_cast<size_t>(armorySh)];
+    const bool armoryUnlocked = shuttleUnlocked(profile_, armorySh);
+    const float tabX = 48.0f, tabY = 150.0f, tabW = 146.0f, tabH = 44.0f, tabGap = 7.5f;
+    for (int i = 0; i < static_cast<int>(shuttleDefs().size()); ++i) {
+        const ShuttleDef& sh = shuttleDefs()[static_cast<size_t>(i)];
+        const bool locked = !shuttleUnlocked(profile_, i);
+        const bool sel = i == armorySh;
+        Rect r{tabX + i * (tabW + tabGap), tabY, tabW, tabH};
+        const bool hover = gfx_.mouseIn(r);
+        gfx_.fillRect(r, sel ? rgba(9, 36, 46, 246)
+                             : (locked ? rgba(4, 12, 18, 225)
+                                       : (hover ? pal::PanelHi : rgba(6, 21, 30, 232))));
+        gfx_.rectOutline(r, sel ? (locked ? pal::BorderHi : sh.accent) : (hover ? pal::BorderHi : pal::Border),
+                         sel ? 2.0f : 1.0f);
+        gfx_.fillRect(Rect{r.x, r.y, r.w, 3}, locked ? pal::TextMuted : (sel ? sh.accent : pal::Teal));
+        gfx_.text(FontId::Pixel, 19, r.x + 10, r.y + 6, locked ? pal::TextMuted : (sel ? pal::White : pal::Text),
+                  sh.name);
+        int stockTotal = 0;
+        for (int k = 0; k < ITEM_COUNT; ++k) stockTotal += profile_.items[static_cast<size_t>(i)][static_cast<size_t>(k)];
+        gfx_.text(FontId::Pixel, 14, r.x + 10, r.y + 26, locked ? pal::Amber : (sel ? sh.accent : pal::TextDim),
+                  locked ? tr("ЗАКРЫТ") : fmt("%s %d", tr("СКЛАД").c_str(), stockTotal));
+        if (locked) gfx_.sprite(SpriteId::IconLock, r.x + r.w - 24.0f, r.y + 8.0f, 0.8f, pal::TextMuted);
+        gfx_.hitRegion(r, ACT_ARMORY_SHUTTLE + i, true);
+    }
+
+    // Item cards: price, effect, current stock and a buy button each.
+    const auto& defs = itemDefs();
+    const float cardW = 284.0f, cardH = 340.0f, cardGap = 16.0f, cardY = 212.0f;
+    auto itemColor = [](int id) {
+        switch (id) {
+            case ITEM_REPAIR: return pal::Green;
+            case ITEM_CELL: return pal::Amber;
+            case ITEM_ANTIDOTE: return pal::Green;
+            default: return pal::CyanBright;
+        }
+    };
+    for (int i = 0; i < static_cast<int>(defs.size()); ++i) {
+        const ItemDef& def = defs[static_cast<size_t>(i)];
+        const int stock = profile_.items[static_cast<size_t>(armorySh)][static_cast<size_t>(i)];
+        const bool canBuy = armoryUnlocked && profile_.bank >= def.cost;
+        Rect card{48.0f + i * (cardW + cardGap), cardY, cardW, cardH};
+        const Color col = itemColor(i);
+        const bool hover = gfx_.mouseIn(card);
+        gfx_.panel(card, hover && canBuy ? rgba(8, 30, 40, 242) : rgba(5, 18, 27, 235),
+                   hover && canBuy ? pal::BorderHi : pal::Border, true);
+        if (hover && canBuy) gfx_.glow(card.cx(), card.y + 40.0f, 180.0f, withAlpha(col, 28), 1.0f);
+        gfx_.fillRect(Rect{card.x, card.y, card.w, 3}, armoryUnlocked ? col : pal::TextMuted);
+
+        gfx_.text(FontId::Pixel, 16, card.x + 16, card.y + 12, armoryUnlocked ? col : pal::TextDim,
+                  fmt("ТОВАР %02d", i + 1));
+        gfx_.text(FontId::Pixel, 16, card.right() - 16, card.y + 12, pal::Amber,
+                  fmt("%s %d", tr("ЦЕНА").c_str(), def.cost), TextAlign::Right);
+        int nameFs = 21;
+        while (nameFs > 15 && gfx_.textWidth(FontId::Bold, nameFs, def.name) > card.w - 32) --nameFs;
+        gfx_.text(FontId::Bold, nameFs, card.x + 16, card.y + 36, armoryUnlocked ? pal::White : pal::TextDim,
+                  def.name, TextAlign::Left, true);
+
+        Rect iconFrame{card.right() - 76, card.y + 68, 56, 56};
+        gfx_.fillRect(iconFrame, rgba(3, 12, 18, 240));
+        gfx_.rectOutline(iconFrame, armoryUnlocked ? withAlpha(col, 210) : pal::Border, 1.0f);
+        gfx_.glow(iconFrame.cx(), iconFrame.cy(), 42.0f, withAlpha(canBuy ? col : pal::TextMuted, 44), 1.0f);
+        gfx_.spriteAnchored(def.icon, iconFrame.cx(), iconFrame.bottom() - 10.0f, 2.2f,
+                            armoryUnlocked ? Color{255, 255, 255, 255} : rgba(110, 130, 140, 255));
+
+        const float descW = card.w - 108.0f;  // the icon frame occupies the right edge
+        const float descH = gfx_.textWrapped(FontId::Regular, 14, card.x + 16, card.y + 70, descW,
+                                             armoryUnlocked ? pal::TextDim : pal::TextMuted, def.desc, 1.6f);
+        float y = card.y + 70.0f + descH + 12.0f;
+        gfx_.fillRect(Rect{card.x + 16, y, card.w - 32, 1}, withAlpha(pal::Border, 180));
+        y += 10.0f;
+        gfx_.text(FontId::Pixel, 16, card.x + 16, y, pal::TextDim, tr("НА СКЛАДЕ"));
+        gfx_.text(FontId::Bold, 26, card.right() - 16, y - 4.0f, stock > 0 ? pal::CyanBright : pal::TextMuted,
+                  fmt("%d", stock), TextAlign::Right);
+        y += 34.0f;
+        gfx_.text(FontId::Pixel, 14, card.x + 16, y, pal::TextMuted,
+                  i == ITEM_OXYGEN ? tr("В ОТСЕКЕ ХРАНИТСЯ ДО 3 ШТ.") : tr("В ОТСЕКЕ ХРАНИТСЯ ДО 9 ШТ."));
+        y += 20.0f;
+        gfx_.textWrapped(FontId::Pixel, 13, card.x + 16, y, descW, pal::TextDim,
+                         tr("Тратится с клавиши, когда найденные в глубине модули кончились."), 1.2f);
+
+        std::string buyLabel = fmt("КУПИТЬ [%d]", i + 1);
+        if (!armoryUnlocked) buyLabel = tr("ЧЕЛНОК ЗАКРЫТ");
+        else if (profile_.bank < def.cost) buyLabel = tr("МАЛО ТРИТИЯ");
+        gfx_.button(Rect{card.x + 16, card.bottom() - 58, card.w - 32, 42}, buyLabel, ACT_ARMORY_BUY + i,
+                    ButtonStyle::Primary, canBuy, 17);
+        gfx_.hitRegion(card, ACT_ARMORY_BUY + i, canBuy);
+    }
+
+    // How the stock works, in three lines.
+    Rect info{48, 568, 1184, 56};
+    gfx_.panel(info, rgba(5, 18, 27, 224), pal::Border, false);
+    gfx_.fillRect(Rect{info.x, info.y, 3, info.h}, armoryDef.accent);
+    gfx_.textWrapped(FontId::Regular, 15, info.x + 16, info.y + 9, info.w - 32, pal::TextDim,
+                     tr("Запас покупается отдельно для каждого челнока и хранится до использования. В погружении "
+                        "клавиши [1–4] тратят найденные модули (лимит 9, баллоны — 3), а когда они кончаются — "
+                        "доставляют предмет со склада. Неизрасходованный запас не пропадает."),
+                     2.0f);
+
+    gfx_.button(Rect{48, 640, 220, 44}, tr("НАЗАД [Esc]"), ACT_ARMORY_BACK, ButtonStyle::Ghost, true, 20);
+    gfx_.text(FontId::Pixel, 17, 650, 652, pal::TextMuted, tr("1–4 — КУПИТЬ · ←→ — ЧЕЛНОК · ЛКМ — КАРТОЧКА"),
+              TextAlign::Center);
+    if (hubToastTime_ > 0.0f && !hubToast_.empty()) {
+        float tw = gfx_.textWidth(FontId::Pixel, 19, hubToast_) + 32.0f;
+        Rect trRect{640 - tw * 0.5f, 120, tw, 30};
+        gfx_.fillRect(trRect, rgba(8, 38, 46, 245));
+        gfx_.rectOutline(trRect, pal::BorderHi, 1.0f);
+        gfx_.text(FontId::Pixel, 19, trRect.cx(), trRect.y + 5, hubToastColor_, hubToast_, TextAlign::Center, true);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1218,8 +1352,8 @@ void App::drawHelp() {
         {"Q", "особое умение выбранного челнока"},
         {"X", "ульта челнока после полного заряда"},
         {"E", "действие: терминал, разлом, Сердце Тритона, воздушный карман"},
-        {"1 / 2 / 3", "ремкомплект / энергоячейка / антидот"},
-        {"4 / 5", "турели «Защиты Ядра»; ЛКМ — установка"},
+        {"1–4", "ремкомплект / энергоячейка / антидот / кислородный баллон"},
+        {"5 / 6", "турели «Защиты Ядра»; ЛКМ — установка"},
         {"SPACE", "пропустить ход"},
         {"M / TAB", "карта сектора"},
         {"ESC", "пауза и экстренное всплытие"},
@@ -1238,8 +1372,8 @@ void App::drawHelp() {
         "чтобы погрузиться глубже.",
         "Тритий — топливо, валюта и ключ к финалу. Залежи светятся, а враги оставляют тритий после гибели.",
         "Кислород — таймер погружения: −1 каждый ход и ещё −2 за умение [Q] или [X]. Ниже 25% — гипоксия "
-        "(обзор −1), на нуле удушье отнимает корпус каждый ход. Кислородный баллон восполняет +35, воздушный "
-        "карман (E) — +20 за вдох. В новом секторе резервуар снова полон.",
+        "(обзор −1), на нуле удушье отнимает корпус каждый ход. Кислородный баллон подбирается в отсек (до 3 шт.) "
+        "и по клавише [4] даёт +35; воздушный карман (E) — +20 за вдох. В новом секторе резервуар снова полон.",
         "Терминалы Древних открывают хроники. Четыре открытые хроники нужны для сигнала бедствия.",
         "Гибель сохраняет 20% трития (плюс 15% за каждый уровень аварийного контейнера). Экстренное всплытие "
         "сохраняет 70%.",
@@ -1250,6 +1384,9 @@ void App::drawHelp() {
         "На девятом секторе Пожиратель Глубин охраняет Сердце Тритона. Победите его и сделайте выбор.",
         "Улучшения в доке «Каллисто-II» покупаются отдельно для каждого челнока и сохраняются до гибели станции. "
         "Новые челноки открываются за глубину, хроники, завершённые погружения и концовки.",
+        "Склад снаряжения (клавиша I в доке): за тритий покупаются ремкомплекты, ячейки, антидоты и кислородные "
+        "баллоны — без ограничений, отдельно для каждого челнока. В погружении [1–4] тратят найденные модули, а "
+        "когда они кончаются — доставляют со склада. Неизрасходованный запас не пропадает.",
         "Целостность станции падает каждым погружением: износ = 5 + глубина (до 9), гибель добавляет +3. В доке "
         "чините станцию клавишей R: 3 трития = +1%. Ниже 50% начинаются штрафы к кислороду и энергии, ниже 25% — "
         "критический режим. На нуле «Каллисто-II» гибнет и стирает весь прогресс.",

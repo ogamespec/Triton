@@ -26,6 +26,11 @@ constexpr int OXYGEN_CANISTER_REFILL = 35;
 constexpr int OXYGEN_POCKET_REFILL = 20;
 constexpr int OXYGEN_POCKET_MIN_CHARGES = 2;
 constexpr int OXYGEN_POCKET_MAX_CHARGES = 3;
+// Found oxygen canisters go into the fourth consumable slot instead of
+// refilling instantly; the module bay holds fewer of them than of the other
+// consumables. The dock stock (bought items) is not limited by this.
+constexpr int ITEM_PICKUP_CAP = 9;
+constexpr int OXYGEN_ITEM_PICKUP_CAP = 3;
 
 // Station condition is a meta-progression timer. Every completed dive wears
 // the station down; tritium brought back to the dock can repair it. A low
@@ -216,6 +221,21 @@ struct UpgradeDef {
     SpriteId icon{};
 };
 
+// Consumable slots (player.consumables indices) and the dock shop assortment.
+// Item id equals the consumable slot index; the oxygen canister is slot 3.
+constexpr int ITEM_COUNT = 4;
+constexpr int ITEM_REPAIR = 0;
+constexpr int ITEM_CELL = 1;
+constexpr int ITEM_ANTIDOTE = 2;
+constexpr int ITEM_OXYGEN = 3;
+
+struct ItemDef {
+    std::string name;
+    std::string desc;
+    int cost = 10;  // tritium per item in the dock stock
+    SpriteId icon{};
+};
+
 enum ModId : int {
     MOD_NONE = 0,
     MOD_DARK,
@@ -282,6 +302,7 @@ const BiomeDef& biomeDef(int id);
 const std::vector<LoreDef>& loreDefs();
 const std::vector<ShuttleDef>& shuttleDefs();
 const std::vector<UpgradeDef>& upgradeDefs();
+const std::vector<ItemDef>& itemDefs();
 const std::vector<ModifierDef>& modDefs();
 const std::array<EndingDef, 3>& endingDefs();
 const std::vector<ContractDef>& contractDefs();

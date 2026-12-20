@@ -79,7 +79,7 @@ struct PlayerState {
     int acidResist = 0;
     int regenTurns = 0;
     int regenCounter = 0;
-    int consumables[3] = {1, 1, 1};  // repair kit, energy cell, antidote
+    int consumables[ITEM_COUNT] = {1, 1, 1, 0};  // repair kit, cell, antidote, oxygen canister
     int poison = 0;
     int fear = 0;
     int blind = 0;
@@ -238,6 +238,11 @@ public:
     bool sonarPulse();
     bool shockBurst();
     bool useItem(int idx);
+    // Stock of the item left at the dock for the current shuttle (0 — no dock).
+    int dockStock(int idx) const;
+    // Pickup cap of the consumable slot: items found in the level are limited,
+    // the dock stock is not.
+    int consumableCap(int idx) const;
     void interact();
     void endTurn();
     void sendEcho(bool viaSonar);  // abyssal echo-navigation log + map marker
