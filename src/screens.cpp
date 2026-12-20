@@ -175,6 +175,7 @@ void App::drawCurrent() {
         case Screen::Help: drawHelp(); break;
         case Screen::Summary: drawSummary(); break;
         case Screen::Contracts: drawContracts(); break;
+        case Screen::Abyssal: drawAbyssal(); break;
     }
 }
 
@@ -384,14 +385,38 @@ void App::drawMenu() {
                           active ? pal::CyanBright : pal::TextDim, ev.name);
                 gfx_.text(FontId::Pixel, compact ? 12 : 14, row.x + 12, row.y + (compact ? 21.0f : 30.0f),
                           pal::TextDim, ev.company);
+                // Cooldown events read their clock from the profile, not the
+                // wall time: ready, or minutes left on the winch.
+                std::string timerText;
+                Color timerColor = active ? pal::Amber : pal::Text;
+                std::string rangeText = eventTimeRangeText(ev);
+                int buttonAction = ACT_MENU_EVENT;
+                const char* buttonLabel = active ? "ОТКРЫТЬ [B]" : "ОЖИДАНИЕ";
+                bool buttonEnabled = active;
+                if (ev.window == EventWindow::Cooldown) {
+                    const int left = abyssalCooldownLeft(profile_, now);
+                    if (left <= 0) {
+                        timerText = tr("ГОТОВО К ПОГРУЖЕНИЮ");
+                        timerColor = pal::Green;
+                    } else {
+                        timerText = fmt("ПЕРЕЗАРЯДКА %s", countdownText(left).c_str());
+                        timerColor = pal::Amber;
+                    }
+                    rangeText = tr("КУЛДАУН 1 ЧАС ПОСЛЕ ЗАПЛЫВА");
+                    buttonAction = ACT_ABYSSAL_OPEN;
+                    buttonLabel = left <= 0 ? "ОТКРЫТЬ [B]" : "БРИФИНГ";
+                    buttonEnabled = true;
+                } else {
+                    timerText = eventTimerText(ev, now, active, entry.untilStart);
+                }
                 gfx_.text(FontId::Pixel, compact ? 16 : 19, row.x + 12, row.y + (compact ? 38.0f : 50.0f),
-                          active ? pal::Amber : pal::Text, eventTimerText(ev, now, active, entry.untilStart));
+                          timerColor, timerText);
                 gfx_.text(FontId::Pixel, compact ? 11 : 13, row.x + 12, row.y + (compact ? 56.0f : 74.0f),
-                          pal::TextMuted, eventTimeRangeText(ev));
+                          pal::TextMuted, rangeText);
                 // Only events with a target screen get the action button.
                 if (!ev.screen.empty()) {
                     gfx_.button(Rect{row.right() - 136, row.y + (compact ? 4.0f : 8.0f), 124, compact ? 28.0f : 32.0f},
-                                active ? "ОТКРЫТЬ [B]" : "ОЖИДАНИЕ", ACT_MENU_EVENT, ButtonStyle::Primary, active,
+                                buttonLabel, buttonAction, ButtonStyle::Primary, buttonEnabled,
                                 compact ? 14 : 16);
                 }
             }
@@ -979,6 +1004,79 @@ void App::drawContracts() {
 }
 
 // ---------------------------------------------------------------------------
+// «АБИССАЛЬ» briefing: the persistent open plain behind the event board
+// ---------------------------------------------------------------------------
+
+void App::drawAbyssal() {
+    gfx_.drawBackground(gfx_.titleBg(), 0.55f);
+    gfx_.backdrop(0.3f);
+    drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.5f, 0.8f);
+    gfx_.vignette(0.45f);
+
+    gfx_.text(FontId::Bold, 46, 48, 26, pal::White, "АБИССАЛЬ", TextAlign::Left, true);
+    gfx_.text(FontId::Pixel, 22, 50, 84, pal::TextDim, "ЗАКРЫТАЯ АКВАТОРИЯ // МЁРТВАЯ РАВНИНА");
+    gfx_.fillRect(Rect{48, 120, 1184, 1}, withAlpha(pal::Border, 200));
+
+    // --- Left: the owner of the plain. --------------------------------------
+    Rect art{48, 140, 460, 430};
+    gfx_.panel(art, rgba(3, 10, 17, 235), pal::Border, true);
+    gfx_.glow(art.cx(), art.cy() - 20, 190.0f, withAlpha(rgba(83, 214, 196), 30), 1.0f);
+    const float mawScale = 2.6f;
+    const float mw = gfx_.spriteW(SpriteId::AbyssMaw) * mawScale;
+    gfx_.spriteAnchored(SpriteId::AbyssMaw, art.cx(), art.y + art.h - 96.0f, mawScale, pal::White, 255);
+    gfx_.text(FontId::Pixel, 19, art.cx(), art.y + art.h - 58, pal::Amber, "АБИССАЛЬНЫЙ ЧЕРВЬ", TextAlign::Center);
+    gfx_.text(FontId::Pixel, 15, art.cx(), art.y + art.h - 34, pal::TextMuted,
+              "8×8 КЛЕТОК · ЗАРЫВАЕТСЯ И ВЫНЫРИВАЕТ · ЗОВЁТ СТАИ", TextAlign::Center);
+
+    // --- Right: mission brief. ----------------------------------------------
+    Rect brief{528, 140, 704, 430};
+    gfx_.panel(brief, rgba(4, 15, 23, 234), pal::Border, true);
+    float by = brief.y + 14;
+    gfx_.textWrapped(FontId::Regular, 19, brief.x + 20, by, brief.w - 40, pal::Text,
+                     tr("За границами карт «Каллисто-II» лежит мёртвая равнина: открытый ил, пещеры в базальте "
+                        "и разбитые ковчеги-семена И'Тарров с боссами-внутри. Высадка каждый раз в случайной "
+                        "точке; открытые области сохраняются между заплывами, а ресурсы не восстанавливаются. "
+                        "На равнине ходят огромные стаи зубаток и то, что крупнее челнока."),
+                     3.0f);
+    by += 128;
+    gfx_.fillRect(Rect{brief.x + 20, by, brief.w - 40, 1}, withAlpha(pal::Border, 160));
+    by += 12;
+    const int foundArks = abyssalWorld_.discoveredCount(LandmarkKind::Ark);
+    const int foundCaves = abyssalWorld_.discoveredCount(LandmarkKind::Cave);
+    const int explored = abyssalWorld_.totalChunks() > 0
+                             ? abyssalWorld_.visitedChunks() * 100 / abyssalWorld_.totalChunks()
+                             : 0;
+    gfx_.text(FontId::Pixel, 20, brief.x + 20, by, pal::Text,
+              fmt("ЗАПЛЫВОВ: %d // ЛУЧШИЙ ТРОФЕЙ: %d ТРИТИЯ", profile_.abyssalRuns, profile_.abyssalBest));
+    by += 27;
+    gfx_.text(FontId::Pixel, 20, brief.x + 20, by, pal::Text,
+              fmt("РАЗВЕДАНО: %d%% // КОВЧЕГИ НАЙДЕНЫ: %d // ПЕЩЕРЫ: %d", explored, foundArks, foundCaves));
+    by += 27;
+    const int left = abyssalCooldownLeft(profile_, eventNow());
+    if (left > 0) {
+        gfx_.text(FontId::Pixel, 20, brief.x + 20, by, pal::Amber,
+                  fmt("ЛЕБЁДКА: ПЕРЕЗАРЯДКА %d МИН %02d СЕК", left / 60, left % 60));
+    } else {
+        gfx_.text(FontId::Pixel, 20, brief.x + 20, by, pal::Green,
+                  tr("ЛЕБЁДКА ГОТОВА: ПОГРУЖЕНИЕ РАЗРЕШЕНО"));
+    }
+    by += 34;
+    gfx_.textWrapped(FontId::Pixel, 16, brief.x + 20, by, brief.w - 40, pal::TextDim,
+                     tr("Сонар [G] и время от времени само гидроэхо подсказывают направление к ковчегам и "
+                        "пещерам. Кислород — таймер заплыва: ищите баллоны и воздушные карманы. Всплытие — "
+                        "через меню паузы [Esc], сохраняется 70% трития. Червь слышит вас всегда."),
+                     2.0f);
+
+    // --- Buttons. ------------------------------------------------------------
+    const bool ready = left <= 0;
+    gfx_.button(Rect{528, 590, 340, 52}, ready ? tr("ПОГРУЗИТЬСЯ [Enter]") : tr("ПЕРЕЗАРЯДКА..."), ACT_ABYSSAL_DIVE,
+                ButtonStyle::Primary, ready, 20);
+    gfx_.button(Rect{892, 590, 340, 52}, "НАЗАД [Esc]", ACT_ABYSSAL_BACK, ButtonStyle::Ghost, true, 20);
+    gfx_.text(FontId::Pixel, 16, 48, 694, pal::TextMuted,
+              "ВЫСАДКА: СЛУЧАЙНАЯ ТОЧКА · КАРТА: 10 000 × 10 000 · СОХРАНЕНИЕ: ПРОФИЛЬ");
+}
+
+// ---------------------------------------------------------------------------
 // Archive / codex
 // ---------------------------------------------------------------------------
 
@@ -1203,7 +1301,108 @@ void App::drawHelp() {
 // Play screen
 // ---------------------------------------------------------------------------
 
+// The abyssal plain: the sidebar follows the diver through the scroll window
+// (downsampled ×4), while the full overlay draws the whole 10000×10000 world
+// at chunk resolution plus every landmark the sonar has discovered.
+void App::drawAbyssalMinimap(const Rect& area, bool detailed) {
+    gfx_.fillRect(area, rgba(3, 11, 18, 240));
+    gfx_.rectOutline(area, pal::Border, 1.0f);
+    const Level& lv = game.level;
+    if (lv.w <= 0 || lv.h <= 0 || !abyssalWorld_.valid()) return;
+    Rect inner = area.inset(6);
+    gfx_.pushClip(inner);
+    if (!detailed) {
+        // Sidebar: the scroll window, one cell per 4×4 tiles.
+        constexpr int step = 4;
+        const int cols = (lv.w + step - 1) / step, rows = (lv.h + step - 1) / step;
+        float cell = std::min(inner.w / cols, inner.h / rows);
+        if (cell < 2.0f) cell = 2.0f;
+        const float ox = std::floor(inner.x + (inner.w - cols * cell) * 0.5f);
+        const float oy = std::floor(inner.y + (inner.h - rows * cell) * 0.5f);
+        for (int by = 0; by < rows; ++by) {
+            for (int bx = 0; bx < cols; ++bx) {
+                const int sx = std::min(bx * step + step / 2, lv.w - 1);
+                const int sy = std::min(by * step + step / 2, lv.h - 1);
+                const Tile& t = lv.at(sx, sy);
+                if (!t.known() && !t.visible()) continue;
+                Color c = rgba(20, 52, 64, 255);
+                switch (t.type) {
+                    case TileType::Wall: c = rgba(24, 46, 60, 255); break;
+                    case TileType::Floor: c = t.visible() ? rgba(34, 88, 98, 255) : rgba(21, 56, 68, 255); break;
+                    case TileType::Water: c = rgba(20, 74, 120, 255); break;
+                    case TileType::Acid: c = rgba(79, 160, 72, 255); break;
+                    default: break;
+                }
+                gfx_.fillRect(Rect{ox + bx * cell, oy + by * cell, cell, cell}, c);
+            }
+        }
+        // Emerged giants blot the map; buried ones are mercifully absent.
+        for (const Enemy& e : game.enemies) {
+            if (e.hp <= 0 || e.burrowed || !game.isEnemyVisible(e)) continue;
+            const float w = e.w * cell / step, h = e.h * cell / step;
+            gfx_.fillRect(
+                Rect{ox + (e.x - 3) * cell / step, oy + (e.y - 3) * cell / step, w, h},
+                withAlpha(pal::Red, 220));
+        }
+        float blink = 0.5f + 0.5f * std::sin(time_ * 6.0f);
+        Color pc = mixColor(game.currentShuttle().accent, pal::White, blink);
+        gfx_.fillRect(Rect{ox + game.player.x * cell / step - 1.0f, oy + game.player.y * cell / step - 1.0f,
+                           std::max(3.0f, cell / step + 1.0f), std::max(3.0f, cell / step + 1.0f)},
+                      pc);
+        gfx_.popClip();
+        return;
+    }
+
+    // Full overlay: the whole world at chunk resolution. Unexplored space is
+    // just that — space; visited chunks render their revealed terrain.
+    const float scale = std::min(inner.w / ABYSSAL_WORLD_SIZE, inner.h / ABYSSAL_WORLD_SIZE);
+    const float ox = inner.x + (inner.w - ABYSSAL_WORLD_SIZE * scale) * 0.5f;
+    const float oy = inner.y + (inner.h - ABYSSAL_WORLD_SIZE * scale) * 0.5f;
+    const float chunkPx = ABYSSAL_CHUNK * scale;
+    Color floorC = rgba(30, 82, 94, 235);
+    Color wallC = rgba(22, 44, 58, 235);
+    for (uint64_t key : abyssalWorld_.visitedChunkKeys()) {
+        const int cx = static_cast<int>(key >> 16), cy = static_cast<int>(key & 0xffff);
+        const Rect block{ox + cx * chunkPx, oy + cy * chunkPx, std::max(2.0f, chunkPx), std::max(2.0f, chunkPx)};
+        // Dominant terrain of a sparse sample decides the block's colour.
+        int floors = 0, knowns = 0;
+        for (int i = 0; i < 16; ++i) {
+            const Tile* t = abyssalWorld_.worldTileIfVisited(cx * ABYSSAL_CHUNK + (i % 4) * 16 + 8,
+                                                             cy * ABYSSAL_CHUNK + (i / 4) * 16 + 8);
+            if (!t || !(t->flags & TF_KNOWN)) continue;
+            ++knowns;
+            if (t->type != TileType::Wall) ++floors;
+        }
+        if (knowns == 0) continue;
+        gfx_.fillRect(block, floors * 2 >= knowns ? floorC : wallC);
+    }
+    // Discovered landmarks: amber diamonds for seed-arks, cyan dots for caves.
+    for (const auto& lm : abyssalWorld_.discoveredLandmarks()) {
+        const Vec2i p = lm.second;
+        const int rx = static_cast<int>(lm.first >> 16), ry = static_cast<int>(lm.first & 0xffff);
+        const float x = ox + p.x * scale, y = oy + p.y * scale;
+        const bool ark = game.world && game.world->arkCleared(rx, ry);
+        if (ark) {
+            gfx_.rectOutline(Rect{x - 2.5f, y - 2.5f, 5.0f, 5.0f}, withAlpha(pal::Green, 220), 1.0f);
+        } else {
+            const bool isArk = abyssalWorld_.discoveredKind(lm.first) == LandmarkKind::Ark;
+            const Color c = isArk ? pal::Amber : pal::Cyan;
+            gfx_.glow(x, y, 7.0f, withAlpha(c, 70), 1.0f);
+            gfx_.fillRect(Rect{x - 2.0f, y - 2.0f, 4.0f, 4.0f}, c);
+        }
+    }
+    float blink = 0.5f + 0.5f * std::sin(time_ * 6.0f);
+    const int pwx = lv.originX + game.player.x, pwy = lv.originY + game.player.y;
+    gfx_.fillRect(Rect{ox + pwx * scale - 1.5f, oy + pwy * scale - 1.5f, 3.0f, 3.0f},
+                  mixColor(pal::White, pal::CyanBright, blink));
+    gfx_.popClip();
+}
+
 void App::drawMiniMap(const Rect& area, bool detailed) {
+    if (game.isAbyssal()) {
+        drawAbyssalMinimap(area, detailed);
+        return;
+    }
     gfx_.fillRect(area, rgba(3, 11, 18, 240));
     gfx_.rectOutline(area, pal::Border, 1.0f);
     const Level& lv = game.level;

@@ -1,6 +1,7 @@
 #include "game.h"
 
 #include "data.h"
+#include "gfx.h"
 #include "level.h"
 
 #include <algorithm>
@@ -57,6 +58,7 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
         if (mode == GameMode::Abyss) profile->abyssRuns++;
         else if (mode == GameMode::LavaReefs) profile->lavaRuns++;
         else if (mode == GameMode::CoreDefense) profile->coreRuns++;
+        else if (mode == GameMode::Abyssal) profile->abyssalRuns++;
     }
     const ShuttleDef& sh = shuttleDefs()[static_cast<size_t>(shuttleIdx)];
     const auto& upg = prof.upgrades[static_cast<size_t>(shuttleIdx)];
@@ -125,8 +127,11 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     waveTimer = 0;
     waveActive = false;
     wavesCleared = 0;
+    echoTimer = 14;
+    windowShifted = false;
     if (mode == GameMode::LavaReefs) loadLavaLevel();
     else if (mode == GameMode::CoreDefense) loadDefenseLevel();
+    else if (mode == GameMode::Abyssal) loadAbyssalDive();
     else loadSector(1);
 }
 
@@ -295,6 +300,143 @@ void Game::loadDefenseLevel() {
 }
 
 // ---------------------------------------------------------------------------
+// Abyssal: the huge persistent plain of the «АБИССАЛЬ» event
+// ---------------------------------------------------------------------------
+
+void Game::loadAbyssalDive() {
+    if (!world) return;
+    std::vector<AbyssalSpawn> spawns;
+    const Vec2i landing = world->pickLanding(rng);
+    world->materializeWindow(level, landing.x, landing.y, spawns);
+
+    level.sector = 1;
+    // Route biome-indexed art lookups (debris, decals) to the appended
+    // «Мёртвая равнина» set.
+    level.biomeId = ABYSSAL_ART_INDEX;
+    level.modifierId = MOD_NONE;
+    level.seed = static_cast<uint32_t>(world->seed());
+    level.finalSector = false;
+    static const char* adj[] = {"Мёртвая", "Безмолвная", "Чёрная", "Тяжёлая", "Глухая"};
+    static const char* noun[] = {"равнина", "отмель", "пустошь", "впадина"};
+    level.name = fmt("%s %s", tr(adj[rng.range(0, 4)]).c_str(), tr(noun[rng.range(0, 3)]).c_str());
+
+    const int landingLx = landing.x - level.originX;
+    const int landingLy = landing.y - level.originY;
+    level.startX = landingLx;
+    level.startY = landingLy;
+    level.exitX = level.startX;
+    level.exitY = level.startY;
+    resetLevelRuntime();
+    echoTimer = rng.range(12, 20);
+    windowShifted = false;
+
+    // Fauna and the ark garrisons visible from the landing zone.
+    spawnAbyssalSpawns(spawns, landingLx, landingLy);
+
+    // The apex predator starts buried somewhere in the dark, 100–140 tiles out
+    // — on open ground, never inside a cave massif or an ark hull.
+    {
+        int mlx = 6, mly = 6;
+        for (int attempt = 0; attempt < 24; ++attempt) {
+            const float ang = rng.unit() * 6.28318f;
+            const int dist = rng.range(100, 140);
+            const int mwx = clampInt(landing.x + static_cast<int>(std::lround(std::cos(ang) * dist)), 8,
+                                     ABYSSAL_WORLD_SIZE - 9);
+            const int mwy = clampInt(landing.y + static_cast<int>(std::lround(std::sin(ang) * dist)), 8,
+                                     ABYSSAL_WORLD_SIZE - 9);
+            // Clamp into the current window so the footprint is always valid.
+            mlx = clampInt(mwx - level.originX, 6, level.w - 7);
+            mly = clampInt(mwy - level.originY, 6, level.h - 7);
+            if (!world->spotSheltered(mlx + level.originX, mly + level.originY)) break;
+        }
+        spawnEnemy(E_ABYSSMAW, mlx, mly, false, true, false, false);
+    }
+
+    addLog("СОБЫТИЕ: АБИССАЛЬ", pal::CyanBright);
+    addLog(fmt("%s. Высадка в случайной точке равнины. Ресурсы здесь не восстанавливаются.", level.name.c_str()),
+           pal::Text);
+    addLog("Слушайте эхо: оно указывает путь к ковчегам и пещерам. Всплытие — через меню паузы (Esc).",
+           pal::TextDim);
+    addLog("Под илом что-то крупное движется в вашу сторону...", pal::Amber);
+    computeFOV();
+}
+
+void Game::spawnAbyssalSpawns(const std::vector<AbyssalSpawn>& spawns, int landingLx, int landingLy) {
+    int spawned = 0;
+    for (const AbyssalSpawn& sp : spawns) {
+        if (spawned >= 90) break;
+        const int lx = sp.wx - level.originX;
+        const int ly = sp.wy - level.originY;
+        if (!level.inside(lx, ly)) continue;
+        if (!level.at(lx, ly).walkable() || level.at(lx, ly).obj != ObjType::None) continue;
+        // Never open a run staring into a school of teeth.
+        if (!sp.boss && std::max(std::abs(lx - landingLx), std::abs(ly - landingLy)) < 12) continue;
+        if (mawBlocks(lx, ly) || enemyAt(lx, ly) != nullptr) continue;
+        spawnEnemy(sp.enemyId, lx, ly, false, sp.boss, false, false);
+        if (sp.boss) {
+            Enemy& e = enemies.back();
+            e.homeRegion = ((sp.rx & 0xff) << 8) | (sp.ry & 0xff);
+        }
+        ++spawned;
+    }
+}
+
+void Game::shiftAbyssalWindow() {
+    if (!world) return;
+    const int playerWx = level.originX + player.x;
+    const int playerWy = level.originY + player.y;
+    world->flushWindow(level);
+    std::vector<AbyssalSpawn> spawns;
+    world->materializeWindow(level, playerWx, playerWy, spawns);
+    // The window moved: re-anchor the diver's local coordinates, otherwise
+    // every scroll would silently teleport them elsewhere in the world.
+    player.x = clampInt(playerWx - level.originX, 0, level.w - 1);
+    player.y = clampInt(playerWy - level.originY, 0, level.h - 1);
+    // Regular fauna only exists inside the window; anything left outside is
+    // silently reclaimed by the plain.
+    enemies.erase(std::remove_if(enemies.begin(), enemies.end(),
+                                 [&](const Enemy& e) {
+                                     if (e.type == E_ABYSSMAW) return false;
+                                     return !level.inside(e.x, e.y);
+                                 }),
+                  enemies.end());
+    // The maw follows the diver underground, always inside the window.
+    for (Enemy& e : enemies) {
+        if (e.type != E_ABYSSMAW) continue;
+        e.worldX = clampInt(e.worldX, level.originX + 6, level.originX + level.w - 7);
+        e.worldY = clampInt(e.worldY, level.originY + 6, level.originY + level.h - 7);
+        e.x = e.worldX - level.originX;
+        e.y = e.worldY - level.originY;
+    }
+    spawnAbyssalSpawns(spawns, player.x, player.y);
+    windowShifted = true;
+    computeFOV();
+}
+
+void Game::sendEcho(bool viaSonar) {
+    if (!world || !isAbyssal()) return;
+    const int wx = level.originX + player.x;
+    const int wy = level.originY + player.y;
+    std::optional<Landmark> lm = world->nearestUndiscovered(wx, wy, 620, LandmarkKind::Ark);
+    if (!lm) lm = world->nearestUndiscovered(wx, wy, 620, LandmarkKind::Cave);
+    if (!lm) return;
+    world->discover(lm->rx, lm->ry);
+    const int dx = lm->wx - wx, dy = lm->wy - wy;
+    const int dist = std::abs(dx) + std::abs(dy);
+    const char* dir;
+    if (std::abs(dx) > 2 * std::abs(dy)) dir = dx > 0 ? "восток" : "запад";
+    else if (std::abs(dy) > 2 * std::abs(dx)) dir = dy > 0 ? "юг" : "север";
+    else if (dx > 0 && dy > 0) dir = "юго-восток";
+    else if (dx > 0 && dy < 0) dir = "северо-восток";
+    else if (dx < 0 && dy > 0) dir = "юго-запад";
+    else dir = "северо-запад";
+    const char* what = lm->kind == LandmarkKind::Ark ? "гул металла (ковчег-семя)" : "плеск в пустоте (пещера)";
+    addLog(fmt("%s: %s — %s, ~%d клеток. Отмечено на карте [M].", viaSonar ? "СОНАР ЛОВИТ ЭХО" : "ЭХО", what, dir,
+               dist),
+           pal::Cyan);
+}
+
+// ---------------------------------------------------------------------------
 // Logs and visual effects
 // ---------------------------------------------------------------------------
 
@@ -450,6 +592,8 @@ float Game::threatLevel() const {
             // The first Abyss circle is as dangerous as the campaign's Heart; after
             // that each sector adds half a threat step, keeping growth manageable.
             return 9.0f + 0.5f * static_cast<float>(std::max(1, sector) - 1);
+        case GameMode::Abyssal:
+            return 8.0f;
         case GameMode::LavaReefs:
             return 3.0f + static_cast<float>(turnsTaken) / 40.0f;
         case GameMode::CoreDefense:
@@ -557,7 +701,7 @@ bool Game::hasLineOfSight(int x0, int y0, int x1, int y1) const {
 }
 
 bool Game::isEnemyVisible(const Enemy& e) const {
-    if (e.hp <= 0 || e.disguised) return false;
+    if (e.hp <= 0 || e.disguised || e.burrowed) return false;
     if (level.inside(e.x, e.y) && level.at(e.x, e.y).visible()) return true;
     if (player.sonarTurns > 0 && level.inside(e.x, e.y)) {
         int r = effectiveSonarRadius();
@@ -567,16 +711,49 @@ bool Game::isEnemyVisible(const Enemy& e) const {
     return false;
 }
 
+bool Game::mawBlocks(int x, int y) const {
+    for (const Enemy& e : enemies) {
+        if (e.type != E_ABYSSMAW || e.hp <= 0 || e.burrowed) continue;
+        if (x >= e.x - (e.w / 2 - 1) && x <= e.x + e.w / 2 && y >= e.y - (e.h / 2 - 1) && y <= e.y + e.h / 2)
+            return true;
+    }
+    return false;
+}
+
+int Game::minnowAllies(int idx) const {
+    const Enemy& me = enemies[static_cast<size_t>(idx)];
+    int allies = 0;
+    for (size_t i = 0; i < enemies.size(); ++i) {
+        if (static_cast<int>(i) == idx) continue;
+        const Enemy& e = enemies[i];
+        if (e.hp <= 0 || e.defId != "minnow") continue;
+        if (cheb(e.x, e.y, me.x, me.y) <= 3) ++allies;
+    }
+    return allies;
+}
+
 Enemy* Game::enemyAt(int x, int y) {
     for (Enemy& e : enemies) {
-        if (e.hp > 0 && e.x == x && e.y == y) return &e;
+        if (e.hp <= 0) continue;
+        if (e.burrowed) continue;
+        if (e.type == E_ABYSSMAW) {
+            if (mawBlocks(x, y)) return &e;
+            continue;
+        }
+        if (e.x == x && e.y == y) return &e;
     }
     return nullptr;
 }
 
 const Enemy* Game::enemyAt(int x, int y) const {
     for (const Enemy& e : enemies) {
-        if (e.hp > 0 && e.x == x && e.y == y) return &e;
+        if (e.hp <= 0) continue;
+        if (e.burrowed) continue;
+        if (e.type == E_ABYSSMAW) {
+            if (mawBlocks(x, y)) return &e;
+            continue;
+        }
+        if (e.x == x && e.y == y) return &e;
     }
     return nullptr;
 }
@@ -584,6 +761,7 @@ const Enemy* Game::enemyAt(int x, int y) const {
 bool Game::isFreeForEnemy(int x, int y) const {
     if (!level.inside(x, y) || !level.at(x, y).walkable()) return false;
     if (x == player.x && y == player.y) return false;
+    if (mawBlocks(x, y)) return false;
     return enemyAt(x, y) == nullptr;
 }
 
@@ -630,6 +808,16 @@ void Game::spawnEnemy(int enemyId, int x, int y, bool disguised, bool boss, bool
     e.glow = d.glow;
     e.name = d.name;
     e.defId = d.id;
+    if (enemyId == E_ABYSSMAW) {
+        // The apex predator is always hunting and spends its first turns
+        // buried, closing in on the diver from the dark.
+        e.w = e.h = 8;
+        e.burrowed = true;
+        e.aggroed = true;
+        e.cds[0] = rng.range(6, 10);
+        e.worldX = level.originX + x;
+        e.worldY = level.originY + y;
+    }
     enemies.push_back(e);
     if (profile) profile->bestiary[static_cast<size_t>(enemyId)] = true;
 }
@@ -687,6 +875,19 @@ void Game::killEnemy(int idx) {
     if (e.boss) {
         ++bossKills;
         addLog(fmt("БОСС ПОВЕРЖЕН: %s!", e.name.c_str()), pal::Yellow);
+        if (e.type == E_ABYSSMAW) {
+            addLog("Абиссальный Червь издыхает. Равнина на миг затихает.", pal::Amber);
+            shakeTime = std::max(shakeTime, 0.6f);
+        }
+        if (e.homeRegion >= 0 && world) {
+            // The ark is «зачищен» once its whole varden garrison falls.
+            bool garrisonLeft = false;
+            for (const Enemy& o : enemies) {
+                if (&o == &e || o.hp <= 0 || !o.boss) continue;
+                if (o.homeRegion == e.homeRegion) garrisonLeft = true;
+            }
+            if (!garrisonLeft) world->markArkCleared(e.homeRegion >> 8, e.homeRegion & 0xff);
+        }
     }
     if (e.tritiumDrop > 0) {
         carriedTritium += e.tritiumDrop;
@@ -1003,6 +1204,7 @@ bool Game::sonarPulse() {
     addLog(fmt("Сонарный импульс: сектор просканирован. Целей в радиусе: %d.", detected), pal::CyanBright);
     addRing(player.x + 0.5f, player.y + 0.5f, pal::Cyan, static_cast<float>(R), 0.7f);
     addFloat(player.x + 0.5f, player.y - 0.2f, "СОНАР", pal::CyanBright, 16.0f);
+    if (isAbyssal()) sendEcho(true);
     endTurn();
     return true;
 }
@@ -1650,6 +1852,7 @@ bool Game::enemyStepAllowed(int enemyIdx, int nx, int ny) const {
     if (!level.at(nx, ny).walkable()) return false;
     if (nx == player.x && ny == player.y) return false;
     if (isDefense() && nx == coreX && ny == coreY) return false;
+    if (me.type != E_ABYSSMAW && mawBlocks(nx, ny)) return false;
     const Enemy* other = enemyAt(nx, ny);
     if (other && !(other->x == me.x && other->y == me.y)) return false;
     // Never let a diagonal squeeze cut through two solid walls.
@@ -1733,6 +1936,15 @@ void Game::enemyAttackMelee(int idx) {
     Enemy& e = enemies[static_cast<size_t>(idx)];
     int raw = applyPlayerArmor(e.dmg + rng.range(0, 1));
     std::string name = e.name;
+    if (e.defId == "minnow") {
+        // Pack hunter: the more fangs around, the harder the bite.
+        const int bonus = minnowPackBonus(minnowAllies(idx));
+        if (bonus > 0) {
+            raw += bonus;
+            addFloat(player.x + 0.5f, player.y - 0.3f, fmt("СТАЯ +%d", bonus), pal::Green, 15.0f);
+            addLog(fmt("Стая зубаток атакует разом: +%d к урону.", bonus), pal::Green);
+        }
+    }
     hurtPlayer(raw, fmt("%s атакует", name.c_str()));
     if (player.hp <= 0) return;
     if (e.special == Special::Blind && rng.chance(0.55f)) {
@@ -1911,9 +2123,249 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
     }
 }
 
+// Абиссальный Червь: an 8×8 apex predator. It hunts buried, surfacing for
+// short bursts of area attacks, then dives again to reposition. While buried
+// it is intangible and invisible; while emerged its body blocks its footprint.
+// Caves and seed-ark hulls are shelter: the maw never enters them — when the
+// diver hides inside, it circles outside and howls from time to time.
+void Game::enemyActMaw(int idx) {
+    Enemy& maw = enemies[static_cast<size_t>(idx)];
+    // The world anchor is authoritative: keep the body inside the window.
+    maw.worldX = clampInt(maw.worldX, level.originX + 6, level.originX + level.w - 7);
+    maw.worldY = clampInt(maw.worldY, level.originY + 6, level.originY + level.h - 7);
+    maw.x = maw.worldX - level.originX;
+    maw.y = maw.worldY - level.originY;
+    const int d = cheb(maw.x, maw.y, player.x, player.y);
+    auto shelteredAt = [&](int wx, int wy) { return world && world->spotSheltered(wx, wy); };
+    const bool playerSheltered = shelteredAt(level.originX + player.x, level.originY + player.y);
+
+    // The diver is tucked inside a cave or an ark: the maw will not follow.
+    // It circles outside and lets out a long wail now and then.
+    if (playerSheltered) {
+        if (!maw.burrowed) {
+            maw.burrowed = true;
+            maw.telegraph = 0;
+            maw.cds[0] = rng.range(5, 9);
+            addLog("Червь отступает от входа — теснота ему не по нраву.", pal::Amber);
+            addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 3.0f, 0.6f);
+            return;
+        }
+        if (--maw.cds[0] > 0) return;
+        maw.cds[0] = rng.range(6, 11);
+        addLog("Где-то снаружи протяжно воет Абиссальный Червь...", pal::Amber);
+        addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 2.6f, 0.7f);
+        shakeTime = std::max(shakeTime, 0.18f);
+        // Slow drift along the shelter's edge, always on open ground.
+        for (int step = 0; step < 4; ++step) {
+            const int dir = rng.range(0, 7);
+            const int nwx = clampInt(maw.worldX + DX8[dir], level.originX + 6, level.originX + level.w - 7);
+            const int nwy = clampInt(maw.worldY + DY8[dir], level.originY + 6, level.originY + level.h - 7);
+            if (shelteredAt(nwx, nwy)) continue;
+            maw.worldX = nwx;
+            maw.worldY = nwy;
+            maw.x = nwx - level.originX;
+            maw.y = nwy - level.originY;
+        }
+        return;
+    }
+
+    // A telegraphed breach lands when the countdown runs out.
+    if (maw.telegraph > 0) {
+        --maw.telegraph;
+        if (maw.telegraph > 0) {
+            addLog("Дно дрожит — удар придётся на следующий ход!", pal::Red);
+            addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 3.0f, 0.6f);
+            shakeTime = std::max(shakeTime, 0.25f);
+            return;
+        }
+        addLog("ПРОРЫВ! Толща ила взрывается вверх!", pal::Red);
+        addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Red, 3.6f, 0.7f);
+        addSparks(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 26, 2.4f);
+        shakeTime = std::max(shakeTime, 0.5f);
+        for (size_t i = 0; i < enemies.size(); ++i) {
+            Enemy& o = enemies[i];
+            if (o.hp <= 0 || o.type == E_ABYSSMAW) continue;
+            if (cheb(o.x, o.y, maw.x, maw.y) <= 3)
+                applyDamageToEnemy(static_cast<int>(i), 22, true, false, false, "Прорыв", pal::Orange);
+        }
+        if (cheb(player.x, player.y, maw.x, maw.y) <= 3)
+            hurtPlayer(applyPlayerArmor(maw.dmg + 4), "Прорыв из глубины Абиссального Червя");
+        return;
+    }
+
+    if (maw.burrowed) {
+        if (maw.cds[0] > 0) --maw.cds[0];
+        if (maw.cds[0] > 0) {
+            // Distant tremors betray the approach.
+            if (d <= 42 && rng.chance(0.35f)) {
+                addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 2.4f, 0.6f);
+                if (rng.chance(0.4f)) addLog("Гидроудар где-то рядом — червь смещается под илом.", pal::Amber);
+            }
+            return;
+        }
+        const bool sneak = d > 15 && maw.phaseTurns < 5;
+        if (sneak) {
+            // Glide underground toward the diver, but never into the shelter:
+            // the maw waits outside caves and ark hulls.
+            const int dx = sgn(player.x - maw.x), dy = sgn(player.y - maw.y);
+            const int steps = rng.range(8, 14);
+            for (int s = 0; s < steps; ++s) {
+                const int nx = clampInt(maw.x + dx, 6, level.w - 7);
+                const int ny = clampInt(maw.y + dy, 6, level.h - 7);
+                if (nx == maw.x && ny == maw.y) break;
+                if (shelteredAt(level.originX + nx, level.originY + ny)) break;
+                maw.x = nx;
+                maw.y = ny;
+                maw.worldX = level.originX + maw.x;
+                maw.worldY = level.originY + maw.y;
+            }
+            maw.cds[0] = rng.range(4, 8);
+            ++maw.phaseTurns;
+            if (d <= 42) addLog("Ил движется. Что-то огромное смещается в вашу сторону.", pal::Amber);
+            return;
+        }
+        // Surface! (Never inside a shelter: wait outside and lurk again.)
+        if (shelteredAt(maw.worldX, maw.worldY)) {
+            maw.cds[0] = rng.range(3, 6);
+            return;
+        }
+        maw.burrowed = false;
+        maw.phaseTurns = rng.range(4, 7);
+        maw.cds[1] = rng.range(2, 3);   // breach
+        maw.cds[2] = rng.range(6, 9);   // vortex
+        maw.cds[3] = rng.range(8, 12);  // silt
+        maw.cds[4] = rng.range(14, 20); // howl
+        addLog("АБИССАЛЬНЫЙ ЧЕРВЬ ВЫРЫВАЕТСЯ ИЗ ИЛА!", pal::Red);
+        addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Red, 4.2f, 0.85f);
+        addSparks(maw.x + 0.5f, maw.y + 0.5f, pal::Crimson, 30, 2.6f);
+        shakeTime = std::max(shakeTime, 0.55f);
+        return;
+    }
+
+    // Emerged phase.
+    if (--maw.phaseTurns <= 0) {
+        maw.burrowed = true;
+        maw.cds[0] = rng.range(5, 9);
+        addLog("Червь уходит под ил — и ил движется за вами.", pal::Amber);
+        addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 3.4f, 0.6f);
+        return;
+    }
+    for (int i = 1; i < 4; ++i)
+        if (maw.cds[i] > 0) --maw.cds[i];
+
+    // Bite if the diver hugs the body.
+    int biteDist = 99;
+    for (int dy = -3; dy <= 4; ++dy)
+        for (int dx = -3; dx <= 4; ++dx) biteDist = std::min(biteDist, cheb(player.x, player.y, maw.x + dx, maw.y + dy));
+    if (biteDist <= 1) {
+        enemyAttackMelee(idx);
+        return;
+    }
+
+    if (maw.cds[1] <= 0 && d <= 12) {
+        maw.telegraph = 2;
+        maw.cds[1] = rng.range(6, 9);
+        addLog("Дно вспучивается — готовится прорыв из глубины!", pal::Red);
+        addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 3.4f, 0.8f);
+        shakeTime = std::max(shakeTime, 0.3f);
+        return;
+    }
+    if (maw.cds[2] <= 0 && d <= 10 && d > 1) {
+        maw.cds[2] = rng.range(8, 12);
+        addLog("Всасывающая воронка тянет челнок к пасти!", pal::Red);
+        addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Violet, 3.2f, 0.7f);
+        for (int k = 0; k < 3; ++k) {
+            const int dx = sgn(maw.x - player.x), dy = sgn(maw.y - player.y);
+            if (dx == 0 && dy == 0) break;
+            const int nx = player.x + dx, ny = player.y + dy;
+            if (!level.inside(nx, ny) || !level.at(nx, ny).walkable()) break;
+            if (mawBlocks(nx, ny) || enemyAt(nx, ny) != nullptr) break;
+            player.x = nx;
+            player.y = ny;
+        }
+        hurtPlayer(applyPlayerArmor(4), "Всасывание Абиссального Червя");
+        return;
+    }
+    if (maw.cds[3] <= 0 && d <= 12) {
+        maw.cds[3] = rng.range(9, 13);
+        player.blind = std::max(player.blind, 3);
+        addLog("Червь выбрасывает облако ила: обзор сужен (3 хода).", pal::Amber);
+        addRing(player.x + 0.5f, player.y + 0.5f, pal::TextDim, 2.6f, 0.7f);
+        return;
+    }
+    if (maw.cds[4] <= 0) {
+        maw.cds[4] = rng.range(18, 26);
+        addLog("ЗОВ БЕЗДНЫ! Рёв червя собирает стаи зубаток!", pal::Magenta);
+        addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Magenta, 4.6f, 0.9f);
+        shakeTime = std::max(shakeTime, 0.4f);
+        // A school answers the call around the diver.
+        int summoned = 0;
+        for (int t = 0; t < 60 && summoned < rng.range(6, 10); ++t) {
+            const int nx = player.x + rng.range(-5, 5), ny = player.y + rng.range(-5, 5);
+            if (cheb(nx, ny, player.x, player.y) < 2) continue;
+            if (!level.inside(nx, ny) || !level.at(nx, ny).walkable()) continue;
+            if (level.at(nx, ny).type == TileType::Acid) continue;
+            if (mawBlocks(nx, ny) || enemyAt(nx, ny) != nullptr) continue;
+            spawnEnemy(E_MINNOW, nx, ny, false, false, false, true);
+            ++summoned;
+        }
+        return;
+    }
+
+    // Default: slow crawl toward the diver; the leading edge must be clear and
+    // the body never slides into the shelter.
+    const int dx = sgn(player.x - maw.x), dy = sgn(player.y - maw.y);
+    if (!rng.chance(0.65f) || (dx == 0 && dy == 0)) return;
+    auto leadingClear = [&](int sx, int sy) {
+        const int nx = maw.x + sx, ny = maw.y + sy;
+        if (!level.inside(nx, ny)) return false;
+        if (shelteredAt(level.originX + nx, level.originY + ny)) return false;
+        if (sx != 0) {
+            const int edge = nx + (sx > 0 ? 4 : -3);
+            for (int ty = maw.y - 3; ty <= maw.y + 4; ++ty) {
+                if (!level.inside(edge, ty) || !level.at(edge, ty).walkable()) return false;
+                if (edge == player.x && ty == player.y) return false;
+                const Enemy* o = enemyAt(edge, ty);
+                if (o && o != &maw) return false;
+            }
+        }
+        if (sy != 0) {
+            const int edge = ny + (sy > 0 ? 4 : -3);
+            for (int tx = maw.x - 3; tx <= maw.x + 4; ++tx) {
+                if (!level.inside(tx, edge) || !level.at(tx, edge).walkable()) return false;
+                if (tx == player.x && edge == player.y) return false;
+                const Enemy* o = enemyAt(tx, edge);
+                if (o && o != &maw) return false;
+            }
+        }
+        return true;
+    };
+    if (std::abs(player.x - maw.x) >= std::abs(player.y - maw.y)) {
+        if (dx != 0 && leadingClear(dx, 0)) {
+            maw.x += dx;
+            maw.worldX += dx;
+        } else if (dy != 0 && leadingClear(0, dy)) {
+            maw.y += dy;
+            maw.worldY += dy;
+        }
+    } else {
+        if (dy != 0 && leadingClear(0, dy)) {
+            maw.y += dy;
+            maw.worldY += dy;
+        } else if (dx != 0 && leadingClear(dx, 0)) {
+            maw.x += dx;
+            maw.worldX += dx;
+        }
+    }
+}
+
 void Game::enemyAct(int idx, const std::vector<int>& dist) {
     Enemy& e = enemies[static_cast<size_t>(idx)];
     if (e.hp <= 0 || e.disguised) return;
+    if (e.type == E_ABYSSMAW) {
+        enemyActMaw(idx);
+        return;
+    }
     if (e.specialCd > 0) --e.specialCd;
     int d = cheb(e.x, e.y, player.x, player.y);
 
@@ -2365,6 +2817,12 @@ void Game::endTurn() {
 
     revealNearbyMimics();
     if (isDefense()) turretsAct();
+    // The abyssal scroll window recenters before anyone acts on stale tiles.
+    if (isAbyssal()) {
+        const int margin = 24;
+        if (player.x < margin || player.y < margin || player.x >= level.w - margin || player.y >= level.h - margin)
+            shiftAbyssalWindow();
+    }
     std::vector<int> dist =
         isDefense() ? computeDistances(level, coreX, coreY) : computeDistances(level, player.x, player.y);
     size_t initialCount = enemies.size();
@@ -2447,6 +2905,12 @@ void Game::endTurn() {
         if (--lavaSpawnTimer <= 0) {
             spawnLavaEnemies();
             lavaSpawnTimer = std::max(8, 18 - turnsTaken / 150);
+        }
+    } else if (isAbyssal()) {
+        // Echo-navigation: the sonar catches distant landmarks from time to time.
+        if (--echoTimer <= 0) {
+            sendEcho(false);
+            echoTimer = rng.range(25, 40);
         }
     }
     computeFOV();

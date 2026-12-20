@@ -1,5 +1,6 @@
 #pragma once
 
+#include "abyssal.h"
 #include "core.h"
 #include "data.h"
 #include "level.h"
@@ -49,7 +50,20 @@ struct Enemy {
     Color glow = pal::Cyan;
     std::string name;
     std::string defId;
+    // --- Gigantic fauna (Abyssal Maw) -------------------------------------
+    // Footprint is w×h tiles anchored so that (x, y) sits near its centre:
+    // x-3..x+4 by y-3..y+4 for the 8×8 maw. Burrowed giants are intangible.
+    int w = 1, h = 1;
+    bool burrowed = false;
+    int worldX = 0, worldY = 0;   // world-space anchor (Abyssal scrolling window)
+    int cds[4] = {0, 0, 0, 0};    // maw attack cooldowns / lurk timer
+    int phaseTurns = 0;           // turns left in the current phase
+    int telegraph = 0;            // turns until the telegraphed breach lands
+    int homeRegion = -1;          // ark region (rx << 8 | ry) for «зачищен»
 };
+
+// Pack hunter rule: a lone toothfish is harmless, a school bites harder.
+inline int minnowPackBonus(int allies) { return std::min(3, allies / 3); }
 
 struct PlayerState {
     int x = 0, y = 0;
@@ -120,6 +134,8 @@ public:
     std::vector<Enemy> enemies;
     std::vector<Effect> effects;
     std::deque<LogEntry> logs;
+    // The persistent abyssal map (owned by the App; null in every other mode).
+    AbyssalWorld* world = nullptr;
 
     int sector = 1;
     int turn = 0;
@@ -135,6 +151,11 @@ public:
     int ventCountdown = VENT_FIRST_DELAY;
     // Extra oxygen spent by the actions of the current turn (abilities).
     int oxygenExertion = 0;
+
+    // Abyssal event state: turns until the next sonar echo, and a flag for the
+    // UI after the scroll window recenters (the camera must snap).
+    int echoTimer = 0;
+    bool windowShifted = false;
 
     // Lava Reefs.
     int lavaFront = 0;        // columns strictly left of this are lava
@@ -189,6 +210,7 @@ public:
     float threatLevel() const;
     int abyssCycle() const;
     bool isAbyss() const { return mode == GameMode::Abyss; }
+    bool isAbyssal() const { return mode == GameMode::Abyssal; }
     bool isLava() const { return mode == GameMode::LavaReefs; }
     bool isDefense() const { return mode == GameMode::CoreDefense; }
     bool isContract() const { return mode != GameMode::Campaign; }
@@ -218,6 +240,7 @@ public:
     bool useItem(int idx);
     void interact();
     void endTurn();
+    void sendEcho(bool viaSonar);  // abyssal echo-navigation log + map marker
     bool canPlaceTurret(int type, int x, int y, std::string* reason = nullptr) const;
     bool placeTurret(int type, int x, int y, std::string* reason = nullptr);
 
@@ -234,6 +257,12 @@ private:
     void revealEnemy(Enemy& e, const std::string& why);
     void revealNearbyMimics();
     void eruptVents();
+    void loadAbyssalDive();
+    void shiftAbyssalWindow();
+    void spawnAbyssalSpawns(const std::vector<AbyssalSpawn>& spawns, int landingLx, int landingLy);
+    void enemyActMaw(int idx);
+    bool mawBlocks(int x, int y) const;
+    int minnowAllies(int idx) const;
     void enemyAct(int idx, const std::vector<int>& dist);
     void enemyWander(int idx);
     void enemyMoveToward(int idx, const std::vector<int>& dist);

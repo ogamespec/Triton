@@ -3,6 +3,8 @@
 #include "core.h"
 #include "data.h"
 
+#include <ctime>
+
 namespace triton {
 
 struct Profile {
@@ -26,18 +28,29 @@ struct Profile {
     int lavaRuns = 0;
     int coreBest = 0;    // most waves repelled in the Core Defense contract
     int coreRuns = 0;
+    // Abyssal event: best single-dive tritium haul, dive count and the epoch
+    // seconds of the last dive's end (0 — the dive is available right away).
+    // The persistent abyssal map itself lives in a separate abyssal.dat file.
+    int abyssalBest = 0;
+    int abyssalRuns = 0;
+    std::time_t abyssalLastDive = 0;
     // Interface language code ("en", "de", "kk", "zh"). Empty in profile files
     // written before localization existed; the app then detects the OS locale.
     std::string language;
 };
 
 std::string defaultProfilePath();
+// Path of the persistent abyssal map file, next to the profile.
+std::string defaultAbyssalWorldPath();
 bool loadProfile(Profile& profile, const std::string& path);
 bool saveProfile(const Profile& profile, const std::string& path);
 int loreUnlockedCount(const Profile& profile);
 int endingsUnlockedCount(const Profile& profile);
 bool abyssUnlocked(const Profile& profile);
 bool contractUnlocked(const Profile& profile, int contractId);
+// Abyssal event gating: seconds left on the per-profile cooldown (0 — ready).
+int abyssalCooldownLeft(const Profile& profile, std::time_t now);
+bool abyssalDiveReady(const Profile& profile, std::time_t now);
 bool shuttleUnlocked(const Profile& profile, int shuttleId);
 std::string shuttleUnlockProgressText(const Profile& profile, int shuttleId);
 int clampShuttleSelection(const Profile& profile, int preferred);

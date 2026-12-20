@@ -14,6 +14,7 @@
 #include <fstream>
 #include <functional>
 #include <random>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -967,6 +968,341 @@ int runSelfTestMode(const std::string& reportPath) {
                 "Бездна: генератор не ставит Ядро на девятом биоме");
     }
 
+    // --- Abyssal event: the persistent 10000×10000 plain -------------------
+    t.report << "\n[4b] Абиссаль (событие, постоянная карта)\n";
+    {
+        const EventDef* ab = cooldownEventByScreen("abyssal");
+        t.check(ab != nullptr && ab->id == "abyssal", "Абиссаль: событие зарегистрировано на доске");
+        t.check(ab->window == EventWindow::Cooldown && ab->cooldownSeconds == ABYSSAL_COOLDOWN_SECONDS,
+                "Абиссаль: окно-кулдаун с часовой перезарядкой");
+        t.check(eventDefActiveAt(*ab, 1000), "Абиссаль: событие всегда присутствует в списке");
+        t.check(eventScheduleValid(), "Абиссаль: расписание событий остаётся корректным");
+        Profile p0;
+        const std::time_t tnow = 50'000'000;
+        t.check(abyssalDiveReady(p0, tnow), "Абиссаль: без отметки времени погружение доступно");
+        p0.abyssalLastDive = tnow - ABYSSAL_COOLDOWN_SECONDS - 1;
+        t.check(abyssalDiveReady(p0, tnow), "Абиссаль: кулдаун истекает ровно через час");
+        p0.abyssalLastDive = tnow - ABYSSAL_COOLDOWN_SECONDS / 2;
+        t.check(!abyssalDiveReady(p0, tnow), "Абиссаль: в пределах часа погружение закрыто");
+        t.check(abyssalCooldownLeft(p0, tnow) == ABYSSAL_COOLDOWN_SECONDS / 2,
+                "Абиссаль: остаток кулдауна считается в секундах");
+        t.check(cooldownEventByScreen("contracts") == nullptr && contractsEvent() != nullptr,
+                "Абиссаль: доска контрактов по-прежнему только у конвоя");
+
+        // World: determinism of seed, landing and window.
+        AbyssalWorld w1, w2;
+        w1.newWorld(0xAB1555ULL);
+        w2.newWorld(0xAB1555ULL);
+        RNG lrngA(42);
+        RNG lrngB(42);
+        const Vec2i land1 = w1.pickLanding(lrngA);
+        const Vec2i land2 = w2.pickLanding(lrngB);
+        t.check(land1 == land2, "Абиссаль: одинаковый сид — одинаковая точка высадки");
+        t.check(land1.x > 0 && land1.y > 0 && land1.x < ABYSSAL_WORLD_SIZE && land1.y < ABYSSAL_WORLD_SIZE,
+                "Абиссаль: высадка в пределах карты");
+        Level l1, l2;
+        std::vector<AbyssalSpawn> s1, s2;
+        w1.materializeWindow(l1, land1.x, land1.y, s1);
+        w2.materializeWindow(l2, land1.x, land1.y, s2);
+        t.check(l1.w == ABYSSAL_WINDOW_W && l1.h == ABYSSAL_WINDOW_H,
+                "Абиссаль: окно 256×192 материализуется");
+        t.check(l1.originX >= 0 && l1.originY >= 0 && l1.originX + l1.w <= ABYSSAL_WORLD_SIZE &&
+                    l1.originY + l1.h <= ABYSSAL_WORLD_SIZE,
+                "Абиссаль: окно лежит внутри мира");
+        bool sameTiles = true;
+        for (size_t i = 0; i < l1.tiles.size() && sameTiles; ++i) {
+            if (l1.tiles[i].type != l2.tiles[i].type || l1.tiles[i].obj != l2.tiles[i].obj) sameTiles = false;
+        }
+        t.check(sameTiles, "Абиссаль: рельеф окна детерминирован сидом");
+        t.check(l1.at(land1.x - l1.originX, land1.y - l1.originY).walkable(),
+                "Абиссаль: точка высадки проходима");
+        t.check(!s1.empty(), "Абиссаль: в окне есть живность");
+
+        // Landmarks: the plain holds both caves and arks, arks get 2–3 bosses.
+        auto ark = w1.nearestUndiscovered(ABYSSAL_WORLD_SIZE / 2, ABYSSAL_WORLD_SIZE / 2, 6000, LandmarkKind::Ark);
+        auto cave = w1.nearestUndiscovered(ABYSSAL_WORLD_SIZE / 2, ABYSSAL_WORLD_SIZE / 2, 6000, LandmarkKind::Cave);
+        t.check(ark.has_value(), "Абиссаль: в мире есть ковчег-семя");
+        t.check(cave.has_value(), "Абиссаль: в мире есть пещера");
+        if (ark) {
+            Level la;
+            std::vector<AbyssalSpawn> sa;
+            w1.materializeWindow(la, ark->wx, ark->wy, sa);
+            int bosses = 0;
+            std::vector<int> bossIds;
+            Vec2i bossCell{-1, -1};
+            for (const AbyssalSpawn& sp : sa) {
+                if (!sp.boss) continue;
+                ++bosses;
+                bossIds.push_back(sp.enemyId);
+                bossCell = Vec2i{sp.wx - la.originX, sp.wy - la.originY};
+            }
+            t.check(bosses >= 2 && bosses <= 3, "Абиссаль: в ковчеге 2–3 вардена");
+            t.check(static_cast<int>(std::set<int>(bossIds.begin(), bossIds.end()).size()) == bosses,
+                    "Абиссаль: вардены в ковчеге различны");
+            const Vec2i entr{ark->wx - la.originX, ark->wy - la.originY};
+            t.check(la.inside(entr.x, entr.y) && la.at(entr.x, entr.y).walkable(),
+                    "Абиссаль: вход в ковчег проходим");
+            if (bossCell.x >= 0) {
+                std::vector<int> dist = computeDistances(la, entr.x, entr.y);
+                t.check(dist[static_cast<size_t>(la.idx(bossCell.x, bossCell.y))] < INF,
+                        "Абиссаль: от входа ковчега можно дойти до вардена");
+            }
+            // The garrison spawns once: clearing marks the ark in the world.
+            w1.markArkCleared(ark->rx, ark->ry);
+            std::vector<AbyssalSpawn> sb;
+            Level lb;
+            w1.materializeWindow(lb, ark->wx, ark->wy, sb);
+            int bossesAfter = 0;
+            for (const AbyssalSpawn& sp : sb)
+                if (sp.boss) ++bossesAfter;
+            t.check(bossesAfter == 0, "Абиссаль: зачищенный ковчег больше не выставляет гарнизон");
+        }
+
+        // Persistence: revealed tiles and taken resources survive a flush.
+        for (int dy = -4; dy <= 4; ++dy)
+            for (int dx = -4; dx <= 4; ++dx) {
+                const int lx = land1.x - l1.originX + dx, ly = land1.y - l1.originY + dy;
+                if (!l1.inside(lx, ly)) continue;
+                Tile& t2 = l1.at(lx, ly);
+                t2.obj = ObjType::None;
+                t2.amount = 0;
+                t2.flags |= TF_KNOWN;
+            }
+        w1.flushWindow(l1);
+        Level l3;
+        std::vector<AbyssalSpawn> s3;
+        w1.materializeWindow(l3, land1.x, land1.y, s3);
+        {
+            const Tile& centre = l3.at(land1.x - l3.originX, land1.y - l3.originY);
+            t.check((centre.flags & TF_KNOWN) != 0 && centre.obj == ObjType::None,
+                    "Абиссаль: открытое и снятые ресурсы сохраняются между заплывами");
+        }
+
+        // Save / load roundtrip on a temp file.
+        std::filesystem::path tmp = std::filesystem::temp_directory_path() / "triton_selftest_abyssal.dat";
+        t.check(w1.save(tmp.string()), "Абиссаль: мир сохраняется во файл");
+        AbyssalWorld w3;
+        t.check(w3.load(tmp.string()), "Абиссаль: мир загружается из файла");
+        t.check(w3.seed() == w1.seed(), "Абиссаль: сид переживает сохранение");
+        t.check(w3.visitedChunks() == w1.visitedChunks(),
+                "Абиссаль: посещённые чанки переживают сохранение");
+        std::error_code ec;
+        std::filesystem::remove(tmp, ec);
+        t.check(!w3.load(tmp.string()), "Абиссаль: отсутствующий файл не загружается");
+
+        // Full dive: landing, the maw, the school bonus, the window shift.
+        Profile prof;
+        prof.endingsMask = 7;
+        setAllUpgrades(prof, {5, 5, 4, 4, 2, 3, 3});
+        Game g;
+        AbyssalWorld diveWorld;
+        diveWorld.newWorld(0x5EEDAB1ULL);
+        g.world = &diveWorld;
+        g.newRun(prof, 0, 0x5EEDULL, GameMode::Abyssal);
+        t.check(g.isAbyssal() && g.level.w == ABYSSAL_WINDOW_W && g.level.h == ABYSSAL_WINDOW_H,
+                "Абиссаль: заплыв стартует в окне");
+        t.check(prof.abyssalRuns == 1 && prof.bestDepth == 0,
+                "Абиссаль: счётчик заплывов отдельный, кампания не тронута");
+        t.check(g.threatLevel() == 8.0f, "Абиссаль: сложность фиксированная");
+        bool mawFound = false;
+        for (Enemy& e : g.enemies) {
+            if (e.type != E_ABYSSMAW) continue;
+            mawFound = true;
+            t.check(e.burrowed && e.w == 8 && e.h == 8 && e.maxHp > 200,
+                    "Абиссаль: Червь начинает зарывшимся, 8×8, огромный");
+        }
+        t.check(mawFound, "Абиссаль: Абиссальный Червь присутствует в заплыве");
+        t.check(minnowPackBonus(0) == 0 && minnowPackBonus(2) == 0 && minnowPackBonus(3) == 1 &&
+                    minnowPackBonus(9) == 3 && minnowPackBonus(12) == 3,
+                "Зубатки: бонус стаи растёт по тройкам и ограничен");
+        prepareOpenArena(g);
+        // prepareOpenArena clears the fauna: put a fresh maw right next to the
+        // pilot, buried, one turn from moving.
+        {
+            Enemy maw;
+            maw.type = E_ABYSSMAW;
+            maw.defId = "abyssmaw";
+            maw.name = tr("Абиссальный Червь");
+            maw.x = g.player.x + 8;
+            maw.y = g.player.y;
+            maw.worldX = g.level.originX + maw.x;
+            maw.worldY = g.level.originY + maw.y;
+            maw.w = maw.h = 8;
+            maw.hp = maw.maxHp = 420;
+            maw.dmg = 14;
+            maw.armor = 3;
+            maw.boss = true;
+            maw.aggroed = true;
+            maw.burrowed = true;
+            maw.cds[0] = 1;
+            maw.phaseTurns = 0;
+            maw.sprite = SpriteId::AbyssMaw;
+            maw.glow = rgba(83, 214, 196);
+            g.enemies.push_back(maw);
+        }
+        int telegraphs = 0;
+        for (int turn = 0; turn < 14 && g.player.hp > 0; ++turn) {
+            g.player.hp = g.player.maxHp;  // keep the pilot alive for the test
+            clearPendingRequests(g);
+            g.waitTurn();
+            for (const Enemy& e : g.enemies)
+                if (e.type == E_ABYSSMAW && e.telegraph > 0) ++telegraphs;
+        }
+        bool emerged = false;
+        for (const Enemy& e : g.enemies)
+            if (e.type == E_ABYSSMAW && (!e.burrowed || e.hp < e.maxHp)) emerged = true;
+        t.check(emerged || telegraphs > 0, "Абиссаль: Червь выныривает и атакует рядом с добычей");
+        t.check(g.player.hp > 0, "Абиссаль: дымовой бой не рушит игру");
+
+        // Echo-navigation discovers a landmark.
+        const int beforeDisc = diveWorld.discoveredCount(LandmarkKind::Ark) +
+                               diveWorld.discoveredCount(LandmarkKind::Cave);
+        g.sendEcho(true);
+        const int afterDisc = diveWorld.discoveredCount(LandmarkKind::Ark) +
+                              diveWorld.discoveredCount(LandmarkKind::Cave);
+        t.check(afterDisc == beforeDisc + 1, "Абиссаль: эхо-сонар отмечает ориентир на карте");
+
+        // Shelter: caves and ark hulls are closed to the maw. Geometry first:
+        // a cave region contains sheltered ground, the landing plain does not.
+        Vec2i sheltered{-1, -1};
+        for (int ry = 0; ry < ABYSSAL_REGION_COLS && sheltered.x < 0; ++ry)
+            for (int rx = 0; rx < ABYSSAL_REGION_COLS && sheltered.x < 0; ++rx) {
+                if (!diveWorld.isCaveRegion(rx, ry)) continue;
+                const int wx0 = rx * ABYSSAL_REGION, wy0 = ry * ABYSSAL_REGION;
+                for (int wy = wy0; wy < wy0 + ABYSSAL_REGION && sheltered.x < 0; wy += 3)
+                    for (int wx = wx0; wx < wx0 + ABYSSAL_REGION; wx += 3)
+                        if (diveWorld.spotSheltered(wx, wy)) {
+                            sheltered = Vec2i{wx, wy};
+                            break;
+                        }
+            }
+        t.check(sheltered.x >= 0, "Абиссаль: в пещерном регионе есть убежище от Червя");
+        t.check(!w1.spotSheltered(land1.x, land1.y),
+                "Абиссаль: точка высадки на равнине — вне убежища");
+
+        // Behavior: pick a dive seed whose window contains a shelter, hide the
+        // diver there and verify the maw retreats and only wails outside. The
+        // probe must replicate the run's landing exactly: same world seed and
+        // the same dive RNG seed (the landing comes from the first draw).
+        const uint64_t kDiveSeed = 0x1234ULL;
+        uint64_t shelterSeed = 0;
+        Vec2i shelterLocal{-1, -1};
+        for (uint64_t seed = 0x5EEDAB1ULL; seed < 0x5EEDAB1ULL + 64 && shelterLocal.x < 0; ++seed) {
+            AbyssalWorld probe;
+            probe.newWorld(seed);
+            RNG prng(kDiveSeed);
+            const Vec2i landing = probe.pickLanding(prng);
+            Level pl;
+            std::vector<AbyssalSpawn> ps;
+            probe.materializeWindow(pl, landing.x, landing.y, ps);
+            for (int wy = 8; wy < pl.h - 8 && shelterLocal.x < 0; wy += 3)
+                for (int wx = 8; wx < pl.w - 8; wx += 3)
+                    if (probe.spotSheltered(pl.originX + wx, pl.originY + wy) && pl.at(wx, wy).walkable()) {
+                        shelterLocal = Vec2i{wx, wy};
+                        shelterSeed = seed;
+                        break;
+                    }
+        }
+        t.check(shelterLocal.x >= 0, "Абиссаль: подобран сид заплыва с убежищем в окне");
+        if (shelterLocal.x >= 0) {
+            AbyssalWorld shelterWorld;
+            shelterWorld.newWorld(shelterSeed);
+            Profile prof2;
+            prof2.endingsMask = 7;
+            setAllUpgrades(prof2, {5, 5, 4, 4, 2, 3, 3});
+            Game g2;
+            g2.world = &shelterWorld;
+            g2.newRun(prof2, 0, kDiveSeed, GameMode::Abyssal);
+            prepareOpenArena(g2);
+            {
+                Enemy maw;
+                maw.type = E_ABYSSMAW;
+                maw.defId = "abyssmaw";
+                maw.name = tr("Абиссальный Червь");
+                maw.x = g2.player.x + 7;
+                maw.y = g2.player.y;
+                maw.worldX = g2.level.originX + maw.x;
+                maw.worldY = g2.level.originY + maw.y;
+                maw.w = maw.h = 8;
+                maw.hp = maw.maxHp = 420;
+                maw.dmg = 14;
+                maw.armor = 3;
+                maw.boss = true;
+                maw.aggroed = true;
+                maw.burrowed = false;  // emerged, right on the diver
+                maw.sprite = SpriteId::AbyssMaw;
+                maw.glow = rgba(83, 214, 196);
+                g2.enemies.push_back(maw);
+            }
+            // The diver ducks into the shelter.
+            g2.player.x = shelterLocal.x;
+            g2.player.y = shelterLocal.y;
+            g2.computeFOV();
+            clearPendingRequests(g2);
+            g2.waitTurn();
+            bool mawRetreated = true;
+            for (const Enemy& e : g2.enemies)
+                if (e.type == E_ABYSSMAW && !e.burrowed) mawRetreated = false;
+            t.check(mawRetreated, "Абиссаль: Червь отступает, когда пилот прячется в убежище");
+            bool surfaced = false;
+            int howls = 0;
+            const size_t logMark = g2.logs.size();
+            for (int turn = 0; turn < 18; ++turn) {
+                g2.player.hp = g2.player.maxHp;
+                clearPendingRequests(g2);
+                g2.waitTurn();
+                for (const Enemy& e : g2.enemies)
+                    if (e.type == E_ABYSSMAW && !e.burrowed) surfaced = true;
+            }
+            for (size_t i = logMark; i < g2.logs.size(); ++i)
+                if (g2.logs[i].text.find("протяжно воет") != std::string::npos) ++howls;
+            t.check(!surfaced, "Абиссаль: Червь не выныривает, пока пилот в убежище");
+            t.check(howls >= 1, "Абиссаль: Червь изредка протяжно воет снаружи убежища");
+        }
+
+        // Walking to the window edge recenters the scroll window.
+        // Carve a clean causeway east and clear ordinary fauna so nothing
+        // blocks the walk; the maw stays buried and out of the way.
+        for (int x = g.player.x; x < g.level.w - 1; ++x) {
+            Tile& t2 = g.level.at(x, g.player.y);
+            t2.type = TileType::Floor;
+            t2.obj = ObjType::None;
+            t2.amount = 0;
+        }
+        for (Enemy& e : g.enemies) {
+            if (e.type == E_ABYSSMAW) {
+                e.burrowed = true;
+                e.cds[0] = 9999;
+            }
+        }
+        bool shifted = false;
+        for (int step = 0; step < 160 && g.player.hp > 0; ++step) {
+            clearPendingRequests(g);
+            g.enemies.erase(std::remove_if(g.enemies.begin(), g.enemies.end(),
+                                           [](const Enemy& e) { return e.type != E_ABYSSMAW; }),
+                            g.enemies.end());
+            const int prevOriginX = g.level.originX;
+            const int prevX = g.player.x;
+            g.tryMove(1, 0);
+            if (g.level.originX != prevOriginX) {
+                shifted = true;
+                break;
+            }
+            if (g.player.x == prevX) {
+                // Bumped into something: clear it out and try again.
+                Enemy* blocker = g.enemyAt(g.player.x + 1, g.player.y);
+                if (blocker) {
+                    blocker->hp = 0;
+                    blocker->countedDead = true;
+                }
+            }
+            g.player.hp = g.player.maxHp;
+            g.player.oxygen = g.player.maxOxygen;
+        }
+        t.check(shifted, "Абиссаль: окно смещается, когда пилот уходит к краю");
+        t.check(g.windowShifted, "Абиссаль: флаг сдвига окна поднимается для камеры");
+    }
+
     // --- Transport event and contracts -------------------------------------
     t.report << "\n[5] Транспортный конвой и контракты\n";
     {
@@ -1573,7 +1909,11 @@ int runSelfTestMode(const std::string& reportPath) {
         ev.screen_ = Screen::Menu;
         ev.eventTimeOverride_ = localEpochAt((eventStart + day - 3600) % day);
         ev.dispatchAction(ACT_MENU_EVENT);
-        t.check(ev.screen_ == Screen::Menu, "Событие: вне окна кнопка события не открывает контракты");
+        // Вне окна конвоя на доске остаётся всегда активная «АБИССАЛЬ»:
+        // кнопка [B] открывает её брифинг, а не контракты.
+        t.check(ev.screen_ == Screen::Abyssal, "Событие: вне окна конвоя кнопка ведёт в брифинг Абиссали");
+        ev.dispatchAction(ACT_ABYSSAL_BACK);
+        t.check(ev.screen_ == Screen::Menu, "Абиссаль: назад из брифинга возвращает на главное меню");
         ev.eventTimeOverride_ = localEpochAt(eventStart + 300);
         ev.dispatchAction(ACT_MENU_EVENT);
         t.check(ev.screen_ == Screen::Contracts && ev.contractsReturn_ == Screen::Menu,
@@ -2670,6 +3010,40 @@ void runScreenshotTour(App& app, const std::string& directory) {
     shot(app, directory, "22_death_summary");
 
     app.contractIndex_ = -1;
+    app.setScreen(Screen::Menu);
+
+    // «АБИССАЛЬ»: the event briefing, then a dive on the dead plain with the
+    // surfaced maw in view.
+    app.contractIndex_ = -1;
+    app.abyssalPending_ = false;
+    app.openAbyssal(Screen::Menu);
+    app.time_ = 6.4f;
+    shot(app, directory, "23_abyssal_briefing");
+
+    app.profile_ = Profile{};
+    app.applyRichProfile();
+    app.profile_.endingsMask = 7;
+    app.profile_.bank = 420;
+    app.abyssalWorld_.newWorld(0xAB1555ULL);
+    app.abyssalPending_ = true;
+    app.shuttleSelected_ = SH_BATH;
+    app.options_.seed = 20261225ULL;
+    app.startNewRun();
+    for (Enemy& e : app.game.enemies) {
+        if (e.type != E_ABYSSMAW) continue;
+        e.burrowed = false;
+        e.worldX = app.game.level.originX + app.game.player.x + 5;
+        e.worldY = app.game.level.originY + app.game.player.y - 3;
+        e.x = e.worldX - app.game.level.originX;
+        e.y = e.worldY - app.game.level.originY;
+    }
+    app.game.computeFOV();
+    clearPendingRequests(app.game);
+    app.setScreen(Screen::Play);
+    app.snapCamera();
+    app.time_ = 7.0f;
+    shot(app, directory, "24_abyssal_dive");
+    app.abyssalPending_ = false;
     app.setScreen(Screen::Menu);
 }
 

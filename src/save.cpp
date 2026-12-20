@@ -53,6 +53,18 @@ std::string defaultProfilePath() {
     return result;
 }
 
+std::string defaultAbyssalWorldPath() {
+    char* pref = SDL_GetPrefPath("Triton", "Triton");
+    std::string result;
+    if (pref) {
+        result = std::string(pref) + "abyssal.dat";
+        SDL_free(pref);
+    } else {
+        result = "abyssal.dat";
+    }
+    return result;
+}
+
 bool loadProfile(Profile& profile, const std::string& path) {
     std::ifstream in(path);
     if (!in) return false;
@@ -115,7 +127,16 @@ bool loadProfile(Profile& profile, const std::string& path) {
         else if (key == "lavaRuns") profile.lavaRuns = std::max(0, parseInt(val, 0));
         else if (key == "coreBest") profile.coreBest = clampInt(parseInt(val, 0), 0, 9999);
         else if (key == "coreRuns") profile.coreRuns = std::max(0, parseInt(val, 0));
-        else if (key == "language") profile.language = val;
+        else if (key == "abyssalBest") profile.abyssalBest = std::max(0, parseInt(val, 0));
+        else if (key == "abyssalRuns") profile.abyssalRuns = std::max(0, parseInt(val, 0));
+        else if (key == "abyssalLastDive") {
+            try {
+                profile.abyssalLastDive = static_cast<std::time_t>(
+                    std::max<long long>(0, std::stoll(trim(val), nullptr, 10)));
+            } catch (...) {
+                profile.abyssalLastDive = 0;
+            }
+        } else if (key == "language") profile.language = val;
     }
     return true;
 }
@@ -168,6 +189,9 @@ bool saveProfile(const Profile& profile, const std::string& path) {
     out << "lavaRuns=" << profile.lavaRuns << "\n";
     out << "coreBest=" << profile.coreBest << "\n";
     out << "coreRuns=" << profile.coreRuns << "\n";
+    out << "abyssalBest=" << profile.abyssalBest << "\n";
+    out << "abyssalRuns=" << profile.abyssalRuns << "\n";
+    out << "abyssalLastDive=" << static_cast<long long>(profile.abyssalLastDive) << "\n";
     if (!profile.language.empty()) out << "language=" << profile.language << "\n";
     return static_cast<bool>(out);
 }
@@ -193,6 +217,19 @@ bool contractUnlocked(const Profile& profile, int contractId) {
     const auto& defs = contractDefs();
     if (contractId < 0 || contractId >= static_cast<int>(defs.size())) return false;
     return endingsUnlockedCount(profile) >= defs[static_cast<size_t>(contractId)].needEndings;
+}
+
+int abyssalCooldownLeft(const Profile& profile, std::time_t now) {
+    if (profile.abyssalLastDive <= 0 || now <= profile.abyssalLastDive) {
+        return profile.abyssalLastDive > 0 ? ABYSSAL_COOLDOWN_SECONDS : 0;
+    }
+    const std::time_t ready = profile.abyssalLastDive + ABYSSAL_COOLDOWN_SECONDS;
+    if (now >= ready) return 0;
+    return clampInt(static_cast<int>(ready - now), 0, ABYSSAL_COOLDOWN_SECONDS);
+}
+
+bool abyssalDiveReady(const Profile& profile, std::time_t now) {
+    return abyssalCooldownLeft(profile, now) == 0;
 }
 
 bool shuttleUnlocked(const Profile& profile, int shuttleId) {

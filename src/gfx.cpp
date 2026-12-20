@@ -1,5 +1,7 @@
 #include "gfx.h"
 
+#include "abyssal.h"
+
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
 
@@ -116,13 +118,13 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
         if (spriteTex_[i][0]) SDL_SetTextureScaleMode(spriteTex_[i][0], SDL_SCALEMODE_NEAREST);
     }
 
-    // Biome tile textures.
+    // Biome tile textures. Index biomes.size() is the Abyssal event's
+    // «Мёртвая равнина» set (see ABYSSAL_ART_INDEX).
     const auto& biomes = biomeDefs();
-    biomeTex_.resize(biomes.size());
-    for (size_t b = 0; b < biomes.size(); ++b) {
-        const BiomeDef& def = biomes[b];
-        TileArtSet set = makeTileArt(def.wallStyle, def.palette, 1337u + static_cast<uint32_t>(b) * 97u);
-        BiomeTextures& bt = biomeTex_[b];
+    biomeTex_.resize(biomes.size() + 1);
+    auto buildTileSet = [&](size_t slot, WallStyle style, const Palette& pal, uint32_t seed) {
+        TileArtSet set = makeTileArt(style, pal, seed);
+        BiomeTextures& bt = biomeTex_[slot];
         for (int i = 0; i < TILE_VARIANTS; ++i) {
             bt.floor[i] = artToTexture(set.floor[i], false);
             bt.wall[i] = artToTexture(set.wall[i], false);
@@ -148,7 +150,12 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
             bt.debris[i] = artToTexture(set.debris[i], false);
             if (bt.debris[i]) SDL_SetTextureScaleMode(bt.debris[i], SDL_SCALEMODE_NEAREST);
         }
+    };
+    for (size_t b = 0; b < biomes.size(); ++b) {
+        const BiomeDef& def = biomes[b];
+        buildTileSet(b, def.wallStyle, def.palette, 1337u + static_cast<uint32_t>(b) * 97u);
     }
+    buildTileSet(biomes.size(), WallStyle::Rock, abyssalPalette(), 1337u + static_cast<uint32_t>(biomes.size()) * 97u);
     return true;
 }
 
