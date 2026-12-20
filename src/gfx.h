@@ -11,6 +11,9 @@ namespace triton {
 enum class FontId : int { Regular = 0, Bold = 1, Pixel = 2 };
 enum class TextAlign : int { Left = 0, Center = 1, Right = 2 };
 enum class ButtonStyle : int { Primary, Ghost, Menu, Small, Danger };
+// The Abyssal event's tile art set («Мёртвая равнина») is appended after the
+// campaign biome sets — this is its index in the texture table.
+constexpr int ABYSSAL_ART_INDEX = 9;  // == biomeDefs().size()
 enum class TileKind : int {
     Floor0 = 0,
     Floor1 = 1,

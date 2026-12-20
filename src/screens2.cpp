@@ -107,8 +107,10 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
     hoverActive_ = false;
     Level& lv = game.level;
     if (lv.w <= 0) return;
-    const int biome = lv.biomeId;
-    const Palette& bp = biomeDef(biome).palette;
+    // The abyssal plain draws from its own appended art set and palette.
+    const bool abyssalArt = game.isAbyssal();
+    const int biome = abyssalArt ? ABYSSAL_ART_INDEX : lv.biomeId;
+    const Palette& bp = abyssalArt ? abyssalPalette() : biomeDef(lv.biomeId).palette;
     const float ox = PLAY_MAP_X + shakeX, oy = PLAY_MAP_Y + shakeY;
     // The camera is continuous: the world is drawn with a sub-tile offset and
     // one extra column/row so partially visible tiles on the far edge are drawn.
@@ -442,9 +444,44 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
         gfx_.spriteAnchored(SpriteId::ObjTritium, cx, tileBottom - 2.0f + bob, 1.0f, tint, alpha);
     }
 
+    // The abyssal maw: an 8×8 colossus drawn across its whole footprint, with
+    // a telegraph glow while its breach is winding up.
+    for (const Enemy& e : game.enemies) {
+        if (e.hp <= 0 || e.type != E_ABYSSMAW || e.burrowed || e.disguised) continue;
+        if (!game.isEnemyVisible(e)) continue;
+        const float bodyPx = 8.0f * TILE;
+        const float left = ox + (e.x - 3 - camX) * TILE;
+        const float top = oy + (e.y - 3 - camY) * TILE;
+        if (left > ox + PLAY_MAP_W || top > oy + PLAY_MAP_H || left + bodyPx < ox || top + bodyPx < oy) continue;
+        const float bottom = top + bodyPx;
+        const float cx = left + bodyPx * 0.5f;
+        const float cy = top + bodyPx * 0.5f;
+        const bool xray = !lv.at(e.x, e.y).visible();
+        Color tint = pal::White;
+        if (xray) tint = rgba(155, 225, 240, 255);
+        else if (e.hitFlash > 0.0f) tint = mixColor(pal::White, pal::Red, clampF(e.hitFlash / 0.2f, 0.0f, 1.0f));
+        const int alpha = xray ? 215 : 255;
+        const float breathe = 0.94f + 0.06f * std::sin(time_ * 1.3f + e.phase);
+        const float bob = std::sin(time_ * 1.1f + e.phase) * 3.0f;
+        // Hull-scale shadow and a dread aura you can feel through the porthole.
+        gfx_.circle(cx, bottom - 18.0f, bodyPx * 0.44f, rgba(2, 6, 11, 115));
+        gfx_.glow(cx, cy, bodyPx * 0.85f, withAlpha(e.glow, 78), 0.85f + 0.15f * std::sin(time_ * 1.7f + e.phase));
+        gfx_.ring(cx, bottom - 14.0f, bodyPx * 0.46f, withAlpha(e.glow, 130), 2.5f);
+        const float scale = bodyPx / static_cast<float>(std::max(1, gfx_.spriteW(SpriteId::AbyssMaw)));
+        gfx_.spriteAnchored(SpriteId::AbyssMaw, cx, bottom - 4.0f + bob, scale * breathe, tint, alpha);
+        if (e.telegraph > 0) {
+            const float warn = 0.5f + 0.5f * std::sin(time_ * 9.0f);
+            gfx_.ring(cx, cy, bodyPx * (0.55f + 0.35f * warn), withAlpha(pal::Red, 150 + static_cast<int>(80 * warn)),
+                      3.0f);
+            gfx_.text(FontId::Pixel, 24, cx, top - 26.0f, pal::Red, "ПРОРЫВ!", TextAlign::Center, true);
+        }
+        if (e.stun > 0) gfx_.text(FontId::Pixel, 26, cx, top - 10.0f, pal::Yellow, "!", TextAlign::Center, true);
+    }
+
     // Living creatures.
     for (const Enemy& e : game.enemies) {
         if (e.hp <= 0 || e.disguised) continue;
+        if (e.type == E_ABYSSMAW) continue;  // drawn by the colossus pass above
         if (!game.isEnemyVisible(e)) continue;
         if (e.x < camTileX || e.y < camTileY || e.x > camTileX + VIEW_COLS || e.y > camTileY + VIEW_ROWS) continue;
         bool xray = !lv.at(e.x, e.y).visible();
@@ -760,14 +797,17 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
 void App::drawPlayAtmosphere(float ox, float oy, float camX, float camY, bool foreground) {
     Level& lv = game.level;
     if (lv.w <= 0) return;
-    const BiomeDef& bio = biomeDef(lv.biomeId);
-    const Palette& bp = bio.palette;
+    // The dead plain drifts a thinner, colder snowfall than the live biomes.
+    const bool abyssalArt = game.isAbyssal();
+    const Palette& bp = abyssalArt ? abyssalPalette() : biomeDef(lv.biomeId).palette;
     const float t = time_;
     const uint32_t seed = lv.seed * 0x9e3779b9u + static_cast<uint32_t>(lv.biomeId + 1) * 0x85ebca6bu +
                           0x1b873593u;
-    const bool hot = bio.wallStyle == WallStyle::Volcanic || game.mode == GameMode::LavaReefs;
-    const bool tech = bio.wallStyle == WallStyle::Ruins || bio.wallStyle == WallStyle::Ship ||
-                      bio.wallStyle == WallStyle::Core;
+    const bool hot = !abyssalArt && (biomeDef(lv.biomeId).wallStyle == WallStyle::Volcanic ||
+                                     game.mode == GameMode::LavaReefs);
+    const bool tech = !abyssalArt && (biomeDef(lv.biomeId).wallStyle == WallStyle::Ruins ||
+                                      biomeDef(lv.biomeId).wallStyle == WallStyle::Ship ||
+                                      biomeDef(lv.biomeId).wallStyle == WallStyle::Core);
     const float margin = 48.0f;
     const float wrapW = PLAY_MAP_W + margin * 2.0f;
     const float wrapH = PLAY_MAP_H + margin * 2.0f;
@@ -1105,6 +1145,14 @@ void App::drawPlay() {
         modeLine = fmt("ЛАВА ЧЕРЕЗ %d ХОДОВ", game.lavaCountdown);
         modeLineColor = pal::Orange;
         metaLine = fmt("ХОДОВ: %d · РЕКОРД: %d", game.turnsTaken, profile_.lavaBest);
+    } else if (game.isAbyssal()) {
+        modeHeader = "АБИССАЛЬ";
+        modeLine = tr("МЁРТВАЯ РАВНИНА");
+        modeLineColor = rgba(140, 230, 214, 255);
+        const int pwx = lv.originX + game.player.x, pwy = lv.originY + game.player.y;
+        metaLine = fmt("ХОДОВ: %d · СЕКТОР %d : %d", game.turnsTaken, pwx / ABYSSAL_REGION,
+                       pwy / ABYSSAL_REGION);
+        metaRight.clear();
     } else {
         modeHeader = "ЗАЩИТА ЯДРА";
         modeLine = fmt("ЯДРО: %d / %d", game.coreHp, game.coreMaxHp);
@@ -1185,7 +1233,9 @@ void App::drawPlay() {
 
     gfx_.text(FontId::Pixel, 22, sxp, 365.0f, pal::Cyan, "ЦЕЛЬ");
     std::string goal;
-    if (game.mode == GameMode::LavaReefs) {
+    if (game.isAbyssal()) {
+        goal = "Обследуйте равнину, ищите ковчеги. Всплытие — меню паузы [Esc], сохраняется 70% груза.";
+    } else if (game.mode == GameMode::LavaReefs) {
         goal = "Уходите вправо от лавы. Всплытие — 70% груза.";
     } else if (game.mode == GameMode::CoreDefense) {
         goal = "Бур — шаг в стену. Тритий — на турели [4/5].";
@@ -1199,6 +1249,21 @@ void App::drawPlay() {
     auto cdText = [](int cd) { return cd > 0 ? fmt("%d", cd) : tr("ГОТОВ"); };
     gfx_.text(FontId::Pixel, 16, sxp, 428.0f, pal::TextDim,
               fmt("СОНАР: %s   РАЗРЯД: %s", cdText(game.player.sonarCd).c_str(), cdText(game.player.shockCd).c_str()));
+    if (game.isAbyssal()) {
+        // Free real estate of the dead plain: world position and buried dread.
+        const int pwx = lv.originX + game.player.x, pwy = lv.originY + game.player.y;
+        gfx_.text(FontId::Pixel, 16, sxp, 446.0f, pal::TextMuted,
+                  fmt("КООРДИНАТЫ: %d : %d", pwx, pwy));
+        bool mawNear = false, mawOut = false;
+        for (const Enemy& e : game.enemies) {
+            if (e.hp <= 0 || e.type != E_ABYSSMAW) continue;
+            const int adx = std::abs(e.x - game.player.x), ady = std::abs(e.y - game.player.y);
+            if (!e.burrowed) mawNear = true;
+            else if (std::max(adx, ady) <= 30) mawOut = true;
+        }
+        if (mawNear) gfx_.text(FontId::Pixel, 16, sxp, 466.0f, pal::Red, tr("ЧЕРВЬ ЗДЕСЬ, РЯДОМ С ТОБОЙ"));
+        else if (mawOut) gfx_.text(FontId::Pixel, 16, sxp, 466.0f, pal::Amber, tr("ПОД ИЛОМ ЧТО-ТО ДВИЖЕТСЯ..."));
+    }
     if (defense) {
         const auto& tdefs = turretDefs();
         static const char* shortNames[] = {"ГАРПУН", "ДУГА"};
@@ -1284,7 +1349,9 @@ void App::drawPlay() {
         return fs;
     };
     std::string secLine;
-    if (game.mode == GameMode::Campaign)
+    if (game.isAbyssal())
+        secLine = fmt("АБИССАЛЬ · ХОД %d", game.turnsTaken);
+    else if (game.mode == GameMode::Campaign)
         secLine = fmt("СЕКТОР %02d / 09 · %s", game.sector, bio.chapter.c_str());
     else if (game.mode == GameMode::Abyss)
         secLine = fmt("СЕКТОР %02d · БЕЗДНА · %s", game.sector, bio.chapter.c_str());
@@ -1507,6 +1574,13 @@ void App::drawSummary() {
         setBox(3, "ХОДОВ", fmt("%d", summary_.turns));
         setBox(4, "ПОВЕРЖЕНО ВРАГОВ", fmt("%d", summary_.kills));
         setBox(5, "РЕКОРД ВОЛН", fmt("%d", summary_.record));
+    } else if (summary_.mode == GameMode::Abyssal) {
+        setBox(0, "ХОДОВ В ПЛАВЕ", fmt("%d", summary_.turns));
+        setBox(1, "ТРИТИЙ В ТРЮМЕ", fmt("%d", summary_.carried));
+        setBox(2, "ВЫНЕСЕНО НА БАЗУ", fmt("%d (%d%%)", summary_.banked, summary_.bankPercent));
+        setBox(3, "ПОВЕРЖЕНО ВРАГОВ", fmt("%d", summary_.kills));
+        setBox(4, "ЛУЧШИЙ ТРОФЕЙ", fmt("%d ТРИТИЯ", summary_.record));
+        setBox(5, "ЗАПЛЫВОВ ВСЕГО", fmt("%d", profile_.abyssalRuns));
     } else {
         setBox(0, "СЕКТОР", fmt("%02d / 09", summary_.sector));
         setBox(1, "ТРИТИЙ В ТРЮМЕ", fmt("%d", summary_.carried));
@@ -1574,13 +1648,15 @@ void App::drawPauseOverlay() {
                   game.carriedTritium),
               TextAlign::Center);
     gfx_.text(FontId::Pixel, 16, p.cx(), p.y + 434, pal::TextMuted,
-              game.mode == GameMode::Abyss
-                  ? "Экстренное всплытие сохранит 70% груза, но оборвёт спуск."
-                  : (game.mode == GameMode::LavaReefs
-                         ? "Экстренное всплытие сохранит 70% груза и завершит контракт."
-                         : (game.mode == GameMode::CoreDefense
-                                ? "Экстренное всплытие сохранит 70% груза и оборвёт оборону Ядра."
-                                : "Экстренное всплытие — безопасный выход, но Ядро Тритона останется недостижимым.")),
+              game.isAbyssal()
+                  ? "Экстренное всплытие сохранит 70% груза. Открытое на карте сохранится, ресурсы — нет."
+                  : (game.mode == GameMode::Abyss
+                         ? "Экстренное всплытие сохранит 70% груза, но оборвёт спуск."
+                         : (game.mode == GameMode::LavaReefs
+                                ? "Экстренное всплытие сохранит 70% груза и завершит контракт."
+                                : (game.mode == GameMode::CoreDefense
+                                       ? "Экстренное всплытие сохранит 70% груза и оборвёт оборону Ядра."
+                                       : "Экстренное всплытие — безопасный выход, но Ядро Тритона останется недостижимым."))),
               TextAlign::Center);
 }
 
@@ -1590,16 +1666,25 @@ void App::drawMapOverlay() {
     gfx_.glow(p.cx(), p.cy(), 520.0f, withAlpha(pal::Cyan, 22), 1.0f);
     gfx_.panel(p, rgba(4, 15, 23, 248), pal::BorderHi, true);
     Level& lv = game.level;
-    gfx_.text(FontId::Bold, 38, p.x + 32, p.y + 16, pal::White, "КАРТА СЕКТОРА", TextAlign::Left, true);
-    gfx_.text(FontId::Pixel, 21, p.x + 34, p.y + 62, pal::Cyan,
-              game.mode == GameMode::Abyss
-                  ? fmt("СЕКТОР %02d · %s · БЕЗДНА", game.sector, lv.name.c_str())
-                  : (game.mode == GameMode::LavaReefs
-                         ? fmt("ЛАВОВЫЕ РИФЫ · %s", lv.name.c_str())
-                         : (game.mode == GameMode::CoreDefense
-                                ? fmt("ЗАЩИТА ЯДРА · %s", lv.name.c_str())
-                                : fmt("СЕКТОР %02d · %s · %s", game.sector, lv.name.c_str(),
-                                      biomeDef(lv.biomeId).depthLabel.c_str()))));
+    gfx_.text(FontId::Bold, 38, p.x + 32, p.y + 16, pal::White,
+              game.isAbyssal() ? "КАРТА АБИССАЛИ" : "КАРТА СЕКТОРА", TextAlign::Left, true);
+    std::string mapSubtitle;
+    if (game.isAbyssal()) {
+        const int explored = abyssalWorld_.totalChunks() > 0
+                                 ? abyssalWorld_.visitedChunks() * 100 / abyssalWorld_.totalChunks()
+                                 : 0;
+        mapSubtitle = fmt("МЁРТВАЯ РАВНИНА · %s · РАЗВЕДАНО %d%%", lv.name.c_str(), explored);
+    } else if (game.mode == GameMode::Abyss) {
+        mapSubtitle = fmt("СЕКТОР %02d · %s · БЕЗДНА", game.sector, lv.name.c_str());
+    } else if (game.mode == GameMode::LavaReefs) {
+        mapSubtitle = fmt("ЛАВОВЫЕ РИФЫ · %s", lv.name.c_str());
+    } else if (game.mode == GameMode::CoreDefense) {
+        mapSubtitle = fmt("ЗАЩИТА ЯДРА · %s", lv.name.c_str());
+    } else {
+        mapSubtitle = fmt("СЕКТОР %02d · %s · %s", game.sector, lv.name.c_str(),
+                          biomeDef(lv.biomeId).depthLabel.c_str());
+    }
+    gfx_.text(FontId::Pixel, 21, p.x + 34, p.y + 62, pal::Cyan, mapSubtitle);
     gfx_.text(FontId::Pixel, 19, p.x + p.w - 32, p.y + 64, pal::TextDim,
               fmt("ЗЕРНО %08X · %s", lv.seed, modDef(lv.modifierId).name.c_str()), TextAlign::Right);
     gfx_.fillRect(Rect{p.x + 32, p.y + 94, p.w - 64, 1}, withAlpha(pal::Border, 200));

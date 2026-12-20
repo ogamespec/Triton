@@ -8,7 +8,7 @@ enum class SpriteId : int;
 
 enum class LayoutKind : uint8_t { Rooms, Caves, Tunnels };
 enum class WallStyle : uint8_t { Rock, Volcanic, Ruins, Coral, Crystal, Ship, Core };
-enum class GameMode : int { Campaign = 0, Abyss, LavaReefs, CoreDefense };
+enum class GameMode : int { Campaign = 0, Abyss, LavaReefs, CoreDefense, Abyssal };
 
 constexpr int SHUTTLE_COUNT = 5;
 
@@ -118,6 +118,7 @@ enum EnemyId : int {
     E_WEAVER,
     E_MAW,
     E_DRONE,
+    E_ABYSSMAW,
     E_COUNT
 };
 
@@ -132,7 +133,11 @@ enum class Special : uint8_t {
     Summon,
     Blink,
     Disguise,
-    Shockwave
+    Shockwave,
+    Breach,   // телеграф-удар из глубины по площади (Абиссальный Червь)
+    Vortex,   // гидропоток стягивает игрока к пасти
+    Silt,     // облако ила: слепота
+    Howl      // зов бездны: призыв стаи зубаток
 };
 
 struct EnemyDef {
@@ -241,6 +246,9 @@ struct EndingDef {
 };
 
 enum ContractId : int { CONTRACT_ABYSS = 0, CONTRACT_LAVA, CONTRACT_CORE, CONTRACT_COUNT };
+
+// The Abyssal event reopens this many seconds after the previous dive ends.
+constexpr int ABYSSAL_COOLDOWN_SECONDS = 3600;
 
 struct ContractDef {
     std::string name;

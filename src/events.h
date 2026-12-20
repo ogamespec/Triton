@@ -18,6 +18,10 @@ namespace triton {
 enum class EventWindow : int {
     Daily,  // startSecondsOfDay..+durationSeconds, repeats every local day
     Range,  // [startEpoch, endEpoch) in absolute local time; one-off events
+    // Always listed on the board; availability is governed by a per-profile
+    // cooldown clock (see cooldownSeconds) rather than by wall time alone.
+    // The game resolves readiness from Profile state at the call site.
+    Cooldown,
 };
 
 struct EventDef {
@@ -34,9 +38,13 @@ struct EventDef {
     // An expired range event simply stops being listed on the board.
     std::time_t startEpoch = 0;
     std::time_t endEpoch = 0;
+    // Cooldown window: seconds the player must wait after a run ends before
+    // the event can be opened again (stored per profile, e.g. abyssalLastDive).
+    int cooldownSeconds = 3600;
     // Effects. screen: what the board's «ОТКРЫТЬ» button opens ("contracts"
-    // opens the transport company board; empty — no button). bg: menu
-    // background swap while the event is live ("transport", empty — none).
+    // opens the transport company board; "abyssal" opens the abyssal briefing;
+    // empty — no button). bg: menu background swap while the event is live
+    // ("transport", empty — none).
     std::string screen;
     std::string bg;
 };
@@ -70,5 +78,8 @@ bool eventWindowsOverlap(const std::vector<EventDef>& defs);
 // The event that opens the transport company contract board, if registered.
 const EventDef* contractsEvent();
 bool contractsAvailable(std::time_t now);
+// The cooldown-window event whose «ОТКРЫТЬ» opens the given screen
+// ("abyssal" → the abyssal briefing), if registered.
+const EventDef* cooldownEventByScreen(const std::string& screen);
 
 }  // namespace triton

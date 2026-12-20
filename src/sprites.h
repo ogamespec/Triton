@@ -24,6 +24,7 @@ enum class SpriteId : int {
     Weaver,
     Maw,
     Drone,
+    AbyssMaw,
     ObjTritium,
     ObjRepair,
     ObjCell,

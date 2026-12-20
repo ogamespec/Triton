@@ -1,5 +1,6 @@
 #include "events.h"
 
+#include "events/abyssal.h"
 #include "events/transport.h"
 
 #include <algorithm>
@@ -92,6 +93,7 @@ const std::vector<EventDef>& eventDefs() {
     // Remove an event: delete its files and its line below.
     static const std::vector<EventDef> base = {
         transportConvoy(),
+        abyssalEvent(),
     };
     static std::vector<EventDef> cache;
     static unsigned cacheRevision = 0;
@@ -104,6 +106,7 @@ const std::vector<EventDef>& eventDefs() {
 }
 
 bool eventDefActiveAt(const EventDef& ev, std::time_t now) {
+    if (ev.window == EventWindow::Cooldown) return true;  // always listed; readiness is per-profile
     if (ev.window == EventWindow::Range) {
         return ev.startEpoch > 0 && ev.endEpoch > ev.startEpoch && now >= ev.startEpoch && now < ev.endEpoch;
     }
@@ -115,6 +118,7 @@ bool eventDefActiveAt(const EventDef& ev, std::time_t now) {
 }
 
 int eventDefSecondsLeft(const EventDef& ev, std::time_t now) {
+    if (ev.window == EventWindow::Cooldown) return 0;  // readiness lives in the profile, not the clock
     if (!eventDefActiveAt(ev, now)) return 0;
     if (ev.window == EventWindow::Range) return clampSeconds(ev.endEpoch - now);
     const int duration = clampInt(ev.durationSeconds, 0, SECONDS_PER_DAY);
@@ -125,6 +129,7 @@ int eventDefSecondsLeft(const EventDef& ev, std::time_t now) {
 }
 
 int eventDefSecondsUntilStart(const EventDef& ev, std::time_t now) {
+    if (ev.window == EventWindow::Cooldown) return 0;
     if (eventDefActiveAt(ev, now)) return 0;
     if (ev.window == EventWindow::Range) {
         if (ev.endEpoch > 0 && now >= ev.endEpoch) return 0;  // finished one-off
@@ -153,10 +158,18 @@ bool contractsAvailable(std::time_t now) {
     return ev != nullptr && ev->screen == "contracts";
 }
 
+const EventDef* cooldownEventByScreen(const std::string& screen) {
+    for (const EventDef& ev : eventDefs())
+        if (ev.window == EventWindow::Cooldown && ev.screen == screen) return &ev;
+    return nullptr;
+}
+
 bool eventScheduleValidFor(const std::vector<EventDef>& defs) {
     for (const EventDef& ev : defs) {
         if (ev.id.empty() || ev.name.empty()) return false;
-        if (ev.window == EventWindow::Range) {
+        if (ev.window == EventWindow::Cooldown) {
+            if (ev.cooldownSeconds <= 0) return false;
+        } else if (ev.window == EventWindow::Range) {
             if (ev.startEpoch <= 0 || ev.endEpoch <= ev.startEpoch) return false;
             if (ev.endEpoch - ev.startEpoch > MAX_RANGE_SPAN) return false;
         } else if (clampInt(ev.durationSeconds, 0, SECONDS_PER_DAY) <= 0) {
@@ -171,10 +184,16 @@ bool eventScheduleValid() { return eventScheduleValidFor(eventDefs()); }
 bool eventWindowsOverlap(const std::vector<EventDef>& defs) {
     // Daily windows are scanned across two adjacent local days (every daily
     // overlap manifests there), range events extend the scan around their own
-    // span. The check reuses the exact active test the game runs on.
+    // span. The check reuses the exact active test the game runs on. Cooldown
+    // events are always live by definition, so counting them would flag every
+    // combination — they are skipped here and can never be hidden anyway.
+    std::vector<EventDef> timed;
+    timed.reserve(defs.size());
+    for (const EventDef& ev : defs)
+        if (ev.window != EventWindow::Cooldown) timed.push_back(ev);
     std::time_t lo = localEpochAt(0) - SECONDS_PER_DAY;
     std::time_t hi = lo + 3 * SECONDS_PER_DAY;
-    for (const EventDef& ev : defs) {
+    for (const EventDef& ev : timed) {
         if (ev.window == EventWindow::Range && ev.endEpoch > ev.startEpoch) {
             lo = std::min(lo, ev.startEpoch - SECONDS_PER_DAY);
             hi = std::max(hi, ev.endEpoch + SECONDS_PER_DAY);
@@ -182,7 +201,7 @@ bool eventWindowsOverlap(const std::vector<EventDef>& defs) {
     }
     for (std::time_t t = lo; t < hi; t += SCAN_STEP) {
         int live = 0;
-        for (const EventDef& ev : defs) {
+        for (const EventDef& ev : timed) {
             if (eventDefActiveAt(ev, t) && ++live > 1) return true;
         }
     }

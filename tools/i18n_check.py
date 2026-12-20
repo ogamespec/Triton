@@ -20,8 +20,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE_FILES = [
     "app.cpp",
+    "abyssal.cpp",
     "data.cpp",
     "events.cpp",
+    "events/abyssal.cpp",
     "events/transport.cpp",
     "game.cpp",
     "level.cpp",

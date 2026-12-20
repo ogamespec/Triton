@@ -107,7 +107,14 @@ bool App::init(int argc, char** argv) {
     }
     savePath_ = defaultProfilePath();
     initI18n(assetDir_);
-    if (!options_.noSave) loadProfile(profile_, savePath_);
+    if (!options_.noSave) {
+        loadProfile(profile_, savePath_);
+        // The abyssal plain is the profile's constant companion: load it, or
+        // roll a fresh map the first time around.
+        if (!abyssalWorld_.load(defaultAbyssalWorldPath())) abyssalWorld_.newWorld();
+    } else {
+        abyssalWorld_.newWorld();
+    }
     {
         std::string requested = !options_.language.empty() ? options_.language : profile_.language;
         Lang lang = requested.empty() ? detectSystemLanguage() : languageFromCode(requested);
@@ -573,6 +580,14 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
             }
             break;
         }
+        case Screen::Abyssal: {
+            if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE) {
+                dispatchAction(ACT_ABYSSAL_BACK);
+            } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE) {
+                dispatchAction(ACT_ABYSSAL_DIVE);
+            }
+            break;
+        }
         case Screen::Summary: {
             if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_SPACE ||
                 sc == SDL_SCANCODE_KP_ENTER)
@@ -859,6 +874,12 @@ void App::afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSe
         audio_.play(Sfx::Descend, 0.9f);
         return;
     }
+    if (game.isAbyssal() && game.windowShifted) {
+        // The scroll window recentered: local coordinates jumped, so the
+        // camera must snap to the diver's new position.
+        game.windowShifted = false;
+        snapCameraNext_ = true;
+    }
     if (game.carriedTritium > prevTritium || game.player.oxygen > prevOxygen) audio_.play(Sfx::Pickup, 0.75f);
     else if (game.player.hp < prevHp) audio_.play(Sfx::Hurt, 0.9f);
 }
@@ -884,6 +905,14 @@ void App::applyLanguage(Lang lang, bool save) {
         SDL_SetWindowTitle(window_, title.c_str());
     }
     if (save && active_ && !options_.noSave && !savePath_.empty()) saveProfile(profile_, savePath_);
+}
+
+void App::openAbyssal(Screen from) {
+    // The briefing is always open for reading; the dive button itself waits
+    // out the winch cooldown.
+    audio_.play(Sfx::UiClick);
+    abyssalReturn_ = from;
+    setScreen(Screen::Abyssal);
 }
 
 void App::repairStation() {
@@ -912,6 +941,7 @@ void App::repairStation() {
 }
 
 DiveScene App::diveScene() const {
+    if (game.isAbyssal()) return DiveScene::Abyssal;
     if (game.isLava()) return DiveScene::LavaReefs;
     if (game.isDefense()) return DiveScene::CoreDefense;
     // The biome order of the campaign is the order of the dive palettes.
@@ -939,6 +969,22 @@ float App::musicTension() const {
         if (game.isLava()) t = std::max(t, std::clamp(1.0f - (game.player.x - game.lavaFront) / 25.0f, 0.0f, 0.85f));
         if (game.isDefense() && game.waveActive) t = std::max(t, 0.7f);
         if (bossInRange) t = std::max(t, 0.85f);
+        if (game.isAbyssal()) {
+            // A surfaced abyssal maw anywhere in view is mortal danger; its
+            // buried tremors keep a low dread simmering.
+            bool mawVisible = false, mawNear = false;
+            for (const Enemy& e : game.enemies) {
+                if (e.hp <= 0 || e.type != E_ABYSSMAW) continue;
+                const int adx = std::abs(e.x - game.player.x), ady = std::abs(e.y - game.player.y);
+                if (e.burrowed) {
+                    if (std::max(adx, ady) <= 42) mawNear = true;
+                } else {
+                    mawVisible = true;
+                }
+            }
+            if (mawVisible) t = std::max(t, 0.9f);
+            else if (mawNear) t = std::max(t, 0.45f);
+        }
         if (game.oxygenLow()) t = std::max(t, 0.95f);
         return std::clamp(t, 0.0f, 1.0f);
     }
@@ -1042,6 +1088,19 @@ bool App::validateRunStart() {
                     pal::Amber);
         return false;
     }
+    if (abyssalPending_) {
+        // Re-check the cooldown at the moment of the dive: the hour may have
+        // passed only partially since the briefing was opened.
+        const int left = abyssalCooldownLeft(profile_, eventNow());
+        if (left > 0) {
+            audio_.play(Sfx::Error, 0.7f);
+            setHubToast(fmt("Лебёдка ещё не готова: до следующего погружения %d мин. %02d сек.", left / 60,
+                            left % 60),
+                        pal::Amber);
+            return false;
+        }
+        return true;
+    }
     if (contractIndex_ >= 0) {
         const auto& defs = contractDefs();
         if (contractIndex_ >= static_cast<int>(defs.size()) || !contractUnlocked(profile_, contractIndex_) ||
@@ -1144,13 +1203,16 @@ bool App::startNewRun() {
     if (!validateRunStart()) return false;
     GameMode missionMode = GameMode::Campaign;
     int fee = 0;
-    if (contractIndex_ >= 0) {
+    if (abyssalPending_) {
+        missionMode = GameMode::Abyssal;
+    } else if (contractIndex_ >= 0) {
         const ContractDef& def = contractDefs()[static_cast<size_t>(contractIndex_)];
         missionMode = def.mode;
         fee = def.fee;
     }
     uint64_t seed = options_.hasSeed ? options_.seed : nowSeed();
     if (fee > 0) profile_.bank -= fee;
+    game.world = missionMode == GameMode::Abyssal ? &abyssalWorld_ : nullptr;
     game.newRun(profile_, shuttleSelected_, seed, missionMode);
     if (fee > 0) game.addLog(fmt("Фрахт транспортной компании: −%d трития.", fee), pal::Amber);
     {
@@ -1178,6 +1240,7 @@ bool App::startNewRun() {
         }
     }
     contractIndex_ = -1;
+    abyssalPending_ = false;
     shuttleReturn_ = Screen::Hub;
     turretPlacement_ = -1;
     overlay_ = Overlay::None;
@@ -1230,6 +1293,10 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
             profile_.coreBest = std::max(profile_.coreBest, game.wavesCleared);
             sd.record = profile_.coreBest;
             break;
+        case GameMode::Abyssal:
+            profile_.abyssalBest = std::max(profile_.abyssalBest, carried);
+            sd.record = profile_.abyssalBest;
+            break;
         default:
             break;
     }
@@ -1238,7 +1305,17 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
     if (kind == SummaryKind::Death) {
         percent = game.deathSalvagePercent();
         sd.color = pal::Red;
-        if (game.mode == GameMode::Abyss) {
+        if (game.isAbyssal()) {
+            sd.title = "РАВНИНА ЗАБРАЛА ЧЕЛНОК";
+            sd.subtitle = "ЗАПЛЫВ ПРЕРВАН";
+            sd.body = fmt("Корпус разрушен на мёртвой равнине после %d ходов. Ил сомкнулся над обломками, и даже "
+                          "эхо больше не отвечает. Аварийный контейнер передал наверх %d%% груза — остальное "
+                          "утонет здесь навсегда: ресурсы Абиссали не восстанавливаются. Лучший трофей за заплыв: "
+                          "%d трития.",
+                          sd.turns, percent, profile_.abyssalBest);
+            sd.note = fmt("Аварийный контейнер: сохранено %d%%. Потеряно: %d. Лучший трофей: %d трития.", percent,
+                          carried - (carried * percent / 100), profile_.abyssalBest);
+        } else if (game.mode == GameMode::Abyss) {
             sd.title = "БЕЗДНА ПОГЛОТИЛА ПИЛОТА";
             sd.subtitle = "ПОГРУЖЕНИЕ ПРЕРВАНО";
             sd.body = fmt("Корпус разрушен на секторе %02d Бездны. Давление смыкает обломки, и сигнал маяка тонет "
@@ -1294,7 +1371,16 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
     } else if (kind == SummaryKind::Ascent) {
         percent = 70;
         sd.color = pal::Amber;
-        if (game.mode == GameMode::Abyss) {
+        if (game.isAbyssal()) {
+            sd.title = "ВОЗВРАЩЕНИЕ С РАВНИНЫ";
+            sd.subtitle = "ЗАПЛЫВ ЗАВЕРШЁН";
+            sd.body = fmt("Лебёдка вытягивает челнок из мёртвой равнины. За %d ходов вы исследовали её безмолвные "
+                          "просторы; наверх уходит %d%% груза — остальное потеряно при разгоне. Равнина запомнила "
+                          "ваши ходы: всё открытое сохранится, а ресурсы — нет. Лучший трофей за заплыв: %d трития.",
+                          sd.turns, percent, profile_.abyssalBest);
+            sd.note = fmt("Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d. Лучший трофей: %d трития.",
+                          percent, carried - (carried * percent / 100), profile_.abyssalBest);
+        } else if (game.mode == GameMode::Abyss) {
             sd.title = "ВОЗВРАЩЕНИЕ ИЗ БЕЗДНЫ";
             sd.subtitle = "ПОГРУЖЕНИЕ ЗАВЕРШЕНО";
             sd.body = fmt("Вы отдаёте команду на аварийный подъём. Челнок вырывается из сектора %02d Бездны; "
@@ -1363,8 +1449,10 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
     profile_.totalExtracted += banked;
 
     // Station wear is charged after the salvage/bank is settled, so a lucky
-    // last dive can still pay for an emergency patch.
-    const int wear = stationWear(sd.sector, kind == SummaryKind::Death);
+    // last dive can still pay for an emergency patch. The abyssal plain counts
+    // as a deep dive (equivalent of sector 5).
+    const int wearSector = game.isAbyssal() ? 5 : sd.sector;
+    const int wear = stationWear(wearSector, kind == SummaryKind::Death);
     const int stationBefore = clampInt(profile_.stationIntegrity, 0, STATION_MAX_INTEGRITY);
     int stationAfter = std::max(0, stationBefore - wear);
     bool stationPatched = false;
@@ -1398,6 +1486,10 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
         finishSfx = Sfx::Death;
         profile_ = Profile{};
         profile_.language = languageCode(language_);
+        // The abyssal plain is part of the lost expedition's records: the map
+        // burns with everything else.
+        SDL_RemovePath(defaultAbyssalWorldPath().c_str());
+        abyssalWorld_.newWorld();
     } else {
         for (int s = 0; s < SHUTTLE_COUNT; ++s) {
             if (!wasUnlocked[static_cast<size_t>(s)] && shuttleUnlocked(profile_, s)) {
@@ -1422,6 +1514,12 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
     screen_ = Screen::Summary;
     buttons_.clear();
     updateAudioMode();
+    if (game.isAbyssal()) {
+        // Any ending starts the one-hour winch cooldown and persists the map.
+        profile_.abyssalLastDive = eventNow();
+        if (game.world) game.world->flushWindow(game.level);
+        if (!options_.noSave) abyssalWorld_.save(defaultAbyssalWorldPath());
+    }
     if (!options_.noSave) saveProfile(profile_, savePath_);
     audio_.play(finishSfx, 1.0f);
 }
@@ -1579,6 +1677,7 @@ void App::dispatchAction(int action) {
                 audio_.play(Sfx::UiClick);
                 Screen back = shuttleReturn_;
                 contractIndex_ = -1;
+                abyssalPending_ = false;
                 shuttleReturn_ = Screen::Hub;
                 setScreen(back);
             }
@@ -1612,9 +1711,11 @@ void App::dispatchAction(int action) {
         case ACT_MENU_EVENT:
             if (screen_ == Screen::Menu) {
                 // The board's «ОТКРЫТЬ» button routes to the live event's
-                // target screen; extend the mapping as new screen effects land.
+                // target screen; cooldown events open when the timer allows.
                 const EventDef* ev = activeEvent(eventNow());
-                if (!ev || ev->screen != "contracts") {
+                if (ev && ev->screen == "abyssal") {
+                    openAbyssal(Screen::Menu);
+                } else if (!ev || ev->screen != "contracts") {
                     audio_.play(Sfx::Error, 0.7f);
                 } else {
                     audio_.play(Sfx::UiClick);
@@ -1622,6 +1723,35 @@ void App::dispatchAction(int action) {
                     contractsReturn_ = Screen::Menu;
                     setScreen(Screen::Contracts);
                 }
+            }
+            break;
+        case ACT_ABYSSAL_BACK:
+            if (screen_ == Screen::Abyssal) {
+                audio_.play(Sfx::UiClick);
+                setScreen(abyssalReturn_);
+            }
+            break;
+        case ACT_ABYSSAL_OPEN:
+            if (screen_ == Screen::Menu) openAbyssal(Screen::Menu);
+            break;
+        case ACT_ABYSSAL_DIVE:
+            if (screen_ == Screen::Abyssal) {
+                if (!abyssalDiveReady(profile_, eventNow())) {
+                    const int left = abyssalCooldownLeft(profile_, eventNow());
+                    audio_.play(Sfx::Error, 0.7f);
+                    setHubToast(fmt("Лебёдка ещё не готова: %d мин. %02d сек. до следующего погружения.",
+                                    left / 60, left % 60),
+                                pal::Amber);
+                    break;
+                }
+                // Same path as the contracts: the diver first picks a hull in
+                // the dock, the dive itself starts from the shuttle screen.
+                audio_.play(Sfx::UiClick);
+                abyssalPending_ = true;
+                contractIndex_ = -1;
+                shuttleReturn_ = Screen::Abyssal;
+                shuttleSelected_ = clampShuttleSelection(profile_, profile_.lastShuttle);
+                setScreen(Screen::Shuttle);
             }
             break;
         case ACT_CONTRACTS_BACK:

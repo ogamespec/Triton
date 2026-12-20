@@ -7,8 +7,8 @@ namespace triton {
 enum class MusicMode : int { Silent = 0, Menu, Station, Dive };
 
 // Where a dive happens. Every location has its own palette of the dive music:
-// the nine campaign biomes and the two contract maps. The Abyss contract reuses
-// the biome palettes with a darker setting.
+// the nine campaign biomes, the two contract maps and the abyssal plain of the
+// event. The Abyss contract reuses the biome palettes with a darker setting.
 enum class DiveScene : int {
     Biosphere = 0,
     Geothermal,
@@ -21,6 +21,7 @@ enum class DiveScene : int {
     Core,
     LavaReefs,
     CoreDefense,
+    Abyssal,
     Count
 };
 

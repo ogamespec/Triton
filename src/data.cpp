@@ -318,6 +318,27 @@ const std::vector<EnemyDef>& enemyDefs() {
                  .sprite = SpriteId::Drone,
                  .glow = rgba(255, 190, 92),
                  .mechanical = true},
+        EnemyDef{.id = "abyssmaw",
+                 .name = "Абиссальный Червь",
+                 .desc = "Червище длиной с посадочный док, вечный хозяин мёртвой равнины. Чувствует вибрацию "
+                         "корпуса сквозь ил, зарывается и выныривает там, где добыча не ждёт. Прорыв из "
+                         "глубины, всасывающая пасть и облако ила — лишь начало; его рёв собирает стаи "
+                         "зубаток со всей равнины. Пещеры и ковчеги он обходит стороной: теснота — "
+                         "единственное убежище от него.",
+                 .role = "АПЕКС-ХИЩНИК · Абиссаль",
+                 .habitat = "Абиссаль",
+                 .behavior = "Зарывание и прорыв",
+                 .ai = AI::Chaser,
+                 .special = Special::Breach,
+                 .hp = 420,
+                 .dmg = 14,
+                 .armor = 3,
+                 .range = 0,
+                 .aggro = 40,
+                 .tritium = 60,
+                 .sprite = SpriteId::AbyssMaw,
+                 .glow = rgba(83, 214, 196),
+                 .boss = true},
     };
     static std::vector<EnemyDef> cache;
     static unsigned cacheRevision = 0;

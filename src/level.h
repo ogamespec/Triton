@@ -58,6 +58,10 @@ struct Room {
 
 struct Level {
     int w = 0, h = 0;
+    // World-space coordinates of local tile (0,0). Always 0,0 for generated
+    // campaign levels; the Abyssal event levels in a scrolling window of its
+    // huge persistent map and keeps the offset here.
+    int originX = 0, originY = 0;
     int sector = 1;
     int biomeId = 0;
     int modifierId = 0;

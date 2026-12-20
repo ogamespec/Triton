@@ -45,7 +45,7 @@ constexpr float DIVE_SINK_T0 = 1.85f;  // descent begins (bubbling sound)
 constexpr float DIVE_SINK_T1 = 4.15f;  // fully submerged → switch to Play
 constexpr float DIVE_ANIM_T = DIVE_SINK_T1;
 
-enum class Screen : int { Menu = 0, Shuttle, Hub, Play, Archive, Help, Summary, Contracts };
+enum class Screen : int { Menu = 0, Shuttle, Hub, Play, Archive, Help, Summary, Contracts, Abyssal };
 enum class Overlay : int { None = 0, Pause, Map, Lore, Choice };
 enum class SummaryKind : int { Death = 0, Ascent, EndingDestroy, EndingControl, EndingSignal, StationLost };
 
@@ -86,6 +86,9 @@ enum Action : int {
     ACT_SUMMARY_CONTINUE = 110,
     ACT_CONTRACTS_BACK = 120,
     ACT_CONTRACTS_ACCEPT = 121,  // + contract index
+    ACT_ABYSSAL_BACK = 124,
+    ACT_ABYSSAL_DIVE = 125,
+    ACT_ABYSSAL_OPEN = 126,  // event board row → the abyssal briefing
     ACT_CONTRACTS_PREV = 300,
     ACT_CONTRACTS_NEXT = 301,
 
@@ -176,6 +179,11 @@ public:
     int contractPage_ = 0;
     Screen shuttleReturn_ = Screen::Hub;
     Screen contractsReturn_ = Screen::Menu;
+    Screen abyssalReturn_ = Screen::Menu;
+    // The «АБИССАЛЬ» briefing queued a dive for the next startNewRun().
+    bool abyssalPending_ = false;
+    // Persistent 10000×10000 map of the «АБИССАЛЬ» event (next to the profile).
+    AbyssalWorld abyssalWorld_;
     std::time_t eventTimeOverride_ = -1;  // epoch seconds; tests fake the clock with it
     int turretPlacement_ = -1;
     int archiveTab_ = 0;
@@ -259,6 +267,7 @@ public:
     float clampedCameraY() const;
     void setHubToast(const std::string& text, Color color = pal::CyanBright);
     void repairStation();
+    void openAbyssal(Screen from);  // «АБИССАЛЬ» briefing from the event board
     void doMove(int dx, int dy);
     void doSignatureAbility();
     void doUltimate();
@@ -298,6 +307,7 @@ private:
     void drawPlay();
     void drawSummary();
     void drawContracts();
+    void drawAbyssal();
     void drawPauseOverlay();
     void drawMapOverlay();
     void drawLoreOverlay();
@@ -306,6 +316,7 @@ private:
     void drawHintsLine(float x, float y, float w,
                        const std::vector<std::pair<std::string, Color>>& segments, int fontSize);
     void drawMiniMap(const Rect& area, bool detailed);
+    void drawAbyssalMinimap(const Rect& area, bool detailed);
     void drawPlayMap(float camX, float camY, float shakeX, float shakeY);
     void drawPlayAtmosphere(float ox, float oy, float camX, float camY, bool foreground);
     void drawTooltip();

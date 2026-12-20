@@ -1233,11 +1233,51 @@ TrackDef makeCoreDefense() {
     return d;
 }
 
+// --- Event «Абиссаль»: the dead plain, E flat minor buried under silt ---------
+constexpr ChordDef kAbyssalChords[] = {
+    {39, 27, {39, 46, 51, 58}, 4, 75},       // Ebm:     Eb2 Bb2 Eb3 Bb3, drone Eb1, colour Eb5
+    {34, 34, {34, 41, 46, 53, 58}, 5, 72},   // Bbm7:    Bb1 F2 Bb2 F3 Bb3, drone Bb1, colour Bb4
+    {37, 25, {37, 44, 49, 56}, 4, 73},       // Csus2:   C2 G2 C3 G3, drone C1, colour C5
+    {39, 27, {51, 54, 58, 63}, 4, 75},       // Ebm(add9): Eb3 Gb3 Bb3 Db4, drone Eb1, colour Eb5
+};
+
+constexpr Phrase kMelAbyssalWail = {{0, kRest, kRest, kRest, 6, kRest, kRest, kRest}, 8};  // Eb ... A (tritone)
+constexpr int8_t kRiffAbyssal[16] = {0, -1, -1, -1, -1, -1, 1, -1, 0, -1, -1, -1, -1, -1, -1, -1};
+
+TrackDef makeAbyssal() {
+    TrackDef d;
+    d.name = "abyssal";
+    d.tonic = 39;
+    d.chords = kAbyssalChords;
+    d.chordCount = 4;
+    d.chordSeconds = 18.0f;
+    d.tensionBase = 0.42f;
+    d.rumble = 1.3f;
+    d.echoSeconds = 0.4f;
+    d.echoFeedback = 0.5f;
+    d.drone = {.gain = 1.2f, .fifth = 0.3f, .attack = 3.5f, .release = 6.0f, .bright = 0.4f};
+    d.pad = {.gain = 0.75f, .attack = 6.0f, .release = 8.0f, .cutoff = 1150.0f, .cutoffEnv = 260.0f,
+             .detune = 9.0f, .bright = 1.0f, .morph = 0.7f, .top = 0.08f};
+    // No tread: the plain is empty. Only the buried maw knocks once in a while.
+    d.pulse = {.gain = 0.14f, .bpm = 46.0f, .low = 42.0f, .high = 70.0f, .decay = 0.42f, .pattern = 0x8000,
+               .bassLine = kRiffAbyssal, .bassGain = 0.22f, .bassDecay = 0.6f};
+    d.lead = {.gain = 0.065f, .phrase = &kMelAbyssalWail, .period = 30.0f, .step = 1.6f, .gate = 0.8f, .base = 24,
+              .sound = L_WHALE};
+    d.drip = {.gain = 0.05f, .interval = 2.6f, .low = 64, .high = 84};
+    d.boom = {.gain = 0.34f, .interval = 11.0f, .hz = 38.0f};
+    d.ping = {.gain = 0.1f, .midi = 97, .interval = 13.0f, .decay = 2.2f, .echo = 0.55f};  // C#7: sonar
+    d.creak = {.gain = 5.0f, .interval = 15.0f, .flavor = C_STONE};
+    d.wind = {.gain = 0.45f, .low = 120.0f, .high = 900.0f};
+    d.dread = {.gain = 1.25f, .low = 27, .high = 28, .third = 33};
+    d.heart = {.gain = 0.6f, .hz = 58.0f};
+    return d;
+}
+
 const TrackDef& trackDef(int index) {
     static const std::array<TrackDef, kTrackCount> kDefs{
         makeMenu(),        makeStation(),   makeBiosphere(), makeGeothermal(), makeRuins(),
         makeDistortions(), makeTides(),     makeReef(),      makeAnomaly(),    makeArk(),
-        makeCore(),        makeLavaReefs(), makeCoreDefense()};
+        makeCore(),        makeLavaReefs(), makeCoreDefense(), makeAbyssal()};
     return kDefs[static_cast<size_t>(index)];
 }
 

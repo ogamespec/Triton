@@ -49,6 +49,7 @@ set(TRITON_SOURCES
     src/screens.cpp
     src/screens2.cpp
     src/data.cpp
+    src/abyssal.cpp
     src/level.cpp
     src/game.cpp
     src/audio.cpp
