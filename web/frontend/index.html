@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ТРИТОН — Глубины Трития // «Каллисто-II» Web</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- fixed CRT-flavoured backdrop -->
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+  <div class="crt" aria-hidden="true"></div>
+
+  <!-- ====== AUTH SCREEN ====== -->
+  <section id="screen-auth" class="screen">
+    <div class="auth-box panel">
+      <div class="title">ТРИТОН</div>
+      <div class="subtitle">ГЛУБИНЫ ТРИТИЯ // ОРБИТАЛЬНАЯ СТАНЦИЯ «КАЛЛИСТО-II»</div>
+      <p class="dim small">Последний мак человечества у края бездны. Компания принимает тритий,
+        выдаёт контракты и держит бар в трюме №3. Зарегистрируйте позывной и спускайтесь.</p>
+      <form id="auth-form">
+        <label>ПОЗЫВНОЙ
+          <input id="auth-login" type="text" maxlength="20" autocomplete="username" placeholder="историк_торрес" required>
+        </label>
+        <label>КОД ДОСТУПА
+          <input id="auth-pass" type="password" maxlength="64" autocomplete="current-password" placeholder="••••••" required>
+        </label>
+        <div class="row gap">
+          <button id="auth-login-btn" type="submit" class="btn primary">ВОЙТИ В СИСТЕМУ</button>
+          <button id="auth-register-btn" type="button" class="btn">ЗАРЕГИСТРИРОВАТЬСЯ</button>
+        </div>
+        <div id="auth-error" class="error"></div>
+      </form>
+      <div class="small dim footnote">Браузерная инкарнация пошаговой roguelike-игры «Тритон».
+        Те же глубины, та же фауна, тот же Вечный Крик.</div>
+    </div>
+  </section>
+
+  <!-- ====== MAIN APP ====== -->
+  <div id="app" class="hidden">
+    <header id="topbar">
+      <div class="brand">ТРИТОН <span class="dim">// КАЛЛИСТО-II</span></div>
+      <div id="topbar-station" class="chip"></div>
+      <div id="topbar-tritium" class="chip tritium">◆ 0</div>
+      <div id="topbar-player" class="chip player"></div>
+      <button id="btn-logout" class="btn ghost small-btn">ВЫХОД</button>
+    </header>
+
+    <nav id="tabs">
+      <button data-tab="lobby"  class="tab active">ЛОББИ</button>
+      <button data-tab="dock"   class="tab">СТАНЦИЯ</button>
+      <button data-tab="dive"   class="tab">ЗАПЛЫВ</button>
+      <button data-tab="bar"    class="tab">БАР <span id="bar-badge" class="badge hidden">!</span></button>
+      <button data-tab="ratings" class="tab">РЕЙТИНГИ</button>
+      <button data-tab="archive" class="tab">АРХИВ</button>
+    </nav>
+
+    <main id="content">
+      <!-- ЛОББИ -->
+      <section id="tab-lobby" class="tab-page">
+        <div id="events-banners" class="banners"></div>
+        <div class="grid-2">
+          <div class="panel">
+            <h3>СТАТУС ИССЛЕДОВАТЕЛЯ</h3>
+            <div id="lobby-summary"></div>
+            <div class="row gap wrap" id="lobby-actions">
+              <button id="btn-launch" class="btn primary big">НОВОЕ ПОГРУЖЕНИЕ</button>
+            </div>
+            <div id="lobby-convoy" class="convoy hidden"></div>
+          </div>
+          <div class="panel">
+            <h3>В БАРЕ СЕЙЧАС <span id="lobby-online-count" class="dim small"></span></h3>
+            <div id="lobby-online"></div>
+            <h3 class="mt">ПОСЛЕДНИЙ РЕЙС</h3>
+            <div id="lobby-last-result" class="dim small">Журнал погружений пуст.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- СТАНЦИЯ / ДОК -->
+      <section id="tab-dock" class="tab-page hidden">
+        <div class="panel">
+          <h3>СИСТЕМЫ СТАНЦИИ <span id="station-line" class="dim small"></span></h3>
+          <div id="station-box"></div>
+        </div>
+        <div class="panel">
+          <h3>МОДЕРНИЗАЦИЯ ЧЕЛНОКОВ</h3>
+          <div id="shuttle-tabs" class="shuttle-tabs"></div>
+          <div id="shuttle-info" class="dim small"></div>
+          <div id="shuttle-upgrades"></div>
+        </div>
+        <div class="panel">
+          <h3>СКЛАД СНАРЯЖЕНИЯ</h3>
+          <div id="armory"></div>
+        </div>
+      </section>
+
+      <!-- ЗАПЛЫВ -->
+      <section id="tab-dive" class="tab-page hidden">
+        <div id="dive-launcher" class="panel">
+          <h3>ПУСКОВАЯ ПАЛУБА</h3>
+          <div class="small dim">Игрок не управляет челноком напрямую: заплыв — длительное событие с исходом.
+            Модернизация и снаряжение — между заплывами, на станции.</div>
+          <h4 class="mt">КОРПУС</h4>
+          <div id="launcher-shuttles" class="shuttle-cards"></div>
+          <h4 class="mt">ГЛУБИНА</h4>
+          <div id="launcher-targets" class="target-list"></div>
+          <div id="launcher-summary" class="dim small mt"></div>
+          <div class="row gap mt">
+            <button id="btn-launch-go" class="btn primary big" disabled>НАЧАТЬ ЗАПЛЫВ</button>
+          </div>
+        </div>
+
+        <div id="dive-active" class="hidden">
+          <div class="dive-layout">
+            <div class="panel dive-scene-box">
+              <div id="dive-headline" class="dive-headline"></div>
+              <canvas id="dive-canvas" width="360" height="520"></canvas>
+              <div class="gauges">
+                <div class="gauge"><span class="lbl">КОРПУС</span><div class="bar"><div id="gauge-hull" class="fill hull"></div></div><span id="gauge-hull-v" class="val"></span></div>
+                <div class="gauge"><span class="lbl">КИСЛОРОД</span><div class="bar"><div id="gauge-o2" class="fill o2"></div></div><span id="gauge-o2-v" class="val"></span></div>
+                <div class="gauge"><span class="lbl">ГЛУБИНА</span><div class="bar"><div id="gauge-depth" class="fill depth"></div></div><span id="gauge-depth-v" class="val"></span></div>
+              </div>
+            </div>
+            <div class="panel dive-log-box">
+              <div class="row spread">
+                <h3>БОРТОВОЙ ЖУРНАЛ</h3>
+                <button id="btn-recall" class="btn danger">АВАРИЙНОЕ ВСПЛЫТИЕ (70%)</button>
+              </div>
+              <div id="dive-progress" class="progress"><div id="dive-progress-fill" class="fill progress-fill"></div></div>
+              <div id="dive-log" class="dive-log"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- БАР -->
+      <section id="tab-bar" class="tab-page hidden">
+        <div class="panel bar-panel">
+          <h3>БАР «ГЛУХОЙ КИТ» // ТРЮМ №3 СТАНЦИИ «КАЛЛИСТО-II»</h3>
+          <div class="small dim">Тут спискают тритий, сплетни и кривые маршруты. Шёпот из глубин не считается.</div>
+          <div id="chat-box" class="chat-box"></div>
+          <form id="chat-form" class="row gap">
+            <input id="chat-input" type="text" maxlength="400" placeholder="тост за ушедших на глубину..." autocomplete="off">
+            <button class="btn primary" type="submit">СКАЗАТЬ</button>
+          </form>
+          <div id="chat-error" class="error small"></div>
+        </div>
+      </section>
+
+      <!-- РЕЙТИНГИ -->
+      <section id="tab-ratings" class="tab-page hidden">
+        <div class="row" id="ratings-tabs">
+          <button class="btn tab-btn active" data-board="tritium">ТРИТИЙ</button>
+          <button class="btn tab-btn" data-board="fauna">ФАУНА</button>
+          <button class="btn tab-btn" data-board="dives">ЗАПЛЫВЫ</button>
+          <button class="btn tab-btn" data-board="depth">ГЛУБИНА</button>
+          <button class="btn tab-btn" data-board="achievements">ДОСТИЖЕНИЯ</button>
+        </div>
+        <div class="grid-2">
+          <div class="panel">
+            <h3 id="ratings-title">ЛИДЕРЫ // ТРИТИЙ</h3>
+            <table class="table" id="ratings-table">
+              <thead><tr><th>#</th><th>ПОЗЫВНОЙ</th><th>ЗНАЧЕНИЕ</th></tr></thead>
+              <tbody></tbody>
+            </table>
+            <div id="ratings-totals" class="dim small mt"></div>
+          </div>
+          <div class="panel">
+            <h3>ФАУНА, УНИЧТОЖЕННАЯ ВСЕМИ ИССЛЕДОВАТЕЛЯМИ</h3>
+            <table class="table" id="bestiary-global">
+              <thead><tr><th>ВИД</th><th>ВСЕГО</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- АРХИВ -->
+      <section id="tab-archive" class="tab-page hidden">
+        <div class="row" id="archive-tabs">
+          <button class="btn tab-btn active" data-sub="lore">ХРОНИКИ И’ТАРРОВ</button>
+          <button class="btn tab-btn" data-sub="bestiary">БЕСТИАРИЙ</button>
+          <button class="btn tab-btn" data-sub="achievements">ДОСТИЖЕНИЯ</button>
+        </div>
+        <div id="archive-lore" class="cards"></div>
+        <div id="archive-bestiary" class="cards hidden"></div>
+        <div id="archive-achievements" class="cards hidden"></div>
+      </section>
+    </main>
+
+    <footer class="footer dim small">
+      «Каллисто-II» // браузерная инкарнация «Тритона» · заплывы идут в реальном времени ·
+      <span id="footer-clock"></span>
+    </footer>
+  </div>
+
+  <!-- modal -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-box panel" id="modal-content"></div>
+  </div>
+  <div id="toasts" class="toasts"></div>
+
+  <script type="module" src="js/app.js?v=1.0.1"></script>
+</body>
+</html>

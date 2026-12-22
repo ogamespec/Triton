@@ -1,0 +1,21 @@
+# Тритон web: сервер + том с базой данных. Разворачивание: docker compose up -d --build
+services:
+  triton-web:
+    build: .
+    image: triton-web:latest
+    container_name: triton-web
+    restart: unless-stopped
+    ports:
+      - "${TRITON_PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-Europe/Moscow}          # окно транспортного конвоя — по этому времени
+      # TIME_SCALE: 60                  # ускорение заплывов (для демо/тестов)
+      # ABYSSAL_COOLDOWN_SECONDS: 3600  # кулдаун Абиссали
+      # CONVOY_HOUR: 20                 # час прихода конвоя
+      # CONVOY_MINUTES: 30              # длительность окна приёмки
+      # STORM_PERIOD_HOURS: 3           # период тритиевого шторма
+    volumes:
+      - triton-data:/data               # SQLite: игроки, заплывы, чат
+
+volumes:
+  triton-data:
