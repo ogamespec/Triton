@@ -476,7 +476,10 @@ function startDiveAnim() {
   app.divePoll = setInterval(() => {
     if (app.tab === 'dive') tickDiveAnim();
   }, 1000);
-  requestAnimationFrame(diveLoop);
+  if (!diveRafRunning) {
+    diveRafRunning = true;
+    requestAnimationFrame(diveLoop);
+  }
 }
 
 function stopDiveAnim() {
