@@ -1,6 +1,7 @@
 #include "game.h"
 
 #include "data.h"
+#include "debug.h"
 #include "gfx.h"
 #include "level.h"
 
@@ -47,6 +48,17 @@ const char* consumableName(int idx) {
     return idx >= 0 && idx < ITEM_COUNT ? kNames[idx] : "?";
 }
 
+const char* modeDebugName(GameMode mode) {
+    switch (mode) {
+        case GameMode::Campaign: return "campaign";
+        case GameMode::Abyss: return "abyss";
+        case GameMode::LavaReefs: return "lava";
+        case GameMode::CoreDefense: return "defense";
+        case GameMode::Abyssal: return "abyssal";
+    }
+    return "?";
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -54,10 +66,14 @@ const char* consumableName(int idx) {
 // ---------------------------------------------------------------------------
 
 void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
+    const double runT0 = dbgClock();
     profile = &prof;
     inRun = true;
     mode = newMode;
     shuttleIdx = clampInt(shuttle, 0, static_cast<int>(shuttleDefs().size()) - 1);
+    dbgLog(DebugLevel::Info, "run: new mode=%s shuttle=%d seed=%llu debug{items=%d god=%d}",
+           modeDebugName(mode), shuttleIdx, static_cast<unsigned long long>(seed), debugInfiniteItems ? 1 : 0,
+           debugGodMode ? 1 : 0);
     if (profile) {
         profile->runs++;
         profile->lastShuttle = shuttleIdx;
@@ -140,9 +156,13 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     else if (mode == GameMode::CoreDefense) loadDefenseLevel();
     else if (mode == GameMode::Abyssal) loadAbyssalDive();
     else loadSector(1);
+    dbgLog(DebugLevel::Info, "run: ready in %.1f ms: hp=%d/%d energy=%d/%d oxygen=%d/%d sector=%d",
+           (dbgClock() - runT0) * 1000.0, player.hp, player.maxHp, player.energy, player.maxEnergy, player.oxygen,
+           player.maxOxygen, sector);
 }
 
 void Game::loadSector(int newSector) {
+    const double loadT0 = dbgClock();
     const int biomeCount = static_cast<int>(biomeDefs().size());
     sector = clampInt(newSector, 1, isAbyss() ? ABYSS_MAX_SECTOR : biomeCount);
     const int biomeIndex = (sector - 1) % biomeCount;
@@ -152,6 +172,8 @@ void Game::loadSector(int newSector) {
     params.biomeId = biomeIndex;
     params.forcedModifier = -1;
     params.abyss = isAbyss();
+    dbgLog(DebugLevel::Info, "sector: loading sector=%d mode=%s biome=%d seed=%llu", sector, modeDebugName(mode),
+           biomeIndex, static_cast<unsigned long long>(params.seed));
     LevelBuildResult built = buildLevel(params);
     level = std::move(built.level);
     bool newAbyssRecord = false;
@@ -237,6 +259,10 @@ void Game::loadSector(int newSector) {
         addFloat(player.x + 0.5f, player.y + 0.3f, "АДАПТАЦИЯ", pal::Green, 17.0f);
     }
     computeFOV();
+    dbgLog(DebugLevel::Info,
+           "sector: ready sector=%d level=%dx%d rooms=%zu enemies=%zu exit=(%d,%d) start=(%d,%d) in %.1f ms",
+           sector, level.w, level.h, level.rooms.size(), enemies.size(), level.exitX, level.exitY, player.x,
+           player.y, (dbgClock() - loadT0) * 1000.0);
 }
 
 void Game::resetLevelRuntime() {
@@ -271,6 +297,7 @@ void Game::resetLevelRuntime() {
 }
 
 void Game::loadLavaLevel() {
+    const double loadT0 = dbgClock();
     LevelBuildResult built = buildLavaReefsLevel(rng.nextU64());
     level = std::move(built.level);
     resetLevelRuntime();
@@ -284,9 +311,12 @@ void Game::loadLavaLevel() {
     addLog(fmt("Лава двинется через %d ходов. Карта продолжается в бесконечность.", lavaCountdown),
            pal::Amber);
     computeFOV();
+    dbgLog(DebugLevel::Info, "lava: ready level=%dx%d start=(%d,%d) in %.1f ms", level.w, level.h, player.x,
+           player.y, (dbgClock() - loadT0) * 1000.0);
 }
 
 void Game::loadDefenseLevel() {
+    const double loadT0 = dbgClock();
     LevelBuildResult built = buildCoreDefenseLevel(rng.nextU64());
     level = std::move(built.level);
     resetLevelRuntime();
@@ -304,6 +334,8 @@ void Game::loadDefenseLevel() {
     addLog("Сонар (G) показывает пещеры за породой. Тритий в пещерах — валюта для турелей.", pal::TextDim);
     addLog(fmt("Первая волна через %d ходов.", waveTimer), pal::Amber);
     computeFOV();
+    dbgLog(DebugLevel::Info, "defense: ready level=%dx%d core=(%d,%d) firstWave=%d in %.1f ms", level.w, level.h,
+           coreX, coreY, waveTimer, (dbgClock() - loadT0) * 1000.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -312,9 +344,12 @@ void Game::loadDefenseLevel() {
 
 void Game::loadAbyssalDive() {
     if (!world) return;
+    const double loadT0 = dbgClock();
     std::vector<AbyssalSpawn> spawns;
     const Vec2i landing = world->pickLanding(rng);
     world->materializeWindow(level, landing.x, landing.y, spawns);
+    dbgLog(DebugLevel::Info, "abyssal: window world=(%d,%d) origin=(%d,%d) size=%dx%d", landing.x, landing.y,
+           level.originX, level.originY, level.w, level.h);
 
     level.sector = 1;
     // Route biome-indexed art lookups (debris, decals) to the appended
@@ -366,6 +401,8 @@ void Game::loadAbyssalDive() {
            pal::TextDim);
     addLog("Под илом что-то крупное движется в вашу сторону...", pal::Amber);
     computeFOV();
+    dbgLog(DebugLevel::Info, "abyssal: ready landing world=(%d,%d) local=(%d,%d) enemies=%zu in %.1f ms",
+           landing.x, landing.y, player.x, player.y, enemies.size(), (dbgClock() - loadT0) * 1000.0);
 }
 
 void Game::spawnAbyssalSpawns(const std::vector<AbyssalSpawn>& spawns, int landingLx, int landingLy) {
@@ -418,6 +455,8 @@ void Game::shiftAbyssalWindow() {
     spawnAbyssalSpawns(spawns, player.x, player.y);
     windowShifted = true;
     computeFOV();
+    dbgLog(DebugLevel::Trace, "abyssal: window shifted origin=(%d,%d) player local=(%d,%d) enemies=%zu",
+           level.originX, level.originY, player.x, player.y, enemies.size());
 }
 
 void Game::sendEcho(bool viaSonar) {
@@ -450,6 +489,7 @@ void Game::sendEcho(bool viaSonar) {
 void Game::addLog(const std::string& text, Color color) {
     logs.push_back(LogEntry{text, color});
     while (logs.size() > 90) logs.pop_front();
+    dbgGameLog(text, color);
 }
 
 void Game::addFloat(float tx, float ty, const std::string& text, Color color, float size) {
@@ -919,6 +959,7 @@ void Game::killEnemy(int idx) {
 }
 
 void Game::hurtPlayer(int damage, const std::string& cause) {
+    if (debugGodMode) return;
     if (damage <= 0 || player.hp <= 0) return;
     int incoming = damage;
     int absorbed = 0;
@@ -961,6 +1002,7 @@ void Game::hurtPlayer(int damage, const std::string& cause) {
 }
 
 void Game::drainOxygen(int amount) {
+    if (debugGodMode) return;
     if (amount <= 0 || player.hp <= 0) return;
     const int before = player.oxygen;
     const bool wasLow = player.maxOxygen > 0 && before * 100 <= player.maxOxygen * OXYGEN_LOW_PERCENT;
@@ -1739,8 +1781,11 @@ bool Game::useItem(int idx) {
         addLog("Кислородный резервуар полон — баллон не нужен.", pal::TextDim);
         return false;
     }
-    // The bay counter is spent first; the dock stock is the reserve.
-    if (player.consumables[idx] > 0) {
+    // The bay counter is spent first; the dock stock is the reserve. The
+    // debug console can suspend consumption entirely.
+    if (debugInfiniteItems) {
+        dbgLog(DebugLevel::Trace, "items: infinite use of slot %d (not consumed)", idx);
+    } else if (player.consumables[idx] > 0) {
         player.consumables[idx]--;
     } else if (dockStock(idx) > 0) {
         profile->items[static_cast<size_t>(shuttleIdx)][static_cast<size_t>(idx)]--;
@@ -2529,6 +2574,7 @@ void Game::extendLavaIfNeeded() {
     if (!isLava()) return;
     while (player.x > level.w - 40) {
         extendLavaReefsLevel(level, rng, 40);
+        dbgLog(DebugLevel::Trace, "lava: extended level to %dx%d", level.w, level.h);
     }
 }
 
@@ -2932,6 +2978,20 @@ void Game::endTurn() {
         }
     }
     computeFOV();
+}
+
+int Game::debugKillAllEnemies() {
+    int killed = 0;
+    for (size_t i = 0; i < enemies.size(); ++i) {
+        Enemy& e = enemies[i];
+        if (e.hp <= 0 || e.countedDead) continue;
+        killEnemy(static_cast<int>(i));
+        ++killed;
+    }
+    enemies.erase(std::remove_if(enemies.begin(), enemies.end(), [](const Enemy& e) { return e.hp <= 0; }),
+                  enemies.end());
+    computeFOV();
+    return killed;
 }
 
 int Game::deathSalvagePercent() const {

@@ -1,5 +1,6 @@
 #include "app.h"
 
+#include "debug.h"
 #include "selftest.h"
 
 #include <SDL3/SDL.h>
@@ -68,6 +69,8 @@ bool App::init(int argc, char** argv) {
         if (a == "--no-save") options_.noSave = true;
         else if (a == "--rich") options_.richProfile = true;
         else if (a == "--mute") options_.mute = true;
+        else if (a == "--console") options_.console = true;
+        else if (a == "--console-cmd" && i + 1 < argc) options_.consoleCommands.push_back(argv[++i]);
         else if (a == "--shots" && i + 1 < argc) {
             options_.shots = true;
             options_.shotsDir = argv[++i];
@@ -90,11 +93,19 @@ bool App::init(int argc, char** argv) {
             options_.language = argv[++i];
         }
     }
+    if (!options_.consoleCommands.empty()) options_.console = true;
     if (options_.shots) options_.noSave = true;
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "TRITON", SDL_GetError(), nullptr);
         return false;
+    }
+    {
+        const int version = SDL_GetVersion();
+        const char* platform = SDL_GetPlatform();
+        dbgLog(DebugLevel::Info, "TRITON %s starting: SDL %d.%d.%d, platform %s", TRITON_VERSION,
+               SDL_VERSIONNUM_MAJOR(version), SDL_VERSIONNUM_MINOR(version), SDL_VERSIONNUM_MICRO(version),
+               platform ? platform : "?");
     }
 
     // Locate assets next to the executable, falling back to the working directory.
@@ -105,42 +116,58 @@ bool App::init(int argc, char** argv) {
         if (f) std::fclose(f);
         else assetDir_ = "assets/";
     }
+    dbgLog(DebugLevel::Info, "assets: %s", assetDir_.c_str());
     savePath_ = defaultProfilePath();
     initI18n(assetDir_);
     if (!options_.noSave) {
-        loadProfile(profile_, savePath_);
+        const bool profileLoaded = loadProfile(profile_, savePath_);
+        dbgLog(profileLoaded ? DebugLevel::Success : DebugLevel::Info, "profile: %s %s",
+               profileLoaded ? "loaded" : "new (defaults)", savePath_.c_str());
         // The abyssal plain is the profile's constant companion: load it, or
         // roll a fresh map the first time around.
-        if (!abyssalWorld_.load(defaultAbyssalWorldPath())) abyssalWorld_.newWorld();
+        const std::string worldPath = defaultAbyssalWorldPath();
+        const bool worldLoaded = abyssalWorld_.load(worldPath);
+        if (!worldLoaded) abyssalWorld_.newWorld();
+        dbgLog(DebugLevel::Info, "abyssal map: %s %s", worldLoaded ? "loaded" : "generated", worldPath.c_str());
     } else {
         abyssalWorld_.newWorld();
+        dbgLog(DebugLevel::Info, "profile: --no-save, using a clean in-memory profile");
     }
     {
         std::string requested = !options_.language.empty() ? options_.language : profile_.language;
         Lang lang = requested.empty() ? detectSystemLanguage() : languageFromCode(requested);
         applyLanguage(lang, false);
         profile_.language = languageCode(language_);
+        dbgLog(DebugLevel::Info, "language: %s", languageCode(language_));
     }
-    if (options_.richProfile) applyRichProfile();
+    if (options_.richProfile) {
+        applyRichProfile();
+        dbgLog(DebugLevel::Info, "profile: --rich demo progress applied");
+    }
 
     if (options_.shots) {
         if (!initOffscreen()) {
             SDL_Log("TRITON: offscreen initialisation failed");
+            dbgLog(DebugLevel::Error, "offscreen: initialisation failed");
             return false;
         }
         active_ = true;
         time_ = 3.2f;
+        if (options_.console) {
+            openConsole();
+            for (const std::string& command : options_.consoleCommands) runConsoleCommand(command);
+        }
         runScreenshotTour(*this, options_.shotsDir);
         quitAfterInit_ = true;
         return true;
     }
 
     if (!initWindow()) {
+        dbgLog(DebugLevel::Error, "window: startup failed");
         const std::string title = tr("ТРИТОН");
         const std::string message =
             tr("Не удалось запустить SDL3-рендерер или загрузить ресурсы из папки assets.");
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), message.c_str(),
-                                 window_);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), message.c_str(), window_);
         return false;
     }
     active_ = true;
@@ -152,16 +179,24 @@ bool App::init(int argc, char** argv) {
     snapCameraNext_ = true;
     perfLast_ = SDL_GetPerformanceCounter();
     time_ = 0.0f;
+    if (options_.console) {
+        openConsole();
+        for (const std::string& command : options_.consoleCommands) runConsoleCommand(command);
+    }
     return true;
 }
 
 bool App::initCommon(const std::string& assetDir) {
     assetDir_ = assetDir;
     if (!gfx_.init(renderer_, assetDir_)) {
+        dbgLog(DebugLevel::Error, "gfx: initialization failed (assets=%s)", assetDir_.c_str());
         return false;
     }
+    dbgLog(DebugLevel::Info, "gfx: fonts and textures ready (assets=%s)", assetDir_.c_str());
     if (!offscreen_) {
-        audio_.init();
+        const bool audioReady = audio_.init();
+        dbgLog(audioReady ? DebugLevel::Info : DebugLevel::Warn, "audio: %s",
+               audioReady ? "ready" : "unavailable");
         if (options_.mute) audio_.setMuted(true);
     }
     RNG rng(0xB0BB1E5EEDULL);
@@ -185,13 +220,22 @@ bool App::initWindow() {
     window_ = SDL_CreateWindow(title.c_str(), SCREEN_W, SCREEN_H, SDL_WINDOW_RESIZABLE);
     if (!window_) {
         SDL_Log("TRITON: SDL_CreateWindow failed: %s", SDL_GetError());
+        dbgLog(DebugLevel::Error, "window: SDL_CreateWindow failed: %s", SDL_GetError());
         return false;
     }
     SDL_SetWindowMinimumSize(window_, 960, 540);
     renderer_ = SDL_CreateRenderer(window_, nullptr);
     if (!renderer_) {
         SDL_Log("TRITON: SDL_CreateRenderer failed: %s", SDL_GetError());
+        dbgLog(DebugLevel::Error, "renderer: SDL_CreateRenderer failed: %s", SDL_GetError());
         return false;
+    }
+    {
+        int ow = 0, oh = 0;
+        SDL_GetRenderOutputSize(renderer_, &ow, &oh);
+        const char* rendererName = SDL_GetRendererName(renderer_);
+        dbgLog(DebugLevel::Info, "window: %dx%d, renderer=%s, output=%dx%d", SCREEN_W, SCREEN_H,
+               rendererName ? rendererName : "?", ow, oh);
     }
     {
         const std::string iconPath = assetDir_ + "icon.bmp";
@@ -200,15 +244,19 @@ bool App::initWindow() {
             SDL_DestroySurface(icon);
         } else {
             SDL_Log("TRITON: window icon missing: %s", iconPath.c_str());
+            dbgLog(DebugLevel::Warn, "window: icon missing: %s", iconPath.c_str());
         }
     }
     SDL_SetRenderVSync(renderer_, 1);
     offscreen_ = false;
     if (!initCommon(assetDir_)) {
         SDL_Log("TRITON: initCommon failed");
+        dbgLog(DebugLevel::Error, "init: initCommon failed");
         return false;
     }
     rebuildOutputLayout();
+    dbgLog(DebugLevel::Info, "output: %dx%d window pixels, logical %dx%d, scale %.2f", outW_, outH_, SCREEN_W,
+           SCREEN_H, outScale_);
     return true;
 }
 
@@ -219,22 +267,29 @@ bool App::initOffscreen() {
     offscreenSurface_ = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_XRGB8888);
     if (!offscreenSurface_) {
         SDL_Log("TRITON: SDL_CreateSurface failed: %s", SDL_GetError());
+        dbgLog(DebugLevel::Error, "offscreen: SDL_CreateSurface failed: %s", SDL_GetError());
         return false;
     }
     renderer_ = SDL_CreateSoftwareRenderer(offscreenSurface_);
     if (!renderer_) {
         SDL_Log("TRITON: SDL_CreateSoftwareRenderer failed: %s", SDL_GetError());
+        dbgLog(DebugLevel::Error, "offscreen: SDL_CreateSoftwareRenderer failed: %s", SDL_GetError());
         return false;
     }
+    dbgLog(DebugLevel::Info, "offscreen: %dx%d software surface, scale %.2f", w, h, options_.shotsScale);
     if (!initCommon(assetDir_)) {
         SDL_Log("TRITON: initCommon failed");
+        dbgLog(DebugLevel::Error, "init: initCommon failed");
         return false;
     }
     rebuildOutputLayout();
+    dbgLog(DebugLevel::Info, "output: %dx%d offscreen pixels, logical %dx%d, scale %.2f", outW_, outH_, SCREEN_W,
+           SCREEN_H, outScale_);
     return true;
 }
 
 void App::cleanup() {
+    if (consoleOpen_ && window_ && !offscreen_) SDL_StopTextInput(window_);
     if (active_ && !options_.noSave && !offscreen_ && !savePath_.empty()) {
         saveProfile(profile_, savePath_);
     }
@@ -332,6 +387,12 @@ bool App::saveScreenshot(const std::string& path) {
 
 bool App::handleEvent(const SDL_Event& ev) {
     if (ev.type == SDL_EVENT_QUIT) return false;
+    if (ev.type == SDL_EVENT_TEXT_INPUT) {
+        if (consoleOpen_ && SDL_GetTicksNS() >= consoleIgnoreTextUntil_) {
+            handleConsoleText(ev.text.text ? ev.text.text : "");
+        }
+        return true;
+    }
     if (ev.type == SDL_EVENT_WINDOW_RESIZED || ev.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
         ev.type == SDL_EVENT_WINDOW_MAXIMIZED || ev.type == SDL_EVENT_WINDOW_RESTORED) {
         rebuildOutputLayout();
@@ -343,12 +404,20 @@ bool App::handleEvent(const SDL_Event& ev) {
         return true;
     }
     if (ev.type == SDL_EVENT_MOUSE_WHEEL) {
+        if (consoleOpen_) {
+            if (ev.wheel.y > 0.0f) consoleScrollBy(2);
+            else if (ev.wheel.y < 0.0f) consoleScrollBy(-2);
+            return true;
+        }
         if (screen_ == Screen::Help) {
             helpScroll_ = clampF(helpScroll_ - ev.wheel.y * 56.0f, 0.0f, helpMaxScroll_);
         }
         return true;
     }
     if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) {
+        // An open console is modal for game input: clicks must not activate
+        // the controls or the map underneath it.
+        if (consoleOpen_) return true;
         updateMouseFromWindow(ev.button.x, ev.button.y);
         // An open language picker behaves like a menu: a click outside closes
         // it instead of activating the control underneath.
@@ -401,6 +470,16 @@ bool App::handleEvent(const SDL_Event& ev) {
     }
     if (ev.type == SDL_EVENT_KEY_DOWN) {
         int sc = ev.key.scancode;
+        // `~` (the grave/tilde physical key) toggles the console from any
+        // screen, including pause, maps and the dive intro.
+        if (sc == SDL_SCANCODE_GRAVE || ev.key.key == SDLK_TILDE || ev.key.key == SDLK_GRAVE) {
+            if (!ev.key.repeat) toggleConsole();
+            return true;
+        }
+        if (consoleOpen_) {
+            handleConsoleKey(ev);
+            return true;
+        }
         if (ev.key.repeat) {
             if (screen_ == Screen::Help &&
                 (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_PAGEUP ||
@@ -2019,8 +2098,9 @@ void App::update() {
 
 void App::renderToFrame() {
     buttons_.clear();
-    // The dive intro is a cutscene: no clickable regions while it plays.
-    gfx_.setButtons(diveAnimActive_ ? nullptr : &buttons_);
+    // The dive intro is a cutscene and the console is modal: no clickable
+    // regions while either is active.
+    gfx_.setButtons(consoleOpen_ || diveAnimActive_ ? nullptr : &buttons_);
     gfx_.setMouse(mouseX_, mouseY_);
     gfx_.setTime(time_);
 
@@ -2049,6 +2129,7 @@ void App::renderToFrame() {
         case Overlay::Choice: drawChoiceOverlay(); break;
         default: break;
     }
+    if (consoleOpen_) drawDebugConsole();
     SDL_SetRenderClipRect(renderer_, nullptr);
     SDL_SetRenderViewport(renderer_, nullptr);
     SDL_SetRenderScale(renderer_, 1.0f, 1.0f);

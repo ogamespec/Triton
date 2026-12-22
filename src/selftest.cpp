@@ -2,6 +2,7 @@
 
 #include "app.h"
 #include "data.h"
+#include "debug.h"
 #include "game.h"
 #include "level.h"
 #include "save.h"
@@ -2110,6 +2111,146 @@ int runSelfTestMode(const std::string& reportPath) {
         ac.finishRun(SummaryKind::EndingSignal, 2);
         t.check(abyssUnlocked(ac.profile_) && ac.summary_.note.find("БЕЗДНА") != std::string::npos,
                 "Третья концовка сообщает об открытии Бездны");
+    }
+
+    // --- Debug console ----------------------------------------------------
+    t.report << "\n[9b] Отладочная консоль\n";
+    {
+        DebugLog::get().clear();
+        App app;
+        app.options_.noSave = true;
+        app.profile_ = Profile{};
+        app.game.newRun(app.profile_, SH_BATH, 20261226ULL);
+        app.screen_ = Screen::Play;
+        app.game.enemies.clear();
+
+        // `~` toggles the console and it takes keyboard focus.
+        SDL_Event key{};
+        key.type = SDL_EVENT_KEY_DOWN;
+        key.key.scancode = SDL_SCANCODE_GRAVE;
+        key.key.key = SDLK_GRAVE;
+        app.handleEvent(key);
+        t.check(app.consoleOpen_, "Консоль открывается клавишей ~");
+        app.consoleIgnoreTextUntil_ = 0;
+        SDL_Event text{};
+        text.type = SDL_EVENT_TEXT_INPUT;
+        text.text.text = "tritium 77";
+        app.handleEvent(text);
+        t.check(app.consoleInput_ == "tritium 77", "Ввод текста попадает в строку консоли");
+        SDL_Event enter{};
+        enter.type = SDL_EVENT_KEY_DOWN;
+        enter.key.scancode = SDL_SCANCODE_RETURN;
+        enter.key.key = SDLK_RETURN;
+        app.handleEvent(enter);
+        t.check(app.game.carriedTritium == 77, "Команда tritium добавляет тритий в текущее погружение");
+
+        // An open console swallows gameplay keys.
+        const int beforeX = app.game.player.x;
+        SDL_Event move{};
+        move.type = SDL_EVENT_KEY_DOWN;
+        move.key.scancode = SDL_SCANCODE_D;
+        move.key.key = SDLK_D;
+        app.handleEvent(move);
+        t.check(app.game.player.x == beforeX, "Открытая консоль перехватывает игровые клавиши");
+
+        // History recall, then close with the same key.
+        SDL_Event up{};
+        up.type = SDL_EVENT_KEY_DOWN;
+        up.key.scancode = SDL_SCANCODE_UP;
+        up.key.key = SDLK_UP;
+        app.handleEvent(up);
+        t.check(app.consoleInput_ == "tritium 77", "Стрелка вверх возвращает последнюю команду");
+        app.consoleInput_.clear();
+        app.handleEvent(key);
+        t.check(!app.consoleOpen_, "Повторное нажатие ~ закрывает консоль");
+
+        // Infinite consumables: applied, but the bay counter stays intact.
+        app.runConsoleCommand("items on");
+        t.check(app.game.debugInfiniteItems, "items on включает бесконечные расходники");
+        app.game.player.hp = std::max(1, app.game.player.maxHp - 10);
+        app.game.player.consumables[ITEM_REPAIR] = 1;
+        const int hpBefore = app.game.player.hp;
+        const bool used = app.game.useItem(ITEM_REPAIR);
+        t.check(used && app.game.player.hp > hpBefore && app.game.player.consumables[ITEM_REPAIR] == 1,
+                "Бесконечные предметы: модуль действует и не расходуется");
+        app.runConsoleCommand("items off");
+        t.check(!app.game.debugInfiniteItems, "items off выключает бесконечные расходники");
+        app.game.player.hp = std::max(1, app.game.player.maxHp - 10);
+        app.game.player.consumables[ITEM_REPAIR] = 1;
+        const bool usedNormal = app.game.useItem(ITEM_REPAIR);
+        t.check(usedNormal && app.game.player.consumables[ITEM_REPAIR] == 0,
+                "Обычный режим: ремкомплект расходуется");
+
+        // Give/heal and stat commands.
+        app.runConsoleCommand("give oxygen 3");
+        t.check(app.game.player.consumables[ITEM_OXYGEN] == 3, "give oxygen добавляет баллоны в отсек");
+        app.game.player.hp = 1;
+        app.runConsoleCommand("heal");
+        t.check(app.game.player.hp == app.game.player.maxHp &&
+                    app.game.player.oxygen == app.game.player.maxOxygen,
+                "heal восстанавливает корпус и кислород");
+        app.runConsoleCommand("oxygen 7");
+        t.check(app.game.player.oxygen == 7, "oxygen задаёт запас кислорода");
+        app.runConsoleCommand("hp 1");
+        t.check(app.game.player.hp == 1, "hp задаёт корпус");
+
+        // God mode: acid and oxygen drain no longer hurt.
+        app.runConsoleCommand("god on");
+        app.game.level.at(app.game.player.x, app.game.player.y).type = TileType::Acid;
+        app.game.player.oxygen = 5;
+        const int godHp = app.game.player.hp;
+        app.game.endTurn();
+        t.check(app.game.player.hp == godHp && app.game.player.oxygen == 5,
+                "god: кислота не наносит урон, кислород не расходуется");
+        app.game.level.at(app.game.player.x, app.game.player.y).type = TileType::Floor;
+
+        // Reveal and kill.
+        app.runConsoleCommand("reveal");
+        bool allKnown = true;
+        for (const Tile& tile : app.game.level.tiles) {
+            if (!tile.known()) allKnown = false;
+        }
+        t.check(allKnown, "reveal открывает всю карту");
+        app.game.enemies.push_back(makeTestEnemy(app.game.player.x + 1, app.game.player.y, 5));
+        app.game.enemies.push_back(makeTestEnemy(app.game.player.x - 1, app.game.player.y, 5));
+        app.runConsoleCommand("kill");
+        t.check(app.game.enemies.empty(), "kill убирает всех врагов с уровня");
+
+        // Sector jump and diagnostic commands.
+        app.runConsoleCommand("sector 3");
+        t.check(app.game.sector == 3 && app.game.level.w > 0, "sector переносит погружение в другой сектор");
+        app.runConsoleCommand("help");
+        t.check(!DebugLog::get().entries().empty() &&
+                    DebugLog::get().entries().back().text.find("Commands") != std::string::npos,
+                "help выводит список команд в консоль");
+        app.runConsoleCommand("fov");
+        t.check(!DebugLog::get().entries().empty() &&
+                    DebugLog::get().entries().back().text.rfind("fov:", 0) == 0,
+                "fov выводит диагностику видимости");
+
+        // Forcing events early and restoring the normal schedule.
+        App ev;
+        ev.options_.noSave = true;
+        ev.profile_ = Profile{};
+        ev.eventTimeOverride_ = -1;
+        ev.runConsoleCommand("event transport");
+        t.check(ev.debugEventOverrideActive_ && contractsAvailable(ev.eventNow()),
+                "event transport активирует конвой вне его окна");
+        ev.runConsoleCommand("event off");
+        t.check(!ev.debugEventOverrideActive_ && ev.eventTimeOverride_ == -1,
+                "event off возвращает обычное расписание событий");
+        ev.profile_.abyssalLastDive = std::time(nullptr);
+        ev.runConsoleCommand("event abyssal");
+        t.check(abyssalDiveReady(ev.profile_, ev.eventNow()), "event abyssal сбрасывает кулдаун Абиссали");
+        ev.runConsoleCommand("event off");
+        t.check(ev.profile_.abyssalLastDive > 0, "event off возвращает прежний кулдаун Абиссали");
+
+        // Outside a dive tritium goes to the station bank; clear empties the output.
+        ev.runConsoleCommand("bank 42");
+        ev.runConsoleCommand("tritium 8");
+        t.check(ev.profile_.bank == 50, "tritium вне погружения пополняет склад станции");
+        ev.runConsoleCommand("clear");
+        t.check(DebugLog::get().entries().empty(), "clear очищает вывод консоли");
     }
 
     // --- Camera dead zone and smoothing -----------------------------------

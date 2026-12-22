@@ -57,6 +57,7 @@ set(TRITON_SOURCES
     src/save.cpp
     src/i18n.cpp
     src/events.cpp
+    src/debug.cpp
     src/selftest.cpp
 )
 

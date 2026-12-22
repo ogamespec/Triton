@@ -181,6 +181,13 @@ public:
     float shakeTime = 0.0f;
     float damageFlash = 0.0f;
 
+    // Debug console cheats. They are not reset by newRun(), so a cheat stays
+    // active across sector changes and dives until switched off.
+    bool debugInfiniteItems = false;  // consumables are applied but not spent
+    bool debugGodMode = false;        // no hull damage and no oxygen drain
+    // Removes every enemy currently on the level (debug console `kill`).
+    int debugKillAllEnemies();
+
     void newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode = GameMode::Campaign);
     void loadSector(int newSector);
 

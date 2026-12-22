@@ -1,6 +1,7 @@
 #include "level.h"
 
 #include "data.h"
+#include "debug.h"
 
 #include <algorithm>
 #include <limits>
@@ -15,6 +16,15 @@ const int DX4[4] = {1, -1, 0, 0};
 const int DY4[4] = {0, 0, 1, -1};
 const int DX8[8] = {1, -1, 0, 0, 1, 1, -1, -1};
 const int DY8[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+
+const char* layoutDebugName(LayoutKind layout) {
+    switch (layout) {
+        case LayoutKind::Rooms: return "rooms";
+        case LayoutKind::Caves: return "caves";
+        case LayoutKind::Tunnels: return "tunnels";
+    }
+    return "?";
+}
 
 void carveCell(Level& lv, int x, int y) {
     if (x <= 0 || y <= 0 || x >= lv.w - 1 || y >= lv.h - 1) return;
@@ -444,10 +454,13 @@ const char* objectDisplayName(ObjType obj) {
 }
 
 LevelBuildResult buildLevel(const LevelBuildParams& params) {
+    const double buildT0 = dbgClock();
     LevelBuildResult result;
     int biomeId = clampInt(params.biomeId, 0, static_cast<int>(biomeDefs().size()) - 1);
     const BiomeDef& bio = biomeDef(biomeId);
     int sector = std::max(1, params.sector);
+    dbgLog(DebugLevel::Info, "level: buildLevel sector=%d biome=%d seed=%llu abyss=%d", sector, biomeId,
+           static_cast<unsigned long long>(params.seed), params.abyss ? 1 : 0);
     // In the Abyss the Heart sector is reused as an ordinary (non-final) level:
     // the Maw can still guard the descent, but there is no Core and no ending.
     const bool finalSector = bio.finalSector && !params.abyss;
@@ -478,11 +491,15 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
         lv.w = 46 + meta.range(0, 4);
         lv.h = 30 + meta.range(0, 2);
     }
+    dbgLog(DebugLevel::Info, "level: title=\"%s\" layout=%s size=%dx%d modifier=%d final=%d", lv.name.c_str(),
+           layoutDebugName(layout), lv.w, lv.h, modId, finalSector ? 1 : 0);
 
     uint64_t layoutSeed = meta.nextU64();
     RNG rng(layoutSeed);
     bool built = false;
+    int attempts = 0;
     for (int attempt = 0; attempt < 8 && !built; ++attempt) {
+        ++attempts;
         rng = RNG(layoutSeed + static_cast<uint64_t>(attempt) * 0x9e3779b97f4a7c15ULL + 101);
         lv.tiles.assign(static_cast<size_t>(lv.w * lv.h), Tile{});
         lv.rooms.clear();
@@ -501,6 +518,8 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
         }
     }
     if (!built) {
+        dbgLog(DebugLevel::Warn, "level: layout generation failed after %d attempt(s), falling back to rooms",
+               attempts);
         layout = LayoutKind::Rooms;
         lv.tiles.assign(static_cast<size_t>(lv.w * lv.h), Tile{});
         lv.rooms.clear();
@@ -508,6 +527,7 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
         built = genRooms(lv, rng, false, lv.rooms, lv.startX, lv.startY);
     }
     if (!built) {
+        dbgLog(DebugLevel::Error, "level: fallback layout failed, using an open box map");
         // Extremely unlikely, but never return an unusable map.
         lv.tiles.assign(static_cast<size_t>(lv.w * lv.h), Tile{});
         carveRect(lv, 2, 2, lv.w - 3, lv.h - 3);
@@ -516,6 +536,8 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
         lv.rooms = {Room{2, 2, lv.w - 4, lv.h - 4}};
         layout = LayoutKind::Rooms;
     }
+    dbgLog(DebugLevel::Info, "level: terrain ready after %d attempt(s), layout=%s rooms=%zu", attempts,
+           layoutDebugName(layout), lv.rooms.size());
     if (layout == LayoutKind::Caves) chooseCaveStart(lv, rng);
     if (lv.at(lv.startX, lv.startY).type != TileType::Floor) {
         // Find any floor cell for the start.
@@ -851,13 +873,41 @@ LevelBuildResult buildLevel(const LevelBuildParams& params) {
         if (cell >= 0) addSpawn(E_MIMIC, cell, true, false, false);
     }
 
+    {
+        int water = 0, acid = 0, vents = 0, tritiumNodes = 0, tritiumUnits = 0, otherObjects = 0;
+        for (const Tile& t : lv.tiles) {
+            if (t.type == TileType::Water) ++water;
+            else if (t.type == TileType::Acid) ++acid;
+            else if (t.type == TileType::Vent) ++vents;
+            if (t.obj == ObjType::Tritium) {
+                ++tritiumNodes;
+                tritiumUnits += std::max(0, t.amount);
+            } else if (t.obj != ObjType::None) {
+                ++otherObjects;
+            }
+        }
+        int bosses = 0, elites = 0, mimics = 0;
+        for (const SpawnInfo& sp : spawns) {
+            if (sp.boss) ++bosses;
+            if (sp.elite) ++elites;
+            if (sp.disguised) ++mimics;
+        }
+        dbgLog(DebugLevel::Info,
+               "level: stats terrain(water=%d acid=%d vents=%d) objects(tritium=%d nodes/%d units, other=%d) "
+               "spawns=%zu (boss=%d elite=%d mimics=%d)",
+               water, acid, vents, tritiumNodes, tritiumUnits, otherObjects, spawns.size(), bosses, elites, mimics);
+    }
     result.level = std::move(lv);
     result.spawns = std::move(spawns);
     result.bossSpawn = bossSpawnIndex;
+    dbgLog(DebugLevel::Info, "level: built %dx%d in %.1f ms", result.level.w, result.level.h,
+           (dbgClock() - buildT0) * 1000.0);
     return result;
 }
 
 LevelBuildResult buildLavaReefsLevel(uint64_t seed) {
+    const double buildT0 = dbgClock();
+    dbgLog(DebugLevel::Info, "level: buildLavaReefs seed=%llu", static_cast<unsigned long long>(seed));
     LevelBuildResult result;
     RNG rng(seed);
     Level lv;
@@ -888,6 +938,21 @@ LevelBuildResult buildLavaReefsLevel(uint64_t seed) {
     if (rng.chance(0.5f)) lavaPlaceObject(lv, rng, ObjType::Artifact, 1, 8, lv.w - 2);
     lv.exitX = lv.w - 2;
     lv.exitY = lv.h / 2;
+    {
+        int tritiumNodes = 0, tritiumUnits = 0, otherObjects = 0, lavaTiles = 0;
+        for (const Tile& t : lv.tiles) {
+            if (t.type == TileType::Lava) ++lavaTiles;
+            if (t.obj == ObjType::Tritium) {
+                ++tritiumNodes;
+                tritiumUnits += std::max(0, t.amount);
+            } else if (t.obj != ObjType::None) {
+                ++otherObjects;
+            }
+        }
+        dbgLog(DebugLevel::Info,
+               "level: lava reefs ready %dx%d lava=%d objects(tritium=%d nodes/%d units, other=%d) in %.1f ms",
+               lv.w, lv.h, lavaTiles, tritiumNodes, tritiumUnits, otherObjects, (dbgClock() - buildT0) * 1000.0);
+    }
     result.level = std::move(lv);
     return result;
 }
@@ -912,6 +977,8 @@ void extendLavaReefsLevel(Level& lv, RNG& rng, int extraColumns) {
 }
 
 LevelBuildResult buildCoreDefenseLevel(uint64_t seed) {
+    const double buildT0 = dbgClock();
+    dbgLog(DebugLevel::Info, "level: buildCoreDefense seed=%llu", static_cast<unsigned long long>(seed));
     LevelBuildResult result;
     RNG rng(seed);
     Level lv;
@@ -1081,6 +1148,22 @@ LevelBuildResult buildCoreDefenseLevel(uint64_t seed) {
         }
     }
     lv.at(lv.startX, lv.startY).obj = ObjType::None;
+    {
+        int tritiumNodes = 0, tritiumUnits = 0, otherObjects = 0;
+        for (const Tile& t : lv.tiles) {
+            if (t.obj == ObjType::Tritium) {
+                ++tritiumNodes;
+                tritiumUnits += std::max(0, t.amount);
+            } else if (t.obj != ObjType::None) {
+                ++otherObjects;
+            }
+        }
+        dbgLog(DebugLevel::Info,
+               "level: core defense ready %dx%d caves=%d artifacts=%d objects(tritium=%d nodes/%d units, other=%d) "
+               "in %.1f ms",
+               lv.w, lv.h, cavesMade, artifactsPlaced, tritiumNodes, tritiumUnits, otherObjects,
+               (dbgClock() - buildT0) * 1000.0);
+    }
     result.level = std::move(lv);
     return result;
 }

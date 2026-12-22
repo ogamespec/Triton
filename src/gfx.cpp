@@ -1,6 +1,7 @@
 #include "gfx.h"
 
 #include "abyssal.h"
+#include "debug.h"
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
@@ -106,6 +107,8 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
         if (!titleBg_ || !stationBg_) {
             SDL_Log("TRITON: background textures missing (title=%p station=%p)", (void*)titleBg_,
                     (void*)stationBg_);
+            dbgLog(DebugLevel::Warn, "gfx: background textures missing (title=%p station=%p)", (void*)titleBg_,
+                   (void*)stationBg_);
         }
     }
 
@@ -164,6 +167,7 @@ bool Gfx::loadFontFace(FontFace& face, const std::string& path, float widthScale
     void* raw = SDL_LoadFile(path.c_str(), &fsize);
     if (!raw) {
         SDL_Log("TRITON: cannot load font %s: %s", path.c_str(), SDL_GetError());
+        dbgLog(DebugLevel::Error, "gfx: cannot load font %s: %s", path.c_str(), SDL_GetError());
         return false;
     }
     face.data.assign(static_cast<unsigned char*>(raw), static_cast<unsigned char*>(raw) + fsize);
@@ -171,6 +175,7 @@ bool Gfx::loadFontFace(FontFace& face, const std::string& path, float widthScale
     int offset = stbtt_GetFontOffsetForIndex(face.data.data(), 0);
     if (offset < 0 || !stbtt_InitFont(&face.info, face.data.data(), offset)) {
         SDL_Log("TRITON: invalid font %s", path.c_str());
+        dbgLog(DebugLevel::Error, "gfx: invalid font %s", path.c_str());
         return false;
     }
     stbtt_GetFontVMetrics(&face.info, &face.ascent, &face.descent, &face.lineGap);

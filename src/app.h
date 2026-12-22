@@ -143,6 +143,8 @@ struct AppOptions {
     bool hasSeed = false;
     uint64_t seed = 0;
     bool mute = false;
+    bool console = false;
+    std::vector<std::string> consoleCommands;
     std::string shotsDir;
     std::string language;
 };
@@ -214,6 +216,22 @@ public:
     float time_ = 0.0f;
     float dt_ = 0.05f;
     float mouseX_ = -1000.0f, mouseY_ = -1000.0f;
+
+    // Debug console state (see debug.cpp). Kept public so tests and the
+    // screenshot tour can drive the console directly.
+    bool consoleOpen_ = false;
+    std::string consoleInput_;
+    std::vector<std::string> consoleHistory_;
+    int consoleHistoryPos_ = -1;
+    std::string consoleHistoryDraft_;
+    int consoleScrollLines_ = 0;
+    uint64_t consoleSeenRevision_ = 0;
+    uint64_t consoleIgnoreTextUntil_ = 0;
+    // Snapshot of the event clock/profile cooldown taken when the console
+    // forces an event; restored by `event off`.
+    bool debugEventOverrideActive_ = false;
+    std::time_t debugEventPrevTimeOverride_ = -1;
+    std::time_t debugEventPrevAbyssalLastDive_ = 0;
 
     // Dive intro animation (shuttle screen → play). Kept public so the
     // screenshot tour and tests can drive the timeline directly.
@@ -288,6 +306,16 @@ public:
     void handlePlayKey(int scancode);
     void handleKey(const SDL_Keycode& key, int scancode);
 
+    // Debug console (implemented in debug.cpp).
+    void openConsole();
+    void closeConsole();
+    void toggleConsole();
+    void handleConsoleText(const std::string& text);
+    void handleConsoleKey(const SDL_Event& ev);
+    void submitConsole();
+    void runConsoleCommand(const std::string& line);
+    void consoleScrollBy(int deltaLines);
+
 private:
     struct Bubble {
         float x, y, r, speed, phase, alpha;
@@ -320,6 +348,7 @@ private:
     void drawMapOverlay();
     void drawLoreOverlay();
     void drawChoiceOverlay();
+    void drawDebugConsole();
     void drawBubbles(float x, float y, float w, float h, float intensity, float speedMul);
     void drawHintsLine(float x, float y, float w,
                        const std::vector<std::pair<std::string, Color>>& segments, int fontSize);

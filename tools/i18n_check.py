@@ -22,6 +22,7 @@ SOURCE_FILES = [
     "app.cpp",
     "abyssal.cpp",
     "data.cpp",
+    "debug.cpp",
     "events.cpp",
     "events/abyssal.cpp",
     "events/transport.cpp",
