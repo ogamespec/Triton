@@ -31,13 +31,12 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; }
+html, body { height: 100%; overflow: hidden; } /* страницу не скроллим вовсе: фон-канвас живёт на фиксированном вьюпорте */
 body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-body);
   font-size: 14px;
-  overflow-x: hidden;
 }
 
 #bg-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; }
@@ -75,7 +74,7 @@ h3 {
 }
 h4 { font-family: var(--font-head); font-size: 18px; letter-spacing: 1.5px; color: var(--cyan-dim); font-weight: 400; }
 
-.screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+.screen { height: 100vh; display: flex; align-items: center; justify-content: center; overflow-y: auto; }
 
 /* ---------- auth ---------- */
 .auth-box { width: min(560px, 92vw); padding: 28px 30px; }
@@ -123,10 +122,11 @@ input:focus { border-color: var(--border-hi); box-shadow: 0 0 8px rgba(64, 180, 
 @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
 
 /* ---------- app frame ---------- */
-#app { display: flex; flex-direction: column; min-height: 100vh; padding: 0 16px 20px; max-width: 1280px; margin: 0 auto; }
+#app { display: flex; flex-direction: column; height: 100vh; padding: 0 16px; max-width: 1280px; margin: 0 auto; }
 #topbar {
   display: flex; align-items: center; gap: 12px;
   padding: 12px 0 10px; border-bottom: 1px solid var(--border);
+  flex: none;
 }
 .brand { font-family: var(--font-head); font-size: 28px; letter-spacing: 6px; color: var(--cyan-bright); }
 .chip {
@@ -136,7 +136,21 @@ input:focus { border-color: var(--border-hi); box-shadow: 0 0 8px rgba(64, 180, 
 }
 .chip.tritium { color: var(--amber); border-color: #5c4a26; }
 .chip.player { margin-left: auto; color: var(--cyan); }
-#tabs { display: flex; gap: 6px; padding: 10px 0; flex-wrap: wrap; }
+#tabs { display: flex; gap: 6px; padding: 10px 0; flex-wrap: wrap; flex: none; }
+#content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* скроллбар живёт внутри контента — фон-канвас не меняет ширину */
+  scrollbar-width: thin;
+  scrollbar-color: var(--teal) rgba(2, 8, 14, 0.6);
+}
+#content::-webkit-scrollbar { width: 8px; }
+#content::-webkit-scrollbar-track { background: rgba(2, 8, 14, 0.6); }
+#content::-webkit-scrollbar-thumb { background: var(--border); }
+#content::-webkit-scrollbar-thumb:hover { background: var(--border-hi); }
+.tab-page { padding-bottom: 14px; }
+.footer { flex: none; padding: 8px 0 10px; }
 .tab {
   font-family: var(--font-head); font-size: 19px; letter-spacing: 3px;
   background: transparent; border: 1px solid var(--border);
@@ -148,7 +162,7 @@ input:focus { border-color: var(--border-hi); box-shadow: 0 0 8px rgba(64, 180, 
 .badge { color: var(--amber); animation: blink 1s infinite steps(2); }
 @keyframes blink { 50% { opacity: 0; } }
 #content { flex: 1; }
-.footer { text-align: center; padding-top: 10px; }
+.footer { text-align: center; }
 
 /* ---------- lobby ---------- */
 .banners { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
@@ -202,7 +216,15 @@ input:focus { border-color: var(--border-hi); box-shadow: 0 0 8px rgba(64, 180, 
 .gauge { display: flex; align-items: center; gap: 8px; }
 .gauge .lbl { font-family: var(--font-head); font-size: 15px; letter-spacing: 1px; color: var(--text-dim); width: 74px; }
 .gauge .val { font-family: var(--font-head); font-size: 15px; color: var(--text); width: 74px; text-align: right; }
-.dive-log { max-height: 480px; overflow-y: auto; padding-right: 6px; }
+.dive-log {
+  max-height: 480px; overflow-y: auto; padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--teal) rgba(2, 8, 14, 0.6);
+}
+.dive-log::-webkit-scrollbar { width: 8px; }
+.dive-log::-webkit-scrollbar-track { background: rgba(2, 8, 14, 0.6); }
+.dive-log::-webkit-scrollbar-thumb { background: var(--border); }
+.dive-log::-webkit-scrollbar-thumb:hover { background: var(--border-hi); }
 .log-line { display: flex; gap: 8px; padding: 4px 0; border-bottom: 1px dashed rgba(24, 72, 88, 0.35); font-size: 13px; }
 .log-line .t { color: var(--text-muted); font-family: var(--font-head); font-size: 15px; min-width: 52px; }
 .log-line .ic { min-width: 20px; text-align: center; }
@@ -239,8 +261,17 @@ input:focus { border-color: var(--border-hi); box-shadow: 0 0 8px rgba(64, 180, 
 .target-btn.abyssal { border-color: #2c6a66; color: #53d6c4; }
 
 /* ---------- bar ---------- */
-.bar-panel { display: flex; flex-direction: column; height: calc(100vh - 170px); min-height: 420px; }
-.chat-box { flex: 1; overflow-y: auto; border: 1px solid var(--border); background: rgba(2, 8, 14, 0.6); padding: 8px 10px; margin: 10px 0; }
+#tab-bar { height: 100%; }
+.bar-panel { display: flex; flex-direction: column; height: 100%; min-height: 380px; }
+.chat-box {
+  flex: 1; overflow-y: auto; border: 1px solid var(--border); background: rgba(2, 8, 14, 0.6); padding: 8px 10px; margin: 10px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--teal) rgba(2, 8, 14, 0.6);
+}
+.chat-box::-webkit-scrollbar { width: 8px; }
+.chat-box::-webkit-scrollbar-track { background: rgba(2, 8, 14, 0.6); }
+.chat-box::-webkit-scrollbar-thumb { background: var(--border); }
+.chat-box::-webkit-scrollbar-thumb:hover { background: var(--border-hi); }
 .chat-line { padding: 3px 0; font-size: 14px; }
 .chat-line .who { color: var(--cyan); font-family: var(--font-head); font-size: 17px; letter-spacing: 1px; }
 .chat-line.system .who { color: var(--amber); }
@@ -271,7 +302,15 @@ input:focus { border-color: var(--border-hi); box-shadow: 0 0 8px rgba(64, 180, 
 
 /* ---------- modal & toasts ---------- */
 .modal { position: fixed; inset: 0; z-index: 10; background: rgba(1, 4, 8, 0.75); display: flex; align-items: center; justify-content: center; }
-.modal-box { width: min(640px, 92vw); max-height: 86vh; overflow-y: auto; }
+.modal-box {
+  width: min(640px, 92vw); max-height: 86vh; overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--teal) rgba(2, 8, 14, 0.6);
+}
+.modal-box::-webkit-scrollbar { width: 8px; }
+.modal-box::-webkit-scrollbar-track { background: rgba(2, 8, 14, 0.6); }
+.modal-box::-webkit-scrollbar-thumb { background: var(--border); }
+.modal-box::-webkit-scrollbar-thumb:hover { background: var(--border-hi); }
 .report-title { font-family: var(--font-head); font-size: 34px; letter-spacing: 4px; margin-bottom: 8px; }
 .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 20; display: flex; flex-direction: column; gap: 8px; }
 .toast {
