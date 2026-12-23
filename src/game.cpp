@@ -120,6 +120,7 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
 
     seedValue = static_cast<int>(seed & 0x7fffffff);
     rng = RNG(seed);
+    fxRng = RNG(seed ^ 0x5EEDF00DULL);
     sector = 1;
     turn = 0;
     carriedTritium = 0;
@@ -137,6 +138,9 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     aimKind = AimKind::None;
     shakeTime = 0.0f;
     damageFlash = 0.0f;
+    controlLock = 0.0f;
+    fxFlash = 0.0f;
+    fxFlashMax = 0.001f;
     enemies.clear();
     effects.clear();
     logs.clear();
@@ -192,6 +196,8 @@ void Game::loadSector(int newSector) {
 
     enemies.clear();
     effects.clear();
+    controlLock = 0.0f;
+    fxFlash = 0.0f;
     logs.clear();
     requestLore = false;
     targetLoreIndex = -1;
@@ -268,6 +274,8 @@ void Game::loadSector(int newSector) {
 void Game::resetLevelRuntime() {
     enemies.clear();
     effects.clear();
+    controlLock = 0.0f;
+    fxFlash = 0.0f;
     logs.clear();
     requestLore = false;
     targetLoreIndex = -1;
@@ -531,21 +539,189 @@ void Game::addRing(float tx, float ty, Color color, float maxRadius, float ttl) 
     effects.push_back(fx);
 }
 
+void Game::addBeam(float x1, float y1, float x2, float y2, Color color, float width, float ttl) {
+    Effect fx;
+    fx.kind = FxKind::Beam;
+    fx.x = x1;
+    fx.y = y1;
+    fx.x2 = x2;
+    fx.y2 = y2;
+    fx.size = width;
+    fx.ttl = fx.maxTtl = ttl;
+    fx.color = color;
+    fx.color2 = mixColor(color, pal::White, 0.55f);
+    fx.seed = fxRng.unit() * 6.28318f;
+    effects.push_back(fx);
+}
+
+void Game::addArc(float x1, float y1, float x2, float y2, Color color, float width, float ttl) {
+    Effect fx;
+    fx.kind = FxKind::Arc;
+    fx.x = x1;
+    fx.y = y1;
+    fx.x2 = x2;
+    fx.y2 = y2;
+    fx.size = width;
+    fx.ttl = fx.maxTtl = ttl;
+    fx.color = color;
+    fx.color2 = mixColor(color, pal::White, 0.8f);
+    fx.seed = fxRng.unit() * 6.28318f;
+    effects.push_back(fx);
+}
+
+void Game::addWave(float tx, float ty, Color color, float maxRadius, float ttl) {
+    Effect fx;
+    fx.kind = FxKind::Wave;
+    fx.x = tx;
+    fx.y = ty;
+    fx.size = maxRadius;
+    fx.ttl = fx.maxTtl = ttl;
+    fx.color = color;
+    fx.color2 = mixColor(color, pal::White, 0.5f);
+    fx.seed = fxRng.unit() * 6.28318f;
+    effects.push_back(fx);
+}
+
+void Game::addVortex(float tx, float ty, Color color, float radius, float ttl, float spin) {
+    Effect fx;
+    fx.kind = FxKind::Vortex;
+    fx.x = tx;
+    fx.y = ty;
+    fx.size = radius;
+    fx.spin = spin;
+    fx.ttl = fx.maxTtl = ttl;
+    fx.color = color;
+    fx.color2 = mixColor(color, pal::White, 0.55f);
+    fx.seed = fxRng.unit() * 6.28318f;
+    effects.push_back(fx);
+}
+
+void Game::addRune(float tx, float ty, Color color, float radius, float ttl, float spin) {
+    Effect fx;
+    fx.kind = FxKind::Rune;
+    fx.x = tx;
+    fx.y = ty;
+    fx.size = radius;
+    fx.spin = spin;
+    fx.ttl = fx.maxTtl = ttl;
+    fx.color = color;
+    fx.color2 = mixColor(color, pal::White, 0.6f);
+    fx.seed = fxRng.unit() * 6.28318f;
+    effects.push_back(fx);
+}
+
+void Game::addPuff(float tx, float ty, Color color, Color highlight, float size, float ttl, float vx, float vy) {
+    Effect fx;
+    fx.kind = FxKind::Puff;
+    fx.x = tx;
+    fx.y = ty;
+    fx.vx = vx;
+    fx.vy = vy;
+    fx.size = size;
+    fx.ttl = fx.maxTtl = ttl;
+    fx.color = color;
+    fx.color2 = highlight;
+    fx.seed = fxRng.unit() * 6.28318f;
+    effects.push_back(fx);
+}
+
+void Game::addSmokeBurst(float tx, float ty, Color color, Color highlight, int count, float spread, float speed,
+                         float size, float ttl) {
+    for (int i = 0; i < count; ++i) {
+        const float ang = fxRng.unit() * 6.28318f;
+        const float dist = fxRng.unit() * spread;
+        const float px = tx + std::cos(ang) * dist;
+        const float py = ty + std::sin(ang) * dist * 0.72f;
+        const float vx = std::cos(ang) * speed * (0.35f + 0.65f * fxRng.unit());
+        const float vy = -speed * (0.15f + 0.55f * fxRng.unit()) + std::sin(ang) * speed * 0.25f;
+        addPuff(px, py, color, highlight, size * (0.6f + 0.7f * fxRng.unit()), ttl * (0.65f + 0.6f * fxRng.unit()),
+                vx, vy);
+    }
+}
+
+void Game::addDebris(float tx, float ty, Color color, int count, float speed) {
+    for (int i = 0; i < count; ++i) {
+        Effect fx;
+        fx.kind = FxKind::Debris;
+        const float ang = fxRng.unit() * 6.28318f;
+        const float dist = fxRng.unit() * 0.35f;
+        fx.x = tx + std::cos(ang) * dist;
+        fx.y = ty + std::sin(ang) * dist * 0.6f;
+        fx.vx = std::cos(ang) * speed * (0.45f + 0.8f * fxRng.unit());
+        fx.vy = -speed * (0.55f + 1.0f * fxRng.unit()) + std::sin(ang) * speed * 0.35f;
+        fx.size = 2.0f + fxRng.unit() * 4.0f;
+        fx.spin = (fxRng.unit() * 2.0f - 1.0f) * 12.0f;
+        fx.seed = fxRng.unit() * 6.28318f;
+        fx.ttl = fx.maxTtl = 0.45f + fxRng.unit() * 0.5f;
+        fx.color = color;
+        fx.color2 = mixColor(color, pal::White, 0.45f);
+        effects.push_back(fx);
+    }
+}
+
+void Game::addSlash(float tx, float ty, Color color, float radius, float angle, float span, float ttl) {
+    Effect fx;
+    fx.kind = FxKind::Slash;
+    fx.x = tx;
+    fx.y = ty;
+    fx.size = radius;
+    fx.seed = angle;
+    fx.spin = span;
+    fx.ttl = fx.maxTtl = ttl;
+    fx.color = color;
+    fx.color2 = mixColor(color, pal::White, 0.72f);
+    effects.push_back(fx);
+}
+
+void Game::addScreenFlash(Color color, float ttl) {
+    if (ttl <= 0.0f || color.a == 0) return;
+    if (fxFlash <= 0.0f || ttl >= fxFlash) {
+        fxFlashColor = color;
+        fxFlashMax = ttl;
+    }
+    fxFlash = std::max(fxFlash, ttl);
+}
+
+void Game::lockControl(float seconds) {
+    controlLock = std::max(controlLock, std::min(seconds, 0.75f));
+}
+
 void Game::update(float dt) {
     for (Effect& fx : effects) {
         fx.ttl -= dt;
-        if (fx.kind == FxKind::FloatText) {
-            fx.y += fx.vy * dt;
-        } else if (fx.kind == FxKind::Spark) {
-            fx.x += fx.vx * dt;
-            fx.y += fx.vy * dt;
-            fx.vy += 1.2f * dt;
+        switch (fx.kind) {
+            case FxKind::FloatText:
+                fx.y += fx.vy * dt;
+                break;
+            case FxKind::Spark:
+                fx.x += fx.vx * dt;
+                fx.y += fx.vy * dt;
+                fx.vy += 1.2f * dt;
+                break;
+            case FxKind::Puff: {
+                fx.x += fx.vx * dt;
+                fx.y += fx.vy * dt;
+                const float drag = 1.0f - std::min(1.0f, 1.7f * dt);
+                fx.vx *= drag;
+                fx.vy *= drag;
+                break;
+            }
+            case FxKind::Debris:
+                fx.x += fx.vx * dt;
+                fx.y += fx.vy * dt;
+                fx.vy += 4.5f * dt;
+                fx.seed += fx.spin * dt;
+                break;
+            default:
+                break;
         }
     }
     effects.erase(std::remove_if(effects.begin(), effects.end(), [](const Effect& e) { return e.ttl <= 0; }),
                   effects.end());
     if (shakeTime > 0) shakeTime = std::max(0.0f, shakeTime - dt);
     if (damageFlash > 0) damageFlash = std::max(0.0f, damageFlash - dt);
+    if (controlLock > 0) controlLock = std::max(0.0f, controlLock - dt);
+    if (fxFlash > 0) fxFlash = std::max(0.0f, fxFlash - dt);
     if (player.hitFlash > 0) player.hitFlash = std::max(0.0f, player.hitFlash - dt);
     for (Enemy& e : enemies) {
         if (e.hitFlash > 0) e.hitFlash = std::max(0.0f, e.hitFlash - dt);
@@ -875,8 +1051,12 @@ void Game::revealEnemy(Enemy& e, const std::string& why) {
     e.aggroed = true;
     e.hitFlash = 0.2f;
     addLog(fmt("%s %s сбрасывает маскировку!", tr(why).c_str(), e.name.c_str()), pal::Amber);
-    addRing(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 1.5f, 0.45f);
-    addSparks(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 8, 1.3f);
+    addRune(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 1.4f, 0.55f, 3.5f);
+    addWave(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 1.9f, 0.5f);
+    addSmokeBurst(e.x + 0.5f, e.y + 0.5f, rgba(50, 25, 70), pal::Magenta, 8, 0.8f, 0.5f, 0.5f, 0.8f);
+    addSparks(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 14, 1.7f);
+    addScreenFlash(rgba(255, 90, 170, 42), 0.12f);
+    lockControl(0.2f);
 }
 
 void Game::revealNearbyMimics() {
@@ -899,7 +1079,12 @@ void Game::applyDamageToEnemy(int idx, int rawDamage, bool ignoreArmor, bool ran
     if (dmg < 1) dmg = 1;
     bool crit = rng.chance(0.12f);
     if (crit) dmg = dmg + dmg / 2 + 1;
-    if (e.disguised) e.disguised = false;
+    if (e.disguised) {
+        e.disguised = false;
+        addRune(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 1.2f, 0.5f, 3.0f);
+        addSmokeBurst(e.x + 0.5f, e.y + 0.5f, rgba(50, 25, 70), pal::Magenta, 6, 0.7f, 0.5f, 0.45f, 0.7f);
+        addSparks(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 10, 1.4f);
+    }
     e.aggroed = true;
     e.hp -= dmg;
     e.hitFlash = 0.2f;
@@ -1111,7 +1296,15 @@ bool Game::tryMove(int dx, int dy) {
         breakStealth();
         applyDamageToEnemy(idx, playerMeleeDamage(), false, false, true);
         if (enemies[idx].hp > 0 && enemies[idx].special == Special::Thorns) {
+            const float ang = fxRng.unit() * 6.28318f;
+            addSlash(nx + 0.5f, ny + 0.5f, pal::Magenta, 1.05f, ang, 2.0f, 0.3f);
+            addSlash(nx + 0.5f, ny + 0.5f, pal::Violet, 0.85f, ang + 2.1f, 1.7f, 0.28f);
+            addWave(nx + 0.5f, ny + 0.5f, pal::Magenta, 1.4f, 0.4f);
             addFloat(nx + 0.5f, ny - 0.05f, "ШИПЫ", pal::Magenta, 15.0f);
+            addSparks(nx + 0.5f, ny + 0.5f, pal::Magenta, 14, 1.6f);
+            addScreenFlash(rgba(255, 80, 220, 42), 0.12f);
+            shakeTime = std::max(shakeTime, 0.14f);
+            lockControl(0.16f);
             hurtPlayer(applyPlayerArmor(2), "Гребневик-бритва");
         }
         if (player.hp <= 0) return true;
@@ -2008,17 +2201,75 @@ void Game::enemyAttackMelee(int idx) {
             addLog(fmt("Стая зубаток атакует разом: +%d к урону.", bonus), pal::Green);
         }
     }
+    if (e.type == E_ABYSSMAW || e.type == E_MAW) {
+        const float ang = static_cast<float>(std::atan2(player.y - e.y, player.x - e.x));
+        addSlash(player.x + 0.5f, player.y + 0.5f, pal::Red, 1.4f, ang, 2.3f, 0.34f);
+        addSlash(player.x + 0.5f, player.y + 0.5f, pal::Crimson, 1.05f, ang + 2.1f, 1.9f, 0.3f);
+        addSparks(player.x + 0.5f, player.y + 0.5f, pal::Red, 16, 1.9f);
+        shakeTime = std::max(shakeTime, 0.32f);
+        lockControl(0.35f);
+    } else if (e.type == E_LURKFIN) {
+        const float ang = static_cast<float>(std::atan2(player.y - e.y, player.x - e.x));
+        addSlash(player.x + 0.5f, player.y + 0.5f, pal::Green, 0.95f, ang, 1.8f, 0.28f);
+        addSlash(player.x + 0.5f, player.y + 0.5f, pal::Cyan, 0.78f, ang + 1.9f, 1.5f, 0.24f);
+        addSparks(player.x + 0.5f, player.y + 0.5f, pal::Green, 10, 1.5f);
+    } else if (e.type == E_CTENO) {
+        const float ang = static_cast<float>(std::atan2(player.y - e.y, player.x - e.x));
+        addSlash(player.x + 0.5f, player.y + 0.5f, pal::Magenta, 0.9f, ang + 0.6f, 1.7f, 0.26f);
+        addSlash(player.x + 0.5f, player.y + 0.5f, pal::Violet, 0.75f, ang + 2.4f, 1.5f, 0.24f);
+        addSparks(player.x + 0.5f, player.y + 0.5f, pal::Magenta, 10, 1.5f);
+    }
     hurtPlayer(raw, fmt("%s атакует", name.c_str()));
     if (player.hp <= 0) return;
     if (e.special == Special::Blind && rng.chance(0.55f)) {
         player.blind = std::max(player.blind, 2);
         addLog(fmt("%s гасит свет: обзор снижен на 2.", e.name.c_str()), pal::Violet);
-        addRing(player.x + 0.5f, player.y + 0.5f, pal::Violet, 1.6f, 0.5f);
+        addVortex(player.x + 0.5f, player.y + 0.5f, pal::Violet, 1.9f, 0.55f, 9.0f);
+        addWave(player.x + 0.5f, player.y + 0.5f, pal::Violet, 2.3f, 0.55f);
+        addSmokeBurst(player.x + 0.5f, player.y + 0.5f, rgba(22, 10, 40), pal::Violet, 10, 1.0f, 0.6f, 0.55f, 0.85f);
+        addSparks(player.x + 0.5f, player.y + 0.5f, pal::Violet, 14, 1.5f);
+        addScreenFlash(rgba(85, 35, 135, 80), 0.16f);
+        lockControl(0.25f);
     }
     if (e.type == E_MIMIC) {
         player.poison = std::max(player.poison, 3);
         addLog("Токсин мимика отравляет корпус (3 хода).", pal::Green);
         addFloat(player.x + 0.5f, player.y - 0.2f, "ЯД", pal::Green, 16.0f);
+        addSmokeBurst(player.x + 0.5f, player.y + 0.5f, rgba(35, 75, 45), pal::Green, 10, 0.9f, 0.55f, 0.5f, 0.8f);
+        addWave(player.x + 0.5f, player.y + 0.5f, pal::Green, 1.7f, 0.45f);
+        addSlash(player.x + 0.5f, player.y + 0.5f, pal::Green, 0.95f, fxRng.unit() * 6.28318f, 1.6f, 0.24f);
+        addSparks(player.x + 0.5f, player.y + 0.5f, pal::Green, 14, 1.5f);
+        addScreenFlash(rgba(60, 200, 100, 48), 0.12f);
+        lockControl(0.18f);
+    }
+}
+
+// A Warden laser boils every water tile on its way to the diver: steam clouds
+// rise and bubbles pop where the beam crosses a flooded cell.
+void Game::laserSteamAlong(float x1, float y1, float x2, float y2) {
+    const float dx = x2 - x1, dy = y2 - y1;
+    const int steps = std::max(1, static_cast<int>(std::ceil(std::max(std::abs(dx), std::abs(dy)) * 4.0f)));
+    int lastX = -1, lastY = -1;
+    for (int i = 1; i < steps; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(steps);
+        const float fx = x1 + dx * t, fy = y1 + dy * t;
+        const int tx = static_cast<int>(std::floor(fx));
+        const int ty = static_cast<int>(std::floor(fy));
+        if (tx == lastX && ty == lastY) continue;
+        lastX = tx;
+        lastY = ty;
+        if (!level.inside(tx, ty) || level.at(tx, ty).type != TileType::Water) continue;
+        addRing(tx + 0.5f, ty + 0.5f, pal::CyanBright, 1.0f, 0.42f);
+        for (int k = 0; k < 3; ++k) {
+            addPuff(tx + 0.5f + (fxRng.unit() - 0.5f) * 0.7f, ty + 0.5f + (fxRng.unit() - 0.5f) * 0.4f,
+                    rgba(205, 245, 250), pal::White, 0.28f + fxRng.unit() * 0.2f, 0.75f + fxRng.unit() * 0.45f,
+                    (fxRng.unit() - 0.5f) * 0.35f, -0.8f - fxRng.unit() * 0.5f);
+        }
+        for (int k = 0; k < 4; ++k) {
+            addPuff(tx + 0.5f + (fxRng.unit() - 0.5f) * 0.8f, ty + 0.5f + fxRng.unit() * 0.3f,
+                    rgba(140, 235, 250), pal::CyanBright, 0.12f + fxRng.unit() * 0.09f, 0.5f + fxRng.unit() * 0.35f,
+                    (fxRng.unit() - 0.5f) * 0.2f, -1.05f - fxRng.unit() * 0.5f);
+        }
     }
 }
 
@@ -2026,7 +2277,62 @@ bool Game::enemyRangedAttack(int idx, int rawDamage, bool drainEnergy, int drain
     Enemy& e = enemies[static_cast<size_t>(idx)];
     int dmg = applyPlayerArmor(rawDamage + rng.range(0, 1));
     std::string name = e.name;
-    addSparks(player.x + 0.5f, player.y + 0.5f, e.glow, 6, 1.0f);
+    const float sx = e.x + 0.5f, sy = e.y + 0.5f;
+    const float px = player.x + 0.5f, py = player.y + 0.5f;
+    // Every ranged predator advertises its nature in the shot itself: a Warden
+    // laser, an electric ray discharge, a prowler's sonic pulse, the Weaver's
+    // warp arc, or a calcified spine. The old single spark burst is gone.
+    switch (e.type) {
+        case E_KEEPER:
+            addBeam(sx, sy, px, py, pal::Red, 13.0f, 0.46f);
+            laserSteamAlong(sx, sy, px, py);
+            addWave(px, py, pal::Red, 1.8f, 0.46f);
+            addSparks(px, py, pal::Red, 18, 2.0f);
+            addSmokeBurst(px, py, rgba(70, 50, 45), pal::Red, 6, 0.5f, 0.7f, 0.45f, 0.8f);
+            addScreenFlash(rgba(255, 60, 70, 92), 0.16f);
+            shakeTime = std::max(shakeTime, 0.26f);
+            lockControl(0.2f);
+            break;
+        case E_RAY:
+            addArc(sx, sy, px, py, pal::Yellow, 4.5f, 0.34f);
+            addArc(sx, sy, px, py, pal::CyanBright, 2.0f, 0.26f);
+            addWave(px, py, pal::Yellow, 1.6f, 0.42f);
+            addSparks(px, py, pal::Yellow, 16, 2.0f);
+            addSparks(sx, sy, pal::CyanBright, 6, 1.0f);
+            addScreenFlash(rgba(255, 235, 150, 52), 0.1f);
+            shakeTime = std::max(shakeTime, 0.14f);
+            break;
+        case E_PROWLER:
+            addWave(sx, sy, pal::Cyan, 2.4f, 0.56f);
+            addWave(px, py, pal::CyanBright, 1.4f, 0.46f);
+            addBeam(sx, sy, px, py, pal::Cyan, 2.5f, 0.26f);
+            addSparks(px, py, pal::Cyan, 10, 1.3f);
+            break;
+        case E_SCORPION:
+            addBeam(sx, sy, px, py, pal::Magenta, 4.5f, 0.34f);
+            addArc(sx, sy, px, py, pal::Violet, 2.2f, 0.28f);
+            addWave(px, py, pal::Magenta, 1.5f, 0.44f);
+            addSparks(px, py, pal::Magenta, 14, 1.6f);
+            addScreenFlash(rgba(220, 110, 255, 42), 0.1f);
+            break;
+        case E_CRYPTO:
+            addArc(sx, sy, px, py, pal::Violet, 4.2f, 0.34f);
+            addRune(sx, sy, pal::Violet, 1.1f, 0.5f, -3.0f);
+            addWave(px, py, pal::Violet, 1.7f, 0.44f);
+            addSparks(px, py, pal::Violet, 16, 1.8f);
+            addScreenFlash(rgba(160, 120, 255, 48), 0.1f);
+            break;
+        case E_NAUTILOID:
+            addBeam(sx, sy, px, py, pal::Amber, 3.5f, 0.3f);
+            addSlash(sx, sy, pal::Amber, 0.7f, static_cast<float>(std::atan2(py - sy, px - sx)), 1.4f, 0.24f);
+            addWave(px, py, pal::Amber, 1.3f, 0.38f);
+            addSparks(px, py, pal::Amber, 12, 1.6f);
+            break;
+        default:
+            addBeam(sx, sy, px, py, e.glow, 4.0f, 0.3f);
+            addSparks(px, py, e.glow, 10, 1.4f);
+            break;
+    }
     hurtPlayer(dmg, fmt("%s бьёт на дистанции", name.c_str()));
     if (player.hp <= 0) return true;
     if (drainEnergy && player.energy > 0) {
@@ -2036,6 +2342,8 @@ bool Game::enemyRangedAttack(int idx, int rawDamage, bool drainEnergy, int drain
             addLog(fmt("Импульс %s выжигает энергию: −%d.", name.c_str(), before - player.energy), pal::Amber);
             addFloat(player.x + 0.5f, player.y - 0.25f, fmt("−%d энергии", before - player.energy), pal::Amber,
                      15.0f);
+            addArc(px, py, sx, sy, pal::CyanBright, 2.0f, 0.3f);
+            addSparks(sx, sy, pal::CyanBright, 6, 1.0f);
         }
     }
     return true;
@@ -2067,9 +2375,21 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
             rng.shuffle(freeCells);
             enemies[static_cast<size_t>(idx)].specialCd = 5;
             addLog(fmt("%s раскрывает кокон и призывает дронов!", name.c_str()), pal::Amber);
-            addRing(sx + 0.5f, sy + 0.5f, pal::Amber, 2.2f, 0.6f);
+            addRune(sx + 0.5f, sy + 0.5f, pal::Amber, 2.6f, 0.85f, 3.2f);
+            addWave(sx + 0.5f, sy + 0.5f, pal::Amber, 2.8f, 0.65f);
+            addSmokeBurst(sx + 0.5f, sy + 0.5f, rgba(88, 68, 40), pal::Amber, 8, 0.9f, 0.6f, 0.55f, 0.9f);
+            addSparks(sx + 0.5f, sy + 0.5f, pal::Amber, 18, 1.8f);
+            addScreenFlash(rgba(255, 190, 90, 85), 0.16f);
+            shakeTime = std::max(shakeTime, 0.3f);
+            lockControl(0.45f);
             for (int k = 0; k < 2 && k < static_cast<int>(freeCells.size()); ++k) {
-                spawnEnemy(E_DRONE, freeCells[static_cast<size_t>(k)].x, freeCells[static_cast<size_t>(k)].y, false,
+                const int cx = freeCells[static_cast<size_t>(k)].x;
+                const int cy = freeCells[static_cast<size_t>(k)].y;
+                addRune(cx + 0.5f, cy + 0.5f, pal::Amber, 1.2f, 0.7f, -3.2f);
+                addBeam(sx + 0.5f, sy + 0.5f, cx + 0.5f, cy + 0.5f, pal::Amber, 3.0f, 0.35f);
+                addSmokeBurst(cx + 0.5f, cy + 0.5f, rgba(88, 68, 40), pal::Amber, 4, 0.5f, 0.5f, 0.4f, 0.7f);
+                addSparks(cx + 0.5f, cy + 0.5f, pal::Amber, 12, 1.6f);
+                spawnEnemy(E_DRONE, cx, cy, false,
                            false, false, true);
                 // Summoned drones join the fight immediately on their own turns.
                 if (!enemies.empty() && enemies.size() >= 34) break;
@@ -2088,8 +2408,16 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
             if (player.energy < before) {
                 addFloat(player.x + 0.5f, player.y - 0.15f, "СТРАХ", pal::Magenta, 16.0f);
             }
-            addRing(player.x + 0.5f, player.y + 0.5f, pal::Magenta, 2.0f, 0.55f);
-            addRing(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 2.6f, 0.7f);
+            addRune(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 1.7f, 0.75f, -3.4f);
+            addArc(e.x + 0.5f, e.y + 0.5f, player.x + 0.5f, player.y + 0.5f, pal::Magenta, 3.0f, 0.34f);
+            addWave(e.x + 0.5f, e.y + 0.5f, pal::Magenta, 2.6f, 0.55f);
+            addWave(player.x + 0.5f, player.y + 0.5f, pal::Violet, 1.8f, 0.5f);
+            addSmokeBurst(player.x + 0.5f, player.y + 0.5f, rgba(80, 40, 110), pal::Magenta, 8, 0.9f, 0.5f, 0.5f,
+                          0.85f);
+            addSparks(player.x + 0.5f, player.y + 0.5f, pal::Magenta, 14, 1.5f);
+            addScreenFlash(rgba(210, 100, 255, 62), 0.15f);
+            shakeTime = std::max(shakeTime, 0.18f);
+            lockControl(0.35f);
             return true;
         }
         case Special::Blink: {
@@ -2113,8 +2441,16 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
             e.x = dest.x;
             e.y = dest.y;
             e.specialCd = 4;
-            addRing(ox + 0.5f, oy + 0.5f, pal::Magenta, 1.8f, 0.45f);
-            addRing(dest.x + 0.5f, dest.y + 0.5f, pal::Magenta, 1.8f, 0.45f);
+            addVortex(ox + 0.5f, oy + 0.5f, pal::Magenta, 1.9f, 0.55f, 13.0f);
+            addRune(ox + 0.5f, oy + 0.5f, pal::Magenta, 1.4f, 0.55f, -4.0f);
+            addArc(ox + 0.5f, oy + 0.5f, dest.x + 0.5f, dest.y + 0.5f, pal::Violet, 2.0f, 0.26f);
+            addRune(dest.x + 0.5f, dest.y + 0.5f, pal::Magenta, 1.5f, 0.7f, 4.0f);
+            addWave(dest.x + 0.5f, dest.y + 0.5f, pal::Magenta, 1.8f, 0.5f);
+            addSmokeBurst(ox + 0.5f, oy + 0.5f, rgba(60, 30, 90), pal::Magenta, 7, 0.7f, 0.5f, 0.45f, 0.75f);
+            addSmokeBurst(dest.x + 0.5f, dest.y + 0.5f, rgba(60, 30, 90), pal::Magenta, 7, 0.7f, 0.5f, 0.45f, 0.75f);
+            addSparks(dest.x + 0.5f, dest.y + 0.5f, pal::Magenta, 14, 1.6f);
+            addScreenFlash(rgba(210, 100, 255, 52), 0.12f);
+            lockControl(0.24f);
             if (wasVisible || level.at(dest.x, dest.y).visible()) {
                 addLog(fmt("%s искажает пространство и исчезает.", e.name.c_str()), pal::Magenta);
             }
@@ -2128,8 +2464,17 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
             int oldPx = player.x, oldPy = player.y;
             int dmg = applyPlayerArmor(e.dmg + rng.range(0, 1));
             addLog(fmt("%s обрушивает ударную волну!", e.name.c_str()), pal::Red);
-            addRing(ex + 0.5f, ey + 0.5f, pal::Red, 2.4f, 0.55f);
-            addRing(player.x + 0.5f, player.y + 0.5f, pal::Red, 2.0f, 0.55f);
+            addWave(ex + 0.5f, ey + 0.5f, pal::Red, 3.4f, 0.75f);
+            addWave(ex + 0.5f, ey + 0.5f, pal::Orange, 2.4f, 0.55f);
+            addBeam(ex + 0.5f, ey + 0.5f, player.x + 0.5f, player.y + 0.5f, pal::Red, 12.0f, 0.34f);
+            addWave(player.x + 0.5f, player.y + 0.5f, pal::Red, 2.3f, 0.6f);
+            addSmokeBurst(player.x + 0.5f, player.y + 0.5f, rgba(62, 48, 38), pal::Amber, 12, 1.3f, 1.1f, 0.55f,
+                          0.85f);
+            addDebris(player.x + 0.5f, player.y + 0.5f, pal::Orange, 14, 2.8f);
+            addSparks(player.x + 0.5f, player.y + 0.5f, pal::Red, 20, 2.0f);
+            addScreenFlash(rgba(255, 70, 60, 95), 0.2f);
+            shakeTime = std::max(shakeTime, 0.55f);
+            lockControl(0.5f);
             // Shockwave hurls the diver one tile away from the maw.
             int dx = sgn(player.x - ex), dy = sgn(player.y - ey);
             if (dx != 0 || dy != 0) {
@@ -2176,8 +2521,14 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
             if (level.at(bx, by).visible() || level.at(ex, ey).visible()) {
                 addLog(fmt("%s пробивает скалу — открыт новый проход.", e.name.c_str()), pal::Amber);
             }
-            addSparks(bx + 0.5f, by + 0.5f, pal::Orange, 12, 1.6f);
-            addRing(bx + 0.5f, by + 0.5f, pal::Orange, 1.6f, 0.45f);
+            addBeam(ex + 0.5f, ey + 0.5f, bx + 0.5f, by + 0.5f, pal::Orange, 7.0f, 0.3f);
+            addWave(bx + 0.5f, by + 0.5f, pal::Orange, 1.9f, 0.5f);
+            addDebris(bx + 0.5f, by + 0.5f, pal::Orange, 20, 2.8f);
+            addSmokeBurst(bx + 0.5f, by + 0.5f, rgba(70, 58, 46), pal::Amber, 10, 0.9f, 0.8f, 0.5f, 0.9f);
+            addSparks(bx + 0.5f, by + 0.5f, pal::Amber, 22, 2.0f);
+            addScreenFlash(rgba(255, 170, 90, 72), 0.14f);
+            shakeTime = std::max(shakeTime, 0.34f);
+            lockControl(0.3f);
             e.specialCd = 3;
             return true;
         }
@@ -2211,13 +2562,20 @@ void Game::enemyActMaw(int idx) {
             maw.cds[0] = rng.range(5, 9);
             addLog("Червь отступает от входа — теснота ему не по нраву.", pal::Amber);
             addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 3.0f, 0.6f);
+            addSmokeBurst(maw.x + 0.5f, maw.y + 0.5f, rgba(68, 58, 44), pal::Amber, 8, 2.0f, 0.7f, 0.7f, 0.9f);
+            addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 3.2f, 0.7f);
+            shakeTime = std::max(shakeTime, 0.2f);
             return;
         }
         if (--maw.cds[0] > 0) return;
         maw.cds[0] = rng.range(6, 11);
         addLog("Где-то снаружи протяжно воет Абиссальный Червь...", pal::Amber);
         addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 2.6f, 0.7f);
+        addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 3.3f, 0.85f);
+        addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 2.2f, 0.65f);
+        addSmokeBurst(maw.x + 0.5f, maw.y + 0.5f, rgba(68, 58, 44), pal::Amber, 6, 1.8f, 0.6f, 0.65f, 0.85f);
         shakeTime = std::max(shakeTime, 0.18f);
+        lockControl(0.22f);
         // Slow drift along the shelter's edge, always on open ground.
         for (int step = 0; step < 4; ++step) {
             const int dir = rng.range(0, 7);
@@ -2238,13 +2596,24 @@ void Game::enemyActMaw(int idx) {
         if (maw.telegraph > 0) {
             addLog("Дно дрожит — удар придётся на следующий ход!", pal::Red);
             addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 3.0f, 0.6f);
+            addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 3.3f, 0.7f);
+            addSmokeBurst(maw.x + 0.5f, maw.y + 0.5f, rgba(66, 54, 42), pal::Amber, 8, 2.4f, 0.8f, 0.7f, 0.85f);
+            addSparks(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 12, 1.4f);
             shakeTime = std::max(shakeTime, 0.25f);
+            lockControl(0.2f);
             return;
         }
         addLog("ПРОРЫВ! Толща ила взрывается вверх!", pal::Red);
         addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Red, 3.6f, 0.7f);
-        addSparks(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 26, 2.4f);
-        shakeTime = std::max(shakeTime, 0.5f);
+        addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Red, 5.2f, 0.95f);
+        addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 3.8f, 0.75f);
+        addVortex(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 3.8f, 0.7f, 10.0f);
+        addSmokeBurst(maw.x + 0.5f, maw.y + 0.5f, rgba(62, 50, 40), pal::Orange, 20, 3.2f, 1.6f, 0.85f, 1.0f);
+        addDebris(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 28, 3.2f);
+        addSparks(maw.x + 0.5f, maw.y + 0.5f, pal::Red, 40, 2.8f);
+        addScreenFlash(rgba(255, 150, 80, 108), 0.22f);
+        shakeTime = std::max(shakeTime, 0.7f);
+        lockControl(0.55f);
         for (size_t i = 0; i < enemies.size(); ++i) {
             Enemy& o = enemies[i];
             if (o.hp <= 0 || o.type == E_ABYSSMAW) continue;
@@ -2262,6 +2631,7 @@ void Game::enemyActMaw(int idx) {
             // Distant tremors betray the approach.
             if (d <= 42 && rng.chance(0.35f)) {
                 addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 2.4f, 0.6f);
+                addSmokeBurst(maw.x + 0.5f, maw.y + 0.5f, rgba(60, 52, 42), pal::Amber, 4, 2.0f, 0.45f, 0.6f, 0.8f);
                 if (rng.chance(0.4f)) addLog("Гидроудар где-то рядом — червь смещается под илом.", pal::Amber);
             }
             return;
@@ -2300,8 +2670,14 @@ void Game::enemyActMaw(int idx) {
         maw.cds[4] = rng.range(14, 20); // howl
         addLog("АБИССАЛЬНЫЙ ЧЕРВЬ ВЫРЫВАЕТСЯ ИЗ ИЛА!", pal::Red);
         addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Red, 4.2f, 0.85f);
-        addSparks(maw.x + 0.5f, maw.y + 0.5f, pal::Crimson, 30, 2.6f);
-        shakeTime = std::max(shakeTime, 0.55f);
+        addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Red, 4.8f, 0.95f);
+        addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 3.5f, 0.75f);
+        addSmokeBurst(maw.x + 0.5f, maw.y + 0.5f, rgba(62, 50, 40), pal::Amber, 18, 3.0f, 1.4f, 0.8f, 1.0f);
+        addDebris(maw.x + 0.5f, maw.y + 0.5f, pal::Crimson, 22, 2.8f);
+        addSparks(maw.x + 0.5f, maw.y + 0.5f, pal::Crimson, 36, 2.6f);
+        addScreenFlash(rgba(255, 120, 70, 92), 0.2f);
+        shakeTime = std::max(shakeTime, 0.6f);
+        lockControl(0.5f);
         return;
     }
 
@@ -2311,6 +2687,10 @@ void Game::enemyActMaw(int idx) {
         maw.cds[0] = rng.range(5, 9);
         addLog("Червь уходит под ил — и ил движется за вами.", pal::Amber);
         addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 3.4f, 0.6f);
+        addVortex(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 3.6f, 0.65f, -12.0f);
+        addSmokeBurst(maw.x + 0.5f, maw.y + 0.5f, rgba(60, 52, 42), pal::Amber, 10, 2.6f, 0.8f, 0.7f, 0.85f);
+        shakeTime = std::max(shakeTime, 0.22f);
+        lockControl(0.25f);
         return;
     }
     for (int i = 1; i < 4; ++i)
@@ -2330,13 +2710,29 @@ void Game::enemyActMaw(int idx) {
         maw.cds[1] = rng.range(6, 9);
         addLog("Дно вспучивается — готовится прорыв из глубины!", pal::Red);
         addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 3.4f, 0.8f);
+        addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 3.8f, 0.8f);
+        addSmokeBurst(maw.x + 0.5f, maw.y + 0.5f, rgba(66, 54, 42), pal::Amber, 8, 2.6f, 0.8f, 0.7f, 0.9f);
         shakeTime = std::max(shakeTime, 0.3f);
+        lockControl(0.24f);
         return;
     }
     if (maw.cds[2] <= 0 && d <= 10 && d > 1) {
         maw.cds[2] = rng.range(8, 12);
         addLog("Всасывающая воронка тянет челнок к пасти!", pal::Red);
         addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Violet, 3.2f, 0.7f);
+        addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Violet, 3.8f, 0.78f);
+        addVortex(maw.x + 0.5f, maw.y + 0.5f, pal::Violet, 4.2f, 0.85f, 14.0f);
+        addVortex(player.x + 0.5f, player.y + 0.5f, pal::Magenta, 2.2f, 0.75f, -10.0f);
+        addBeam(player.x + 0.5f, player.y + 0.5f, maw.x + 0.5f, maw.y + 0.5f, pal::Violet, 2.5f, 0.32f);
+        for (int k = 0; k < 16; ++k) {
+            const float bx = player.x + 0.5f + (fxRng.unit() - 0.5f) * 2.2f;
+            const float by = player.y + 0.5f + (fxRng.unit() - 0.5f) * 2.2f;
+            addPuff(bx, by, rgba(170, 220, 240), pal::Violet, 0.15f + fxRng.unit() * 0.1f,
+                    0.55f + fxRng.unit() * 0.3f, (maw.x + 0.5f - bx) * 0.55f, (maw.y + 0.5f - by) * 0.55f);
+        }
+        addScreenFlash(rgba(130, 90, 255, 78), 0.16f);
+        shakeTime = std::max(shakeTime, 0.3f);
+        lockControl(0.45f);
         for (int k = 0; k < 3; ++k) {
             const int dx = sgn(maw.x - player.x), dy = sgn(maw.y - player.y);
             if (dx == 0 && dy == 0) break;
@@ -2354,13 +2750,29 @@ void Game::enemyActMaw(int idx) {
         player.blind = std::max(player.blind, 3);
         addLog("Червь выбрасывает облако ила: обзор сужен (3 хода).", pal::Amber);
         addRing(player.x + 0.5f, player.y + 0.5f, pal::TextDim, 2.6f, 0.7f);
+        addSmokeBurst(player.x + 0.5f, player.y + 0.5f, rgba(52, 45, 36), rgba(126, 106, 84), 22, 2.6f, 0.9f, 1.0f,
+                      1.1f);
+        addWave(player.x + 0.5f, player.y + 0.5f, pal::TextDim, 3.2f, 0.78f);
+        addVortex(player.x + 0.5f, player.y + 0.5f, rgba(120, 104, 84), 2.4f, 0.75f, 5.0f);
+        addSparks(player.x + 0.5f, player.y + 0.5f, pal::TextDim, 12, 1.2f);
+        addScreenFlash(rgba(110, 95, 75, 78), 0.18f);
+        shakeTime = std::max(shakeTime, 0.2f);
+        lockControl(0.4f);
         return;
     }
     if (maw.cds[4] <= 0) {
         maw.cds[4] = rng.range(18, 26);
         addLog("ЗОВ БЕЗДНЫ! Рёв червя собирает стаи зубаток!", pal::Magenta);
         addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Magenta, 4.6f, 0.9f);
-        shakeTime = std::max(shakeTime, 0.4f);
+        addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Magenta, 6.5f, 1.15f);
+        addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Violet, 4.5f, 0.95f);
+        addWave(player.x + 0.5f, player.y + 0.5f, pal::Magenta, 3.2f, 0.85f);
+        addRune(maw.x + 0.5f, maw.y + 0.5f, pal::Magenta, 4.0f, 1.0f, -1.5f);
+        addSmokeBurst(maw.x + 0.5f, maw.y + 0.5f, rgba(70, 40, 100), pal::Magenta, 12, 3.0f, 0.9f, 0.8f, 1.0f);
+        addSparks(maw.x + 0.5f, maw.y + 0.5f, pal::Magenta, 30, 2.4f);
+        addScreenFlash(rgba(180, 85, 255, 82), 0.2f);
+        shakeTime = std::max(shakeTime, 0.5f);
+        lockControl(0.55f);
         // A school answers the call around the diver.
         int summoned = 0;
         for (int t = 0; t < 60 && summoned < rng.range(6, 10); ++t) {
@@ -2369,6 +2781,8 @@ void Game::enemyActMaw(int idx) {
             if (!level.inside(nx, ny) || !level.at(nx, ny).walkable()) continue;
             if (level.at(nx, ny).type == TileType::Acid) continue;
             if (mawBlocks(nx, ny) || enemyAt(nx, ny) != nullptr) continue;
+            addRune(nx + 0.5f, ny + 0.5f, pal::Magenta, 0.9f, 0.6f, 3.0f);
+            addSparks(nx + 0.5f, ny + 0.5f, pal::Magenta, 8, 1.4f);
             spawnEnemy(E_MINNOW, nx, ny, false, false, false, true);
             ++summoned;
         }

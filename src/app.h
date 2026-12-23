@@ -320,6 +320,7 @@ public:
     void doUseItem(int idx);
     void doMoveToward(int tx, int ty);
     void handlePlayKey(int scancode);
+    bool playControlLocked() const;
     void handleKey(const SDL_Keycode& key, int scancode);
 
     // Debug console (implemented in debug.cpp).

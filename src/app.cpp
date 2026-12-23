@@ -459,6 +459,10 @@ bool App::handleEvent(const SDL_Event& ev) {
         // the controls or the map underneath it.
         if (consoleOpen_) return true;
         updateMouseFromWindow(ev.button.x, ev.button.y);
+        if (screen_ == Screen::Play && overlay_ == Overlay::None && game.controlLocked() &&
+            Rect{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H}.contains(mouseX_, mouseY_)) {
+            return true;
+        }
         // An open language picker behaves like a menu: a click outside closes
         // it instead of activating the control underneath.
         if (screen_ == Screen::Menu && langMenuOpen_ && !langPopupRect_.contains(mouseX_, mouseY_) &&
@@ -750,6 +754,9 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
 }
 
 void App::handlePlayKey(int sc) {
+    // A heavy enemy special just played: let its animation finish before the
+    // diver acts again. Pausing and opening the map stay available.
+    if (playControlLocked() && sc != SDL_SCANCODE_ESCAPE && sc != SDL_SCANCODE_M && sc != SDL_SCANCODE_TAB) return;
     if (game.targeting) {
         if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_F) {
             game.cancelAim();
@@ -852,6 +859,10 @@ void App::handlePlayKey(int sc) {
 // ---------------------------------------------------------------------------
 // Gameplay action wrappers
 // ---------------------------------------------------------------------------
+
+bool App::playControlLocked() const {
+    return screen_ == Screen::Play && overlay_ == Overlay::None && game.controlLocked();
+}
 
 void App::doMove(int dx, int dy) {
     int prevHp = game.player.hp, prevTrit = game.carriedTritium, prevKills = game.kills;
@@ -1701,6 +1712,12 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
 }
 
 void App::dispatchAction(int action) {
+    if (playControlLocked()) {
+        const bool playerAction = action == ACT_PLAY_ABILITY || action == ACT_PLAY_ULTIMATE ||
+                                  (action >= ACT_PLAY_HARPOON && action <= ACT_PLAY_ITEM + 3) ||
+                                  (action >= ACT_PLAY_TURRET && action <= ACT_PLAY_TURRET + 1);
+        if (playerAction) return;
+    }
     if (action >= ACT_LANG_PICK && action < ACT_LANG_PICK + LANG_COUNT) {
         if (screen_ == Screen::Menu) {
             const Lang lang = static_cast<Lang>(action - ACT_LANG_PICK);

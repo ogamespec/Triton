@@ -97,6 +97,214 @@ float wrapF(float v, float m) {
     return v < 0.0f ? v + m : v;
 }
 
+// Attack-effect renderer. Effects live in tile coordinates and are drawn after
+// the creatures, so beams, shock waves and summoning sigils sit on top of the
+// scene like a layer of light. Each kind has its own silhouette: a Warden laser
+// must not read like a harpoon trail, and silt must not read like lightning.
+void drawMapEffect2(Gfx& gfx, const Effect& fx, float ox, float oy, float camX, float camY, float time) {
+    const float sx = ox + (fx.x - camX) * TILE;
+    const float sy = oy + (fx.y - camY) * TILE;
+    const float a = clampF(fx.ttl / fx.maxTtl, 0.0f, 1.0f);
+    const float life = 1.0f - a;
+    switch (fx.kind) {
+        case FxKind::FloatText: {
+            int fs = clampInt(static_cast<int>(fx.size), 12, 32);
+            gfx.text(FontId::Pixel, fs, sx, sy, withAlpha(fx.color, static_cast<int>(a * 255.0f)), fx.text,
+                     TextAlign::Center, true);
+            break;
+        }
+        case FxKind::Spark: {
+            float s = fx.size * (0.5f + 0.5f * a);
+            gfx.fillRect(Rect{sx - s * 0.5f, sy - s * 0.5f, s, s}, withAlpha(fx.color, static_cast<int>(a * 255.0f)));
+            break;
+        }
+        case FxKind::Ring: {
+            float progress = 1.0f - a;
+            float radius = fx.size * TILE * progress;
+            if (radius > 1.0f) {
+                gfx.ring(sx, sy, radius, withAlpha(fx.color, static_cast<int>(a * 210.0f)), 2.0f);
+            }
+            break;
+        }
+        case FxKind::Beam: {
+            const float ex = ox + (fx.x2 - camX) * TILE;
+            const float ey = oy + (fx.y2 - camY) * TILE;
+            const float width = std::max(1.0f, fx.size);
+            const float flick = 0.88f + 0.12f * std::sin(time * 42.0f + fx.seed);
+            const float w = width * flick;
+            gfx.line(sx, sy, ex, ey, withAlpha(fx.color, static_cast<int>(a * 45.0f)), w * 3.4f);
+            gfx.line(sx, sy, ex, ey, withAlpha(fx.color, static_cast<int>(a * 150.0f)), w * 2.0f);
+            gfx.line(sx, sy, ex, ey, withAlpha(fx.color, static_cast<int>(a * 255.0f)), w * 1.25f);
+            gfx.line(sx, sy, ex, ey, withAlpha(fx.color2, static_cast<int>(a * 255.0f)), std::max(1.0f, w * 0.3f));
+            // Energy pulses racing down the beam.
+            const float base = std::fmod(time * 2.6f + fx.seed * 0.17f, 1.0f);
+            for (int k = 0; k < 4; ++k) {
+                const float u = std::fmod(base + static_cast<float>(k) * 0.25f, 1.0f);
+                const float gx = sx + (ex - sx) * u;
+                const float gy = sy + (ey - sy) * u;
+                gfx.glow(gx, gy, std::max(5.0f, w * 3.4f), withAlpha(fx.color, static_cast<int>(a * 58.0f)), 0.9f);
+            }
+            gfx.glow(sx, sy, w * 5.0f, withAlpha(fx.color, static_cast<int>(a * 150.0f)), 0.9f);
+            gfx.glow(ex, ey, w * 8.0f, withAlpha(fx.color2, static_cast<int>(a * 205.0f)), 1.0f);
+            gfx.circle(ex, ey, std::max(1.5f, w * 1.25f), withAlpha(fx.color2, static_cast<int>(a * 235.0f)));
+            gfx.ring(ex, ey, w * 2.2f + 3.0f, withAlpha(fx.color, static_cast<int>(a * 120.0f)), 2.0f);
+            break;
+        }
+        case FxKind::Arc: {
+            const float ex = ox + (fx.x2 - camX) * TILE;
+            const float ey = oy + (fx.y2 - camY) * TILE;
+            const float dx = ex - sx, dy = ey - sy;
+            const float len = std::sqrt(dx * dx + dy * dy);
+            const float width = std::max(1.0f, fx.size);
+            if (len < 0.5f) {
+                gfx.glow(sx, sy, width * 6.0f, withAlpha(fx.color, static_cast<int>(a * 190.0f)), 1.0f);
+                break;
+            }
+            const float nx = -dy / len, ny = dx / len;
+            const int segs = clampInt(static_cast<int>(len / (TILE * 0.45f)) + 2, 4, 16);
+            auto jitter01 = [&](int i) {
+                const float v = std::sin(fx.seed * 13.17f + static_cast<float>(i) * 37.73f +
+                                         std::floor(time * 26.0f) * 5.31f) *
+                                43758.5453f;
+                return v - std::floor(v);
+            };
+            float px = sx, py = sy;
+            for (int i = 1; i <= segs; ++i) {
+                const float u = static_cast<float>(i) / static_cast<float>(segs);
+                const float taper = 0.3f + 0.7f * std::sin(3.14159265f * u);
+                const float off = i == segs ? 0.0f : (jitter01(i) - 0.5f) * 24.0f * taper;
+                const float qx = sx + dx * u + nx * off;
+                const float qy = sy + dy * u + ny * off;
+                gfx.line(px, py, qx, qy, withAlpha(fx.color, static_cast<int>(a * 72.0f)), width * 2.6f);
+                gfx.line(px, py, qx, qy, withAlpha(fx.color, static_cast<int>(a * 232.0f)), width);
+                gfx.line(px, py, qx, qy, withAlpha(fx.color2, static_cast<int>(a * 255.0f)),
+                         std::max(1.0f, width * 0.42f));
+                if (i % 3 == 0) gfx.glow(qx, qy, width * 4.2f, withAlpha(fx.color, static_cast<int>(a * 78.0f)), 0.8f);
+                px = qx;
+                py = qy;
+            }
+            gfx.glow(sx, sy, width * 4.0f, withAlpha(fx.color, static_cast<int>(a * 140.0f)), 0.9f);
+            gfx.glow(ex, ey, width * 7.0f, withAlpha(fx.color2, static_cast<int>(a * 210.0f)), 1.0f);
+            gfx.circle(ex, ey, std::max(1.5f, width * 1.1f), withAlpha(fx.color2, static_cast<int>(a * 230.0f)));
+            break;
+        }
+        case FxKind::Wave: {
+            const float radius = fx.size * TILE * (0.16f + 0.84f * life);
+            if (radius > 1.0f) {
+                gfx.circle(sx, sy, radius, withAlpha(fx.color, static_cast<int>(a * 24.0f)));
+                gfx.ring(sx, sy, radius, withAlpha(fx.color, static_cast<int>(a * 220.0f)), 3.0f);
+                gfx.ring(sx, sy, radius * 0.7f, withAlpha(fx.color2, static_cast<int>(a * 120.0f)), 1.5f);
+                gfx.ring(sx, sy, radius * 0.4f, withAlpha(fx.color, static_cast<int>(a * 72.0f)), 1.0f);
+                gfx.glow(sx, sy, radius * 0.85f, withAlpha(fx.color, static_cast<int>(a * 82.0f)), 1.0f);
+                for (int k = 0; k < 8; ++k) {
+                    const float ang = static_cast<float>(k) * 0.785398f + fx.seed;
+                    const float ca = std::cos(ang), sa = std::sin(ang);
+                    gfx.line(sx + ca * radius, sy + sa * radius, sx + ca * (radius + 7.0f),
+                             sy + sa * (radius + 7.0f), withAlpha(fx.color2, static_cast<int>(a * 120.0f)), 2.0f);
+                }
+            }
+            break;
+        }
+        case FxKind::Vortex: {
+            const float radius = fx.size * TILE * (0.62f + 0.38f * life);
+            for (int arm = 0; arm < 3; ++arm) {
+                const float base = time * fx.spin + static_cast<float>(arm) * 2.094395f + fx.seed;
+                float px = 0.0f, py = 0.0f;
+                for (int i = 0; i <= 20; ++i) {
+                    const float u = static_cast<float>(i) / 20.0f;
+                    const float ang = base + u * 4.8f;
+                    const float rr = radius * (0.08f + 0.92f * u);
+                    const float qx = sx + std::cos(ang) * rr;
+                    const float qy = sy + std::sin(ang) * rr;
+                    if (i > 0) {
+                        const int alpha = static_cast<int>(a * (0.15f + 0.85f * u) * 215.0f);
+                        gfx.line(px, py, qx, qy, withAlpha(fx.color, alpha), 2.6f);
+                        if (i % 4 == 0) gfx.glow(qx, qy, 4.0f + rr * 0.035f, withAlpha(fx.color2, alpha / 2), 0.8f);
+                    }
+                    px = qx;
+                    py = qy;
+                }
+            }
+            gfx.glow(sx, sy, radius * 0.9f, withAlpha(fx.color, static_cast<int>(a * 110.0f)), 1.0f);
+            gfx.ring(sx, sy, radius * 0.88f, withAlpha(fx.color, static_cast<int>(a * 140.0f)), 2.0f);
+            break;
+        }
+        case FxKind::Rune: {
+            const float radius = fx.size * TILE * (0.8f + 0.2f * life);
+            const float rot = time * fx.spin + fx.seed;
+            gfx.glow(sx, sy, radius * 1.6f, withAlpha(fx.color, static_cast<int>(a * 90.0f)), 1.0f);
+            gfx.ring(sx, sy, radius, withAlpha(fx.color, static_cast<int>(a * 230.0f)), 2.5f);
+            gfx.ring(sx, sy, radius * 0.72f, withAlpha(fx.color2, static_cast<int>(a * 150.0f)), 1.5f);
+            gfx.ring(sx, sy, radius * 0.36f, withAlpha(fx.color, static_cast<int>(a * 90.0f)), 1.0f);
+            for (int k = 0; k < 6; ++k) {
+                const float a0 = rot + static_cast<float>(k) * 1.047198f;
+                const float a1 = a0 + 1.047198f;
+                gfx.line(sx + std::cos(a0) * radius * 0.55f, sy + std::sin(a0) * radius * 0.55f,
+                         sx + std::cos(a1) * radius * 0.55f, sy + std::sin(a1) * radius * 0.55f,
+                         withAlpha(fx.color2, static_cast<int>(a * 190.0f)), 1.5f);
+                const float t0 = -rot * 0.7f + static_cast<float>(k) * 2.094395f;
+                const float t1 = t0 + 2.094395f;
+                gfx.line(sx + std::cos(t0) * radius * 0.9f, sy + std::sin(t0) * radius * 0.9f,
+                         sx + std::cos(t1) * radius * 0.9f, sy + std::sin(t1) * radius * 0.9f,
+                         withAlpha(fx.color, static_cast<int>(a * 120.0f)), 1.0f);
+            }
+            for (int k = 0; k < 12; ++k) {
+                const float ang = rot * 0.5f + static_cast<float>(k) * 0.523599f;
+                const float ca = std::cos(ang), sa = std::sin(ang);
+                gfx.line(sx + ca * radius * 0.86f, sy + sa * radius * 0.86f, sx + ca * radius * 1.06f,
+                         sy + sa * radius * 1.06f, withAlpha(fx.color, static_cast<int>(a * 150.0f)), 1.5f);
+            }
+            break;
+        }
+        case FxKind::Puff: {
+            const float radius = fx.size * TILE * (0.55f + 0.65f * life);
+            if (radius < 0.4f) break;
+            const float core = 0.72f + 0.28f * life;
+            gfx.glow(sx, sy, radius * 1.8f, withAlpha(fx.color2, static_cast<int>(a * 52.0f * core)), 0.85f);
+            gfx.circle(sx, sy, radius, withAlpha(fx.color, static_cast<int>(a * 138.0f * core)));
+            gfx.circle(sx - radius * 0.28f, sy - radius * 0.22f, radius * 0.5f,
+                       withAlpha(fx.color2, static_cast<int>(a * 82.0f * core)));
+            break;
+        }
+        case FxKind::Debris: {
+            const float dim = fx.size * (0.5f + 0.5f * a);
+            const float wobble = 0.45f + 0.55f * std::abs(std::cos(fx.seed));
+            const float w = dim * wobble;
+            const float h = dim * 0.72f;
+            gfx.fillRect(Rect{sx - w * 0.5f, sy - h * 0.5f, w, h},
+                         withAlpha(fx.color, static_cast<int>(a * 255.0f)));
+            gfx.fillRect(Rect{sx - w * 0.5f, sy - h * 0.5f, w, std::max(1.0f, h * 0.3f)},
+                         withAlpha(fx.color2, static_cast<int>(a * 170.0f)));
+            break;
+        }
+        case FxKind::Slash: {
+            const float radius = fx.size * TILE * (0.58f + 0.5f * life);
+            const float span = std::max(0.25f, fx.spin);
+            const float angle = fx.seed + life * 0.5f;
+            const int segs = 18;
+            float px = 0.0f, py = 0.0f;
+            for (int i = 0; i <= segs; ++i) {
+                const float u = static_cast<float>(i) / static_cast<float>(segs);
+                const float ang = angle - span * 0.5f + span * u;
+                const float rr = radius * (0.86f + 0.14f * std::sin(3.14159265f * u));
+                const float qx = sx + std::cos(ang) * rr;
+                const float qy = sy + std::sin(ang) * rr;
+                if (i > 0) {
+                    const float edge = std::sin(3.14159265f * u);
+                    const int alpha = static_cast<int>(a * (0.25f + 0.75f * edge) * 235.0f);
+                    gfx.line(px, py, qx, qy, withAlpha(fx.color, alpha / 3), 8.0f);
+                    gfx.line(px, py, qx, qy, withAlpha(fx.color, alpha), 3.0f);
+                    gfx.line(px, py, qx, qy, withAlpha(fx.color2, alpha), 1.2f);
+                }
+                px = qx;
+                py = qy;
+            }
+            gfx.glow(sx, sy, radius * 0.9f, withAlpha(fx.color, static_cast<int>(a * 50.0f)), 0.8f);
+            break;
+        }
+    }
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -561,25 +769,15 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
 
     // Floating numbers, sparks and rings.
     for (const Effect& fx : game.effects) {
-        float sx = ox + (fx.x - camX) * TILE;
-        float sy = oy + (fx.y - camY) * TILE;
-        if (sx < ox - 60.0f || sx > ox + PLAY_MAP_W + 60.0f || sy < oy - 60.0f || sy > oy + PLAY_MAP_H + 60.0f)
+        const float sx = ox + (fx.x - camX) * TILE;
+        const float sy = oy + (fx.y - camY) * TILE;
+        const float ex = fx.kind == FxKind::Beam || fx.kind == FxKind::Arc ? ox + (fx.x2 - camX) * TILE : sx;
+        const float ey = fx.kind == FxKind::Beam || fx.kind == FxKind::Arc ? oy + (fx.y2 - camY) * TILE : sy;
+        const float margin = std::max(60.0f, fx.size * TILE * 1.6f);
+        if (std::min(sx, ex) < ox - margin || std::max(sx, ex) > ox + PLAY_MAP_W + margin ||
+            std::min(sy, ey) < oy - margin || std::max(sy, ey) > oy + PLAY_MAP_H + margin)
             continue;
-        float a = clampF(fx.ttl / fx.maxTtl, 0.0f, 1.0f);
-        if (fx.kind == FxKind::FloatText) {
-            int fs = clampInt(static_cast<int>(fx.size), 12, 32);
-            gfx_.text(FontId::Pixel, fs, sx, sy, withAlpha(fx.color, static_cast<int>(a * 255.0f)), fx.text,
-                      TextAlign::Center, true);
-        } else if (fx.kind == FxKind::Spark) {
-            float s = fx.size * (0.5f + 0.5f * a);
-            gfx_.fillRect(Rect{sx - s * 0.5f, sy - s * 0.5f, s, s}, withAlpha(fx.color, static_cast<int>(a * 255.0f)));
-        } else {
-            float progress = 1.0f - a;
-            float radius = fx.size * TILE * progress;
-            if (radius > 1.0f) {
-                gfx_.ring(sx, sy, radius, withAlpha(fx.color, static_cast<int>(a * 210.0f)), 2.0f);
-            }
-        }
+        drawMapEffect2(gfx_, fx, ox, oy, camX, camY, time_);
     }
 
     // Aiming preview.
@@ -1025,6 +1223,11 @@ void App::drawPlay() {
     gfx_.rectOutline(frame, pal::Border, 1.0f);
     gfx_.pushClip(Rect{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H});
     drawPlayMap(camX, camY, shakeX, shakeY);
+    if (game.fxFlash > 0.0f) {
+        const float k = clampF(game.fxFlash / std::max(0.001f, game.fxFlashMax), 0.0f, 1.0f);
+        gfx_.fillRect(Rect{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H},
+                      withAlpha(game.fxFlashColor, static_cast<int>(game.fxFlashColor.a * k)));
+    }
     {
         // Soft inner shadow so the viewport reads as a porthole into the abyss.
         const Rect mapR{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};

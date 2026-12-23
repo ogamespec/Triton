@@ -56,7 +56,8 @@ struct Enemy {
     int w = 1, h = 1;
     bool burrowed = false;
     int worldX = 0, worldY = 0;   // world-space anchor (Abyssal scrolling window)
-    int cds[4] = {0, 0, 0, 0};    // maw attack cooldowns / lurk timer
+    // Lurk timer plus the four emerged abilities: breach, vortex, silt, howl.
+    int cds[5] = {0, 0, 0, 0, 0};
     int phaseTurns = 0;           // turns left in the current phase
     int telegraph = 0;            // turns until the telegraphed breach lands
     int homeRegion = -1;          // ark region (rx << 8 | ry) for «зачищен»
@@ -98,16 +99,36 @@ struct PlayerState {
     float hitFlash = 0.0f;
 };
 
-enum class FxKind : int { FloatText = 0, Spark, Ring };
+// Attack-effect vocabulary. FloatText, Spark and Ring predate the special
+// attack animations; the rest exist so that every fauna ability can express
+// itself properly: energy beams and arcs, shock waves, vortices, summoning
+// runes, soft smoke/silt puffs, rock debris and blade slashes.
+enum class FxKind : int {
+    FloatText = 0,
+    Spark,
+    Ring,
+    Beam,
+    Arc,
+    Wave,
+    Vortex,
+    Rune,
+    Puff,
+    Debris,
+    Slash
+};
 
 struct Effect {
     FxKind kind = FxKind::FloatText;
     float x = 0.0f, y = 0.0f;  // tile coordinates (centre of tile = x, y)
+    float x2 = 0.0f, y2 = 0.0f;  // Beam/Arc target in tile coordinates
     float vx = 0.0f, vy = 0.0f;
     float ttl = 0.0f, maxTtl = 1.0f;
     float size = 1.0f;
+    float spin = 0.0f;  // Rune/Vortex/Debris angular speed, Slash sweep width
+    float seed = 0.0f;  // per-effect phase / Slash angle
     std::string text;
     Color color = pal::White;
+    Color color2 = pal::White;
 };
 
 struct LogEntry {
@@ -133,6 +154,9 @@ public:
     PlayerState player;
     std::vector<Enemy> enemies;
     std::vector<Effect> effects;
+    // Visual-only random stream: attack animation jitter must not consume the
+    // gameplay RNG and shift combat rolls.
+    RNG fxRng{0x5EEDF00DULL};
     std::deque<LogEntry> logs;
     // The persistent abyssal map (owned by the App; null in every other mode).
     AbyssalWorld* world = nullptr;
@@ -180,6 +204,15 @@ public:
     AimKind aimKind = AimKind::None;
     float shakeTime = 0.0f;
     float damageFlash = 0.0f;
+    // Brief input lock that lets a heavy special-attack animation finish before
+    // the diver acts again. Purely presentational: turn resolution is already
+    // over when it is armed, and the UI ignores it when the dive is paused.
+    float controlLock = 0.0f;
+    // Full-viewport flash for the biggest impacts (laser, shock wave, breach).
+    float fxFlash = 0.0f;
+    float fxFlashMax = 0.001f;
+    Color fxFlashColor = rgba(255, 255, 255, 0);
+    bool controlLocked() const { return controlLock > 0.0f; }
 
     // Debug console cheats. They are not reset by newRun(), so a cheat stays
     // active across sector changes and dives until switched off.
@@ -195,6 +228,19 @@ public:
     void addFloat(float tx, float ty, const std::string& text, Color color, float size = 18.0f);
     void addSparks(float tx, float ty, Color color, int count = 8, float speed = 1.4f);
     void addRing(float tx, float ty, Color color, float maxRadius = 1.6f, float ttl = 0.45f);
+    void addBeam(float x1, float y1, float x2, float y2, Color color, float width = 6.0f, float ttl = 0.32f);
+    void addArc(float x1, float y1, float x2, float y2, Color color, float width = 4.0f, float ttl = 0.32f);
+    void addWave(float tx, float ty, Color color, float maxRadius = 2.4f, float ttl = 0.55f);
+    void addVortex(float tx, float ty, Color color, float radius = 2.0f, float ttl = 0.65f, float spin = 8.0f);
+    void addRune(float tx, float ty, Color color, float radius = 1.5f, float ttl = 0.75f, float spin = 2.4f);
+    void addPuff(float tx, float ty, Color color, Color highlight, float size, float ttl, float vx, float vy);
+    void addSmokeBurst(float tx, float ty, Color color, Color highlight, int count, float spread, float speed,
+                       float size, float ttl);
+    void addDebris(float tx, float ty, Color color, int count, float speed = 2.2f);
+    void addSlash(float tx, float ty, Color color, float radius = 1.0f, float angle = 0.0f, float span = 1.7f,
+                  float ttl = 0.28f);
+    void addScreenFlash(Color color, float ttl);
+    void lockControl(float seconds);
     void update(float dt);
 
     int effectiveFov() const;
@@ -273,6 +319,7 @@ private:
     void shiftAbyssalWindow();
     void spawnAbyssalSpawns(const std::vector<AbyssalSpawn>& spawns, int landingLx, int landingLy);
     void enemyActMaw(int idx);
+    void laserSteamAlong(float x1, float y1, float x2, float y2);
     bool mawBlocks(int x, int y) const;
     int minnowAllies(int idx) const;
     void enemyAct(int idx, const std::vector<int>& dist);

@@ -651,6 +651,245 @@ int runSelfTestMode(const std::string& reportPath) {
         }
     }
 
+    // Special attacks must be readable on screen. Each fauna ability leaves its
+    // signature effect, and the heavy ones arm a short control lock while the
+    // animation plays, so the player can see what hit them.
+    t.report << "\n[3b] Специальные атаки фауны: эффекты\n";
+    {
+        auto hasKind = [](const Game& g, FxKind kind) {
+            for (const Effect& fx : g.effects)
+                if (fx.kind == kind) return true;
+            return false;
+        };
+        auto addEnemy = [](Game& g, int enemyId, int dx, int dy) -> Enemy* {
+            const EnemyDef& d = enemyDef(enemyId);
+            Enemy e = makeTestEnemy(g.player.x + dx, g.player.y + dy, 600, d.dmg, d.ai);
+            e.type = enemyId;
+            e.defId = d.id;
+            e.special = d.special;
+            e.range = d.range;
+            e.aggro = d.aggro;
+            e.aggroed = true;
+            e.specialCd = 0;
+            e.name = d.name;
+            e.sprite = d.sprite;
+            e.glow = d.glow;
+            e.boss = d.boss;
+            e.elite = d.elite;
+            g.enemies.push_back(e);
+            return &g.enemies.back();
+        };
+        auto addMaw = [](Game& g, int dx, bool telegraph) -> Enemy* {
+            Enemy maw;
+            maw.type = E_ABYSSMAW;
+            maw.defId = "abyssmaw";
+            maw.name = enemyDef(E_ABYSSMAW).name;
+            maw.x = g.player.x + dx;
+            maw.y = g.player.y;
+            maw.worldX = g.level.originX + maw.x;
+            maw.worldY = g.level.originY + maw.y;
+            maw.w = maw.h = 8;
+            maw.hp = maw.maxHp = 420;
+            maw.dmg = 14;
+            maw.armor = 3;
+            maw.boss = true;
+            maw.aggroed = true;
+            maw.burrowed = false;
+            maw.phaseTurns = 12;
+            for (int& cd : maw.cds) cd = 99;
+            maw.telegraph = telegraph ? 1 : 0;
+            maw.sprite = SpriteId::AbyssMaw;
+            maw.glow = rgba(83, 214, 196);
+            g.enemies.push_back(maw);
+            return &g.enemies.back();
+        };
+        Profile prof;
+        setAllUpgrades(prof, {5, 5, 4, 4, 2, 3, 3});
+        Game g;
+        g.newRun(prof, 0, 0xFA0FA0ULL);
+        auto reset = [&]() {
+            prepareOpenArena(g);
+            g.player.hp = g.player.maxHp;
+            g.player.energy = g.player.maxEnergy;
+            g.player.poison = g.player.fear = g.player.blind = 0;
+            g.controlLock = 0.0f;
+            g.fxFlash = 0.0f;
+            clearPendingRequests(g);
+            g.computeFOV();
+        };
+
+        // Warden laser: a red beam that boils the water on its way.
+        reset();
+        g.level.at(g.player.x + 1, g.player.y).type = TileType::Water;
+        g.level.at(g.player.x + 2, g.player.y).type = TileType::Water;
+        Enemy* keeperLaser = addEnemy(g, E_KEEPER, 3, 0);
+        keeperLaser->specialCd = 50;
+        g.waitTurn();
+        t.check(hasKind(g, FxKind::Beam), "Страж руин: лазер рисует полноценный луч");
+        t.check(hasKind(g, FxKind::Puff), "Страж руин: луч испаряет воду — пар и пузыри");
+        t.check(hasKind(g, FxKind::Wave) && g.fxFlash > 0.0f,
+                "Страж руин: попадание лазера даёт ударную вспышку и засветку экрана");
+        t.check(g.controlLocked(), "Страж руин: анимация лазера на миг задерживает управление");
+        g.update(2.5f);
+        t.check(g.effects.empty() && !g.controlLocked() && g.fxFlash <= 0.0f,
+                "Атака фауны: эффекты и задержка управления завершаются");
+
+        // Energy drain: the ray discharges in arcs, the prowler in sound waves.
+        reset();
+        Enemy* ray = addEnemy(g, E_RAY, 3, 0);
+        ray->specialCd = 50;
+        const int energyBefore = g.player.energy;
+        g.waitTurn();
+        t.check(hasKind(g, FxKind::Arc), "Электроскат: разряд рисуется дугой");
+        t.check(g.player.energy < energyBefore, "Электроскат: разряд выжигает энергию");
+
+        reset();
+        Enemy* prowler = addEnemy(g, E_PROWLER, 3, 0);
+        prowler->specialCd = 50;
+        g.waitTurn();
+        t.check(hasKind(g, FxKind::Wave), "Эхолокатор: крик разбегается звуковыми волнами");
+
+        // Whisper: a rune at the caster and a psychic arc to the diver.
+        reset();
+        (void)addEnemy(g, E_SCORPION, 3, 0);
+        g.waitTurn();
+        t.check(hasKind(g, FxKind::Rune) && hasKind(g, FxKind::Arc),
+                "Шепчущая скорпена: шёпот оставляет руну и психическую дугу");
+        t.check(g.player.fear > 0 && g.controlLocked(),
+                "Шепчущая скорпена: шёпот пугает и задерживает управление");
+
+        // Blink: implosion at the origin, sigil and shock wave at the destination.
+        reset();
+        Enemy* weaver = addEnemy(g, E_WEAVER, 3, 0);
+        weaver->specialCd = 0;
+        const int wx = weaver->x, wy = weaver->y;
+        g.waitTurn();
+        bool weaverMoved = false;
+        for (const Enemy& e : g.enemies)
+            if (e.type == E_WEAVER && (e.x != wx || e.y != wy)) weaverMoved = true;
+        t.check(weaverMoved, "Ткач Реальности: телепортация перемещает врага");
+        t.check(hasKind(g, FxKind::Vortex) && hasKind(g, FxKind::Rune),
+                "Ткач Реальности: телепорт рисует вихрь и руну");
+        t.check(g.controlLocked(), "Ткач Реальности: телепорт на миг задерживает управление");
+
+        // Summon: a cocoon rune, beams to the spawn cells, two new drones.
+        reset();
+        Enemy* keeperSummon = addEnemy(g, E_KEEPER, 3, 0);
+        keeperSummon->specialCd = 0;
+        const size_t beforeSummon = g.enemies.size();
+        g.waitTurn();
+        t.check(hasKind(g, FxKind::Rune) && hasKind(g, FxKind::Beam),
+                "Страж руин: призыв дронов оставляет руну и лучи к коконам");
+        t.check(g.enemies.size() >= beforeSummon + 2, "Страж руин: призыв действительно приводит дронов");
+        t.check(g.controlLocked(), "Страж руин: призыв на миг задерживает управление");
+
+        // Shock wave: pressure beam, two expanding fronts and flying debris.
+        reset();
+        Enemy* devourer = addEnemy(g, E_MAW, 3, 0);
+        devourer->specialCd = 0;
+        g.waitTurn();
+        t.check(hasKind(g, FxKind::Beam) && hasKind(g, FxKind::Wave) && hasKind(g, FxKind::Debris),
+                "Пожиратель Глубин: ударная волна рисует фронт, давление и обломки");
+        t.check(g.controlLocked(), "Пожиратель Глубин: ударная волна задерживает управление");
+
+        // Wall breaker: a drilling beam into the rock and stone shards.
+        reset();
+        g.level.at(g.player.x + 2, g.player.y).type = TileType::Wall;
+        (void)addEnemy(g, E_BORER, 3, 0);
+        g.waitTurn();
+        t.check(g.level.at(g.player.x + 2, g.player.y).type == TileType::Floor,
+                "Бронерыл: спецатака пробивает скалу");
+        t.check(hasKind(g, FxKind::Beam) && hasKind(g, FxKind::Debris),
+                "Бронерыл: бурение рисует луч и каменные обломки");
+
+        // Thorns: razor blades answer a melee strike.
+        reset();
+        Enemy* cteno = addEnemy(g, E_CTENO, 1, 0);
+        cteno->specialCd = 50;
+        const int hpBeforeThorns = g.player.hp;
+        const bool struckCteno = g.tryMove(1, 0);
+        t.check(struckCteno && g.player.hp < hpBeforeThorns, "Гребневик-бритва: шипы ранят при ударе в упор");
+        t.check(hasKind(g, FxKind::Slash), "Гребневик-бритва: шипы рисуются взмахом лезвий");
+
+        // Disguise: the mimic drops its tritium mask in a rune and a puff.
+        reset();
+        Enemy* mimic = addEnemy(g, E_MIMIC, 1, 0);
+        mimic->disguised = true;
+        mimic->specialCd = 50;
+        const bool struckMimic = g.tryMove(1, 0);
+        t.check(struckMimic, "Химера-мимик: атака в упор срабатывает");
+        t.check(hasKind(g, FxKind::Rune) && hasKind(g, FxKind::Puff),
+                "Химера-мимик: сброс маскировки рисует руну и облако");
+
+        // Blind: the shade's darkness closes in as a vortex.
+        reset();
+        (void)addEnemy(g, E_SHADE, 1, 0);
+        bool blindFx = false;
+        for (int attempt = 0; attempt < 12 && !blindFx; ++attempt) {
+            g.player.hp = g.player.maxHp;
+            g.player.blind = 0;
+            g.effects.clear();
+            clearPendingRequests(g);
+            g.waitTurn();
+            if (g.player.blind > 0 && hasKind(g, FxKind::Vortex) && hasKind(g, FxKind::Wave)) blindFx = true;
+        }
+        t.check(blindFx, "Тенеплавник: ослепление рисует вихрь тьмы и волну");
+
+        // Abyssal Maw: breach, vortex, silt and howl.
+        reset();
+        (void)addMaw(g, 5, true);
+        g.waitTurn();
+        t.check(hasKind(g, FxKind::Wave) && hasKind(g, FxKind::Debris) && hasKind(g, FxKind::Vortex),
+                "Абиссальный Червь: прорыв рисует ударные волны, вихрь и обломки");
+        t.check(g.controlLocked() && g.fxFlash > 0.0f,
+                "Абиссальный Червь: прорыв на миг задерживает управление и засвечивает экран");
+
+        reset();
+        Enemy* mawVortex = addMaw(g, 5, false);
+        mawVortex->cds[1] = 99;
+        mawVortex->cds[2] = 0;
+        mawVortex->cds[3] = 99;
+        mawVortex->cds[4] = 99;
+        g.waitTurn();
+        t.check(hasKind(g, FxKind::Vortex) && hasKind(g, FxKind::Puff),
+                "Абиссальный Червь: воронка рисует спираль и тянет пузыри");
+        t.check(g.player.hp < g.player.maxHp, "Абиссальный Червь: воронка ранит и тянет челнок");
+
+        reset();
+        Enemy* mawSilt = addMaw(g, 5, false);
+        mawSilt->cds[1] = 99;
+        mawSilt->cds[2] = 99;
+        mawSilt->cds[3] = 0;
+        mawSilt->cds[4] = 99;
+        g.waitTurn();
+        t.check(hasKind(g, FxKind::Puff) && hasKind(g, FxKind::Vortex),
+                "Абиссальный Червь: облако ила рисует густые клубы и вихрь");
+        t.check(g.player.blind > 0, "Абиссальный Червь: ил ослепляет");
+
+        reset();
+        Enemy* mawHowl = addMaw(g, 5, false);
+        mawHowl->cds[1] = 99;
+        mawHowl->cds[2] = 99;
+        mawHowl->cds[3] = 99;
+        mawHowl->cds[4] = 0;
+        const size_t beforeHowl = g.enemies.size();
+        g.waitTurn();
+        t.check(hasKind(g, FxKind::Wave) && hasKind(g, FxKind::Rune),
+                "Абиссальный Червь: зов бездны рисует руну и широкие волны");
+        t.check(g.enemies.size() > beforeHowl, "Абиссальный Червь: зов приводит стаю зубаток");
+
+        // The brief control lock blocks gameplay actions but never the pause.
+        App lockedApp;
+        lockedApp.screen_ = Screen::Play;
+        lockedApp.overlay_ = Overlay::None;
+        lockedApp.game.controlLock = 0.5f;
+        const int lockedTurn = lockedApp.game.turn;
+        lockedApp.dispatchAction(ACT_PLAY_WAIT);
+        t.check(lockedApp.game.turn == lockedTurn, "Анимация спецатаки: задержка управления блокирует ход игрока");
+        lockedApp.dispatchAction(ACT_PLAY_PAUSE);
+        t.check(lockedApp.overlay_ == Overlay::Pause, "Анимация спецатаки: пауза остаётся доступной");
+    }
+
     // Thermal vents in walls: warning countdown, player and enemy damage.
     {
         Profile prof;
@@ -3301,6 +3540,138 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.time_ = 7.0f;
     shot(app, directory, "24_abyssal_dive");
     app.abyssalPending_ = false;
+
+    // Special-attack showcase. These shots drive the real enemy turns, so the
+    // images verify both the attack logic and the new effect layer.
+    auto fxArena = [&]() {
+        app.profile_ = Profile{};
+        app.applyRichProfile();
+        app.profile_.endingsMask = 7;
+        app.contractIndex_ = -1;
+        app.abyssalPending_ = false;
+        app.shuttleSelected_ = SH_BATH;
+        app.options_.hasSeed = true;
+        app.options_.seed = 20261230ULL;
+        app.startNewRun();
+        prepareOpenArena(app.game);
+        app.game.player.hp = app.game.player.maxHp;
+        app.game.player.energy = app.game.player.maxEnergy;
+        app.game.player.poison = app.game.player.fear = app.game.player.blind = 0;
+        app.game.controlLock = 0.0f;
+        clearPendingRequests(app.game);
+        app.game.computeFOV();
+    };
+    auto fxEnemy = [&](int id, int dx, int dy, int specialCd) {
+        const EnemyDef& d = enemyDef(id);
+        Enemy e;
+        e.type = id;
+        e.defId = d.id;
+        e.name = d.name;
+        e.x = app.game.player.x + dx;
+        e.y = app.game.player.y + dy;
+        e.hp = e.maxHp = 600;
+        e.dmg = d.dmg;
+        e.armor = d.armor;
+        e.range = d.range;
+        e.aggro = d.aggro;
+        e.ai = d.ai;
+        e.special = d.special;
+        e.aggroed = true;
+        e.specialCd = specialCd;
+        e.sprite = d.sprite;
+        e.glow = d.glow;
+        e.boss = d.boss;
+        e.elite = d.elite;
+        e.mechanical = d.mechanical;
+        e.tritiumDrop = 0;
+        app.game.enemies.push_back(e);
+    };
+    auto fxMaw = [&](int dx, bool telegraph) {
+        Enemy maw;
+        maw.type = E_ABYSSMAW;
+        maw.defId = "abyssmaw";
+        maw.name = enemyDef(E_ABYSSMAW).name;
+        maw.x = app.game.player.x + dx;
+        maw.y = app.game.player.y;
+        maw.worldX = app.game.level.originX + maw.x;
+        maw.worldY = app.game.level.originY + maw.y;
+        maw.w = maw.h = 8;
+        maw.hp = maw.maxHp = 420;
+        maw.dmg = 14;
+        maw.armor = 3;
+        maw.boss = true;
+        maw.aggroed = true;
+        maw.burrowed = false;
+        maw.phaseTurns = 12;
+        for (int& cd : maw.cds) cd = 99;
+        maw.telegraph = telegraph ? 1 : 0;
+        maw.sprite = SpriteId::AbyssMaw;
+        maw.glow = rgba(83, 214, 196);
+        app.game.enemies.push_back(maw);
+    };
+    auto fxShot = [&](const std::string& name, float advance) {
+        app.game.update(advance);
+        app.overlay_ = Overlay::None;
+        app.game.computeFOV();
+        app.snapCamera();
+        app.time_ += 0.4f;
+        shot(app, directory, name);
+    };
+
+    fxArena();
+    app.game.level.at(app.game.player.x + 1, app.game.player.y).type = TileType::Water;
+    app.game.level.at(app.game.player.x + 2, app.game.player.y).type = TileType::Water;
+    fxEnemy(E_KEEPER, 3, 0, 50);
+    app.game.waitTurn();
+    fxShot("25_warden_laser", 0.12f);
+
+    fxArena();
+    fxEnemy(E_SCORPION, 3, 0, 0);
+    app.game.waitTurn();
+    fxShot("26_scorpion_whisper", 0.14f);
+
+    fxArena();
+    fxEnemy(E_KEEPER, 3, 0, 0);
+    app.game.waitTurn();
+    fxShot("27_warden_summon", 0.2f);
+
+    fxArena();
+    fxEnemy(E_MAW, 3, 0, 0);
+    app.game.waitTurn();
+    fxShot("28_devourer_shockwave", 0.22f);
+
+    fxArena();
+    fxMaw(5, true);
+    app.game.waitTurn();
+    fxShot("29_abyssal_breach", 0.3f);
+
+    fxArena();
+    fxMaw(5, false);
+    app.game.enemies.back().cds[1] = 99;
+    app.game.enemies.back().cds[2] = 0;
+    app.game.enemies.back().cds[3] = 99;
+    app.game.enemies.back().cds[4] = 99;
+    app.game.waitTurn();
+    fxShot("30_abyssal_vortex", 0.22f);
+
+    fxArena();
+    fxMaw(5, false);
+    app.game.enemies.back().cds[1] = 99;
+    app.game.enemies.back().cds[2] = 99;
+    app.game.enemies.back().cds[3] = 0;
+    app.game.enemies.back().cds[4] = 99;
+    app.game.waitTurn();
+    fxShot("31_abyssal_silt", 0.25f);
+
+    fxArena();
+    fxMaw(5, false);
+    app.game.enemies.back().cds[1] = 99;
+    app.game.enemies.back().cds[2] = 99;
+    app.game.enemies.back().cds[3] = 99;
+    app.game.enemies.back().cds[4] = 0;
+    app.game.waitTurn();
+    fxShot("32_abyssal_howl", 0.3f);
+
     app.setScreen(Screen::Menu);
 }
 
