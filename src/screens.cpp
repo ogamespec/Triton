@@ -936,10 +936,9 @@ void App::drawHub() {
     }
 
     gfx_.button(Rect{824, 500, 408, 54}, "НОВОЕ ПОГРУЖЕНИЕ [Enter]", ACT_HUB_DIVE, ButtonStyle::Primary, true, 22);
-    gfx_.button(Rect{824, 562, 98, 44}, "АРХИВ [A]", ACT_HUB_ARCHIVE, ButtonStyle::Ghost, true, 14);
-    gfx_.button(Rect{927, 562, 98, 44}, "СКЛАД [I]", ACT_HUB_ARMORY, ButtonStyle::Ghost, true, 14);
-    gfx_.button(Rect{1030, 562, 98, 44}, "АРТЕФАКТЫ [T]", ACT_HUB_ARTIFACTS, ButtonStyle::Ghost, true, 14);
-    gfx_.button(Rect{1133, 562, 99, 44}, "В МЕНЮ [Esc]", ACT_HUB_MENU, ButtonStyle::Ghost, true, 14);
+    gfx_.button(Rect{824, 562, 132, 44}, "СКЛАД [I]", ACT_HUB_ARMORY, ButtonStyle::Ghost, true, 15);
+    gfx_.button(Rect{962, 562, 132, 44}, "АРТЕФАКТЫ [T]", ACT_HUB_ARTIFACTS, ButtonStyle::Ghost, true, 15);
+    gfx_.button(Rect{1100, 562, 132, 44}, "В МЕНЮ [Esc]", ACT_HUB_MENU, ButtonStyle::Ghost, true, 15);
     gfx_.text(FontId::Pixel, 16, 1232, 612, pal::TextMuted, "F10 — ЗВУК · F11 — ПОЛНЫЙ ЭКРАН", TextAlign::Right);
 
     Rect tip{824, 630, 408, 66};

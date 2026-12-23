@@ -62,7 +62,6 @@ enum Action : int {
     ACT_SHUTTLE_BACK,
 
     ACT_HUB_DIVE = 30,
-    ACT_HUB_ARCHIVE,
     ACT_HUB_MENU,
     ACT_HUB_SHUTTLE = 34,  // + 0..4 (inspect a shuttle in the dock)
     ACT_HUB_UPGRADE = 40,  // + 0..U_COUNT-1

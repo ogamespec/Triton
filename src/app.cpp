@@ -654,7 +654,6 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
         case Screen::Hub: {
             if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE)
                 dispatchAction(ACT_HUB_DIVE);
-            else if (sc == SDL_SCANCODE_A) dispatchAction(ACT_HUB_ARCHIVE);
             else if (sc == SDL_SCANCODE_I) dispatchAction(ACT_HUB_ARMORY);
             else if (sc == SDL_SCANCODE_T) dispatchAction(ACT_HUB_ARTIFACTS);
             else if (sc == SDL_SCANCODE_R) dispatchAction(ACT_HUB_REPAIR);
@@ -2014,12 +2013,6 @@ void App::dispatchAction(int action) {
                 if (shuttleUnlocked(profile_, hubPick)) profile_.lastShuttle = hubPick;
                 shuttleSelected_ = clampShuttleSelection(profile_, profile_.lastShuttle);
                 setScreen(Screen::Shuttle);
-            }
-            break;
-        case ACT_HUB_ARCHIVE:
-            if (screen_ == Screen::Hub) {
-                audio_.play(Sfx::UiClick);
-                openArchive(Screen::Hub);
             }
             break;
         case ACT_HUB_MENU:
