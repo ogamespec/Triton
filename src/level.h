@@ -35,6 +35,9 @@ inline uint8_t pickTileVariant(RNG& rng, bool wall) {
 constexpr uint8_t TF_VISIBLE = 1 << 0;
 constexpr uint8_t TF_KNOWN = 1 << 1;
 constexpr uint8_t TF_SONAR = 1 << 2;
+// Persistent art flag: the tile belongs to a seed-ark (hull, compartments or
+// breach), so the renderer draws it with the «Перелом ковчегов» tile set.
+constexpr uint8_t TF_ARK = 1 << 3;
 
 struct Tile {
     TileType type = TileType::Wall;
@@ -48,6 +51,7 @@ struct Tile {
     bool visible() const { return (flags & TF_VISIBLE) != 0; }
     bool known() const { return (flags & TF_KNOWN) != 0; }
     bool sonar() const { return (flags & TF_SONAR) != 0; }
+    bool ark() const { return (flags & TF_ARK) != 0; }
 };
 
 struct Room {

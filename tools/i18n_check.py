@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE_FILES = [
     "app.cpp",
     "abyssal.cpp",
+    "artifacts.cpp",
     "data.cpp",
     "debug.cpp",
     "events.cpp",

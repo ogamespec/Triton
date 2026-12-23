@@ -22,7 +22,8 @@ enum class Sfx : int {
     Lore,
     Confirm,
     Boss,
-    Bubbling
+    Bubbling,
+    MawHowl
 };
 
 class Audio {
@@ -53,7 +54,7 @@ public:
 
 private:
     struct Voice {
-        int type = 0;  // 0 sine sweep, 1 noise, 2 buzz
+        int type = 0;  // 0 sine sweep, 1 noise, 2 buzz, 3 vibrato wail
         double phase = 0.0;
         float t = 0.0f, delay = 0.0f, dur = 0.1f, f0 = 440.0f, f1 = 440.0f, gain = 0.1f, pan = 0.0f;
         bool active = true;

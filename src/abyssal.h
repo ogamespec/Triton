@@ -25,8 +25,15 @@ constexpr int ABYSSAL_CHUNK_COLS = (ABYSSAL_WORLD_SIZE + ABYSSAL_CHUNK - 1) / AB
 
 // «Мёртвая равнина»: пепельно-синий ил, базальт с тускло-бирюзовыми жилами.
 Palette abyssalPalette();
+// «Перелом ковчегов»: тёмная сталь, панели и рёбра разбитых ковчегов-семян.
+Palette arkPalette();
 
 enum class LandmarkKind : uint8_t { Cave = 0, Ark };
+
+// Specialisation of a landmark: what makes this cave or seed-ark worth the
+// swim. It shapes the loot, hazards and the name shown on the map.
+enum class CaveFlavor : uint8_t { Crystal = 0, Aquifer, Relic, Hatchery, Forge, Count };
+enum class ArkFlavor : uint8_t { Archive = 0, Armory, Incubator, Reactor, Count };
 
 struct Landmark {
     int wx = 0, wy = 0;  // world coords of the main entrance
@@ -41,6 +48,10 @@ struct AbyssalSpawn {
     int wx = 0, wy = 0;
     int rx = -1, ry = -1;
     bool boss = false;
+    // Stable identity of this spawn within the world: the same region and roll
+    // always yields the same key, so a dive never double-spawns a school or a
+    // defeated boss when the scroll window shifts.
+    uint64_t key = 0;
 };
 
 class AbyssalWorld {
@@ -70,6 +81,10 @@ public:
     bool discovered(int rx, int ry) const;
     void markArkCleared(int rx, int ry);
     bool arkCleared(int rx, int ry) const;
+    // Every landmark has a specialisation that shapes its loot and hazards.
+    // The name and the one-line hint are shown by the echo and on the map.
+    const char* landmarkName(int rx, int ry) const;
+    const char* landmarkHint(int rx, int ry) const;
 
     int visitedChunks() const { return static_cast<int>(chunks_.size()); }
     int totalChunks() const { return ABYSSAL_CHUNK_COLS * ABYSSAL_CHUNK_COLS; }
@@ -103,10 +118,13 @@ private:
         // the diver's refuge from the apex predator (per the design sheet).
         Vec2i massifC{0, 0};
         int massifRX = 0, massifRY = 0;  // 0 = no shelter in this region
+        uint8_t flavor = 0;              // CaveFlavor or ArkFlavor
     };
 
     uint64_t regionSalt(int rx, int ry, uint64_t salt) const;
     RegionKind regionKind(int rx, int ry) const;
+    CaveFlavor caveFlavor(int rx, int ry) const;
+    ArkFlavor arkFlavor(int rx, int ry) const;
     const RegionData& regionData(int rx, int ry) const;
     void generatePlain(RegionData& out, int rx, int ry) const;
     void generateCave(RegionData& out, int rx, int ry) const;

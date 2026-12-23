@@ -656,6 +656,7 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
                 dispatchAction(ACT_HUB_DIVE);
             else if (sc == SDL_SCANCODE_A) dispatchAction(ACT_HUB_ARCHIVE);
             else if (sc == SDL_SCANCODE_I) dispatchAction(ACT_HUB_ARMORY);
+            else if (sc == SDL_SCANCODE_T) dispatchAction(ACT_HUB_ARTIFACTS);
             else if (sc == SDL_SCANCODE_R) dispatchAction(ACT_HUB_REPAIR);
             else if (sc == SDL_SCANCODE_ESCAPE) dispatchAction(ACT_HUB_MENU);
             else if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT) {
@@ -737,6 +738,16 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
                 const int count = static_cast<int>(shuttleDefs().size());
                 int next = (hubShuttle_ + (sc == SDL_SCANCODE_LEFT ? -1 : 1) + count) % count;
                 dispatchAction(ACT_ARMORY_SHUTTLE + next);
+            }
+            break;
+        }
+        case Screen::Artifacts: {
+            if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE) {
+                dispatchAction(ACT_ARTIFACTS_BACK);
+            } else if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT) {
+                const int count = static_cast<int>(shuttleDefs().size());
+                int next = (hubShuttle_ + (sc == SDL_SCANCODE_LEFT ? -1 : 1) + count) % count;
+                dispatchAction(ACT_ARTIFACTS_SHUTTLE + next);
             }
             break;
         }
@@ -1022,6 +1033,10 @@ void App::doInteract() {
 void App::afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSector, int prevOxygen) {
     (void)prevKills;
     if (screen_ != Screen::Play) return;
+    if (game.mawHowlEvents > 0) {
+        audio_.play(Sfx::MawHowl, 1.0f);
+        game.mawHowlEvents = 0;
+    }
     if (game.requestLore) {
         overlay_ = Overlay::Lore;
         loreModalIndex_ = game.targetLoreIndex;
@@ -1695,6 +1710,18 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
             sd.note += fmt(" Новый режим станции: %s.", stationTierName(afterTier));
         }
     }
+    int foundArtifacts = 0;
+    for (bool found : game.artifactsFound) foundArtifacts += found ? 1 : 0;
+    if (stationAfter > 0) {
+        const bool successfulRun = kind != SummaryKind::Death && kind != SummaryKind::StationLost;
+        if (successfulRun) {
+            // Only a successful extraction carries the run's artifacts home.
+            commitPendingArtifacts(profile_, game.artifactsFound);
+            if (foundArtifacts > 0) sd.note += fmt(" Артефакты в коллекцию: %d.", foundArtifacts);
+        } else if (foundArtifacts > 0) {
+            sd.note += fmt(" Найденные артефакты потеряны: %d.", foundArtifacts);
+        }
+    }
     summary_ = sd;
     game.inRun = false;
     overlay_ = Overlay::None;
@@ -1783,6 +1810,74 @@ void App::dispatchAction(int action) {
         audio_.play(Sfx::Confirm, 0.9f);
         setHubToast(fmt("%s · %s: на складе %d.", selectedDef.name.c_str(), def.name.c_str(),
                         profile_.items[static_cast<size_t>(sh)][static_cast<size_t>(id)]));
+        return;
+    }
+    if (action >= ACT_ARTIFACTS_SHUTTLE && action < ACT_ARTIFACTS_SHUTTLE + SHUTTLE_COUNT) {
+        if (screen_ == Screen::Artifacts) {
+            hubShuttle_ = action - ACT_ARTIFACTS_SHUTTLE;
+            audio_.play(Sfx::UiMove);
+        }
+        return;
+    }
+    if (action >= ACT_ARTIFACTS_EQUIP && action < ACT_ARTIFACTS_EQUIP + ARTIFACT_COUNT) {
+        if (screen_ != Screen::Artifacts) return;
+        const int sh = clampInt(hubShuttle_, 0, static_cast<int>(shuttleDefs().size()) - 1);
+        const ShuttleDef& selectedDef = shuttleDefs()[static_cast<size_t>(sh)];
+        if (!shuttleUnlocked(profile_, sh)) {
+            audio_.play(Sfx::Error, 0.7f);
+            setHubToast(fmt("%s закрыт: %s (%s).", selectedDef.name.c_str(), selectedDef.unlockDesc.c_str(),
+                            shuttleUnlockProgressText(profile_, sh).c_str()),
+                        pal::Amber);
+            return;
+        }
+        const int id = action - ACT_ARTIFACTS_EQUIP;
+        if (id < 0 || id >= ARTIFACT_COUNT || !profile_.artifacts[static_cast<size_t>(id)]) {
+            audio_.play(Sfx::Error, 0.7f);
+            setHubToast(tr("Этот артефакт ещё не найден."), pal::Amber);
+            return;
+        }
+        auto& slots = profile_.artifactSlots[static_cast<size_t>(sh)];
+        const int stored = id + 1;
+        for (int slot = 0; slot < ARTIFACT_SLOTS; ++slot) {
+            if (slots[static_cast<size_t>(slot)] == stored) {
+                slots[static_cast<size_t>(slot)] = 0;
+                sanitizeArtifactLoadout(profile_);
+                if (!options_.noSave) saveProfile(profile_, savePath_);
+                audio_.play(Sfx::UiClick, 0.7f);
+                setHubToast(fmt("%s снят с «%s».", artifactDefs()[static_cast<size_t>(id)].name.c_str(),
+                                selectedDef.name.c_str()),
+                            pal::Cyan);
+                return;
+            }
+        }
+        for (int slot = 0; slot < ARTIFACT_SLOTS; ++slot) {
+            if (slots[static_cast<size_t>(slot)] == 0) {
+                slots[static_cast<size_t>(slot)] = stored;
+                if (!options_.noSave) saveProfile(profile_, savePath_);
+                audio_.play(Sfx::Confirm, 0.9f);
+                setHubToast(fmt("%s экипирован на «%s» (слот %d).",
+                                artifactDefs()[static_cast<size_t>(id)].name.c_str(), selectedDef.name.c_str(),
+                                slot + 1),
+                            pal::Green);
+                return;
+            }
+        }
+        audio_.play(Sfx::Error, 0.7f);
+        setHubToast(tr("Все три слота заняты — снимите один артефакт."), pal::Amber);
+        return;
+    }
+    if (action >= ACT_ARTIFACTS_SLOT && action < ACT_ARTIFACTS_SLOT + ARTIFACT_SLOTS) {
+        if (screen_ != Screen::Artifacts) return;
+        const int sh = clampInt(hubShuttle_, 0, static_cast<int>(shuttleDefs().size()) - 1);
+        const int slot = action - ACT_ARTIFACTS_SLOT;
+        if (slot < 0 || slot >= ARTIFACT_SLOTS) return;
+        int& stored = profile_.artifactSlots[static_cast<size_t>(sh)][static_cast<size_t>(slot)];
+        if (stored <= 0) return;
+        stored = 0;
+        sanitizeArtifactLoadout(profile_);
+        if (!options_.noSave) saveProfile(profile_, savePath_);
+        audio_.play(Sfx::UiClick, 0.7f);
+        setHubToast(fmt("Слот %d освобождён.", slot + 1), pal::Cyan);
         return;
     }
     if (action >= ACT_HUB_UPGRADE && action < ACT_HUB_UPGRADE + U_COUNT) {
@@ -1940,6 +2035,19 @@ void App::dispatchAction(int action) {
             if (screen_ == Screen::Hub) {
                 audio_.play(Sfx::UiClick);
                 setScreen(Screen::Armory);
+            }
+            break;
+        case ACT_HUB_ARTIFACTS:
+            if (screen_ == Screen::Hub) {
+                audio_.play(Sfx::UiClick);
+                hubShuttle_ = clampInt(hubShuttle_, 0, static_cast<int>(shuttleDefs().size()) - 1);
+                setScreen(Screen::Artifacts);
+            }
+            break;
+        case ACT_ARTIFACTS_BACK:
+            if (screen_ == Screen::Artifacts) {
+                audio_.play(Sfx::UiClick);
+                setScreen(Screen::Hub);
             }
             break;
         case ACT_ARMORY_BACK:

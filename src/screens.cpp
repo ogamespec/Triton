@@ -177,6 +177,7 @@ void App::drawCurrent() {
         case Screen::Contracts: drawContracts(); break;
         case Screen::Abyssal: drawAbyssal(); break;
         case Screen::Armory: drawArmory(); break;
+        case Screen::Artifacts: drawArtifacts(); break;
     }
 }
 
@@ -727,7 +728,8 @@ void App::drawHub() {
         while (fs > 11 && gfx_.textWidth(FontId::Pixel, fs, hubToast_) > 470.0f) --fs;
         gfx_.text(FontId::Pixel, fs, 808, 128, hubToastColor_, hubToast_, TextAlign::Right);
     } else {
-        gfx_.text(FontId::Pixel, 15, 808, 128, pal::TextMuted, "1–7 — ПОКУПКА · I — СКЛАД · R — РЕМОНТ · ←→ — ЧЕЛНОК",
+        gfx_.text(FontId::Pixel, 15, 808, 128, pal::TextMuted,
+                  "1–7 — ПОКУПКА · I — СКЛАД · T — АРТЕФАКТЫ · R — РЕМОНТ · ←→ — ЧЕЛНОК",
                   TextAlign::Right);
     }
 
@@ -934,9 +936,10 @@ void App::drawHub() {
     }
 
     gfx_.button(Rect{824, 500, 408, 54}, "НОВОЕ ПОГРУЖЕНИЕ [Enter]", ACT_HUB_DIVE, ButtonStyle::Primary, true, 22);
-    gfx_.button(Rect{824, 562, 128, 44}, "АРХИВ [A]", ACT_HUB_ARCHIVE, ButtonStyle::Ghost, true, 17);
-    gfx_.button(Rect{956, 562, 128, 44}, "СКЛАД [I]", ACT_HUB_ARMORY, ButtonStyle::Ghost, true, 17);
-    gfx_.button(Rect{1088, 562, 144, 44}, "В МЕНЮ [Esc]", ACT_HUB_MENU, ButtonStyle::Ghost, true, 17);
+    gfx_.button(Rect{824, 562, 98, 44}, "АРХИВ [A]", ACT_HUB_ARCHIVE, ButtonStyle::Ghost, true, 14);
+    gfx_.button(Rect{927, 562, 98, 44}, "СКЛАД [I]", ACT_HUB_ARMORY, ButtonStyle::Ghost, true, 14);
+    gfx_.button(Rect{1030, 562, 98, 44}, "АРТЕФАКТЫ [T]", ACT_HUB_ARTIFACTS, ButtonStyle::Ghost, true, 14);
+    gfx_.button(Rect{1133, 562, 99, 44}, "В МЕНЮ [Esc]", ACT_HUB_MENU, ButtonStyle::Ghost, true, 14);
     gfx_.text(FontId::Pixel, 16, 1232, 612, pal::TextMuted, "F10 — ЗВУК · F11 — ПОЛНЫЙ ЭКРАН", TextAlign::Right);
 
     Rect tip{824, 630, 408, 66};
@@ -944,7 +947,7 @@ void App::drawHub() {
     gfx_.text(FontId::Pixel, 18, tip.x + 14, tip.y + 7, pal::Cyan, "СОВЕТ");
     gfx_.textWrapped(FontId::Regular, 15, tip.x + 14, tip.y + 28, tip.w - 28, pal::TextDim,
                      "Улучшения и запас модулей покупаются отдельно для каждого челнока. Клавиша [I] открывает склад "
-                     "снаряжения.",
+                     "снаряжения, [T] — коллекцию древних артефактов.",
                      2.0f);
 
 }
@@ -1080,6 +1083,161 @@ void App::drawArmory() {
 }
 
 // ---------------------------------------------------------------------------
+// Ancient artifact collection and loadout
+// ---------------------------------------------------------------------------
+
+void App::drawArtifacts() {
+    gfx_.drawBackground(gfx_.stationBg(), 0.32f);
+    gfx_.gradientRect(Rect{0, 0, SCREEN_W, 128}, rgba(2, 8, 14, 235), rgba(2, 8, 14, 70), false);
+    gfx_.gradientRect(Rect{0, 0, 800, SCREEN_H}, rgba(2, 8, 14, 100), rgba(2, 8, 14, 0), true);
+    drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.45f, 0.75f);
+    gfx_.vignette(0.35f);
+
+    gfx_.text(FontId::Bold, 40, 48, 23, pal::White, tr("АРТЕФАКТЫ ДРЕВНИХ"), TextAlign::Left, true);
+    gfx_.text(FontId::Pixel, 21, 50, 74, pal::Cyan,
+              tr("КОЛЛЕКЦИЯ И СНАРЯЖЕНИЕ // ТРИ СЛОТА НА КАЖДЫЙ ЧЕЛНОК"));
+    gfx_.text(FontId::Bold, 50, 1232, 15, pal::CyanBright, fmt("%d", profile_.bank), TextAlign::Right, true);
+    gfx_.text(FontId::Pixel, 17, 1232, 76, pal::TextDim, tr("ТРИТИЙ НА СКЛАДЕ"), TextAlign::Right);
+    gfx_.fillRect(Rect{48, 108, 1184, 1}, withAlpha(pal::Border, 200));
+
+    const int artSh = clampInt(hubShuttle_, 0, static_cast<int>(shuttleDefs().size()) - 1);
+    const ShuttleDef& artDef = shuttleDefs()[static_cast<size_t>(artSh)];
+    const bool artUnlocked = shuttleUnlocked(profile_, artSh);
+    const auto& defs = artifactDefs();
+
+    // Shuttle tabs: each hull has its own three artifact slots.
+    const float tabX = 48.0f, tabY = 150.0f, tabW = 146.0f, tabH = 44.0f, tabGap = 7.5f;
+    for (int i = 0; i < static_cast<int>(shuttleDefs().size()); ++i) {
+        const ShuttleDef& sh = shuttleDefs()[static_cast<size_t>(i)];
+        const bool locked = !shuttleUnlocked(profile_, i);
+        const bool sel = (i == artSh);
+        Rect r{tabX + i * (tabW + tabGap), tabY, tabW, tabH};
+        const bool hover = gfx_.mouseIn(r);
+        gfx_.fillRect(r, sel ? rgba(9, 36, 46, 246)
+                             : (locked ? rgba(4, 12, 18, 225)
+                                       : (hover ? pal::PanelHi : rgba(6, 21, 30, 232))));
+        gfx_.rectOutline(r, sel ? (locked ? pal::BorderHi : sh.accent) : (hover ? pal::BorderHi : pal::Border),
+                         sel ? 2.0f : 1.0f);
+        gfx_.fillRect(Rect{r.x, r.y, r.w, 3}, locked ? pal::TextMuted : (sel ? sh.accent : pal::Teal));
+        gfx_.text(FontId::Pixel, 19, r.x + 10, r.y + 6, locked ? pal::TextMuted : (sel ? pal::White : pal::Text),
+                  sh.name);
+        int equipped = 0;
+        for (int slot = 0; slot < ARTIFACT_SLOTS; ++slot)
+            if (profile_.artifactSlots[static_cast<size_t>(i)][static_cast<size_t>(slot)] > 0) ++equipped;
+        gfx_.text(FontId::Pixel, 14, r.x + 10, r.y + 26, locked ? pal::Amber : (sel ? sh.accent : pal::TextDim),
+                  locked ? tr("ЗАКРЫТ") : fmt("%s %d / %d", tr("СЛОТЫ").c_str(), equipped, ARTIFACT_SLOTS));
+        if (locked) gfx_.sprite(SpriteId::IconLock, r.x + r.w - 24.0f, r.y + 8.0f, 0.8f, pal::TextMuted);
+        gfx_.hitRegion(r, ACT_ARTIFACTS_SHUTTLE + i, true);
+    }
+    gfx_.text(FontId::Pixel, 18, 1232, 152, pal::TextDim, fmt("%s %d / %d", tr("СОБРАНО").c_str(),
+                                                              countOwnedArtifacts(profile_), ARTIFACT_COUNT),
+              TextAlign::Right);
+    gfx_.text(FontId::Pixel, 16, 1232, 172, pal::TextMuted,
+              tr("ДОБЫВАЕТСЯ С БОССОВ И ЭЛИТНОЙ ФАУНЫ"), TextAlign::Right);
+
+    // Equipped slots of the selected shuttle.
+    Rect slotsPanel{48, 202, 1184, 76};
+    gfx_.panel(slotsPanel, rgba(5, 18, 27, 232), pal::Border, true);
+    gfx_.fillRect(Rect{slotsPanel.x, slotsPanel.y, 4, slotsPanel.h}, artUnlocked ? artDef.accent : pal::TextMuted);
+    gfx_.text(FontId::Pixel, 17, slotsPanel.x + 16, slotsPanel.y + 6, artDef.accent,
+              fmt("%s «%s» // ЛКМ ПО СЛОТУ — СНЯТЬ", tr("СНАРЯЖЕНИЕ").c_str(), artDef.name.c_str()));
+    if (!artUnlocked) {
+        gfx_.text(FontId::Pixel, 16, slotsPanel.x + 16, slotsPanel.y + 38, pal::Amber,
+                  fmt("%s: %s", tr("ЧЕЛНОК ЗАКРЫТ").c_str(), artDef.unlockDesc.c_str()));
+    }
+    for (int slot = 0; slot < ARTIFACT_SLOTS; ++slot) {
+        Rect r{slotsPanel.x + 14.0f + slot * 386.0f, slotsPanel.y + 26, 374, 44};
+        const int stored = profile_.artifactSlots[static_cast<size_t>(artSh)][static_cast<size_t>(slot)];
+        const bool has = stored > 0 && stored - 1 >= 0 && stored - 1 < ARTIFACT_COUNT;
+        const bool hover = gfx_.mouseIn(r) && artUnlocked && has;
+        gfx_.fillRect(r, hover ? pal::PanelHi : rgba(4, 14, 21, 236));
+        gfx_.rectOutline(r, hover ? pal::BorderHi : pal::Border, 1.0f);
+        gfx_.text(FontId::Pixel, 12, r.x + 6, r.y + 3, pal::TextMuted, fmt("%s %d", tr("СЛОТ").c_str(), slot + 1));
+        if (has) {
+            const int id = stored - 1;
+            const ArtifactDef& ad = defs[static_cast<size_t>(id)];
+            gfx_.sprite(artifactSpriteId(id), r.x + 36, r.y + 6, 1.0f, Color{255, 255, 255, 255});
+            gfx_.text(FontId::Pixel, 14, r.x + 76, r.y + 9, ad.color, ad.name);
+            gfx_.text(FontId::Pixel, 11, r.x + 76, r.y + 27, pal::TextMuted, tr("ЛКМ — СНЯТЬ"));
+            gfx_.hitRegion(r, ACT_ARTIFACTS_SLOT + slot, artUnlocked);
+        } else {
+            gfx_.text(FontId::Pixel, 14, r.x + 76, r.y + 14, pal::TextMuted, tr("ПУСТО"));
+        }
+    }
+
+    // The collection grid: eight columns, four rows.
+    const float gridX = 48.0f, gridY = 286.0f, cardW = 141.0f, cardH = 68.0f, gapX = 8.0f, gapY = 6.0f;
+    const ArtifactDef* detail = nullptr;
+    bool detailOwned = false;
+    auto equippedSlotFor = [&](int id) {
+        for (int slot = 0; slot < ARTIFACT_SLOTS; ++slot)
+            if (profile_.artifactSlots[static_cast<size_t>(artSh)][static_cast<size_t>(slot)] == id + 1) return slot + 1;
+        return 0;
+    };
+    for (int i = 0; i < ARTIFACT_COUNT; ++i) {
+        const int col = i % 8, row = i / 8;
+        Rect card{gridX + col * (cardW + gapX), gridY + row * (cardH + gapY), cardW, cardH};
+        const ArtifactDef& ad = defs[static_cast<size_t>(i)];
+        const bool owned = profile_.artifacts[static_cast<size_t>(i)];
+        const int equippedSlot = equippedSlotFor(i);
+        const bool equipped = equippedSlot > 0;
+        const bool hover = gfx_.mouseIn(card);
+        if (hover) {
+            detail = &ad;
+            detailOwned = owned;
+        }
+        const bool canClick = owned && artUnlocked;
+        gfx_.fillRect(card, hover && canClick ? rgba(10, 34, 44, 242)
+                                               : (owned ? rgba(5, 18, 27, 235) : rgba(3, 10, 16, 225)));
+        gfx_.rectOutline(card, equipped ? pal::Green : (hover && canClick ? pal::BorderHi : pal::Border), equipped ? 2.0f : 1.0f);
+        gfx_.fillRect(Rect{card.x, card.y, card.w, 2}, owned ? ad.color : pal::Border);
+        gfx_.glow(card.cx(), card.y + 22, 34.0f, withAlpha(owned ? ad.color : pal::TextMuted, owned ? 34 : 10), 1.0f);
+        gfx_.sprite(artifactSpriteId(i), card.cx() - 16, card.y + 3, 1.0f,
+                    owned ? Color{255, 255, 255, 255} : rgba(80, 100, 110, 255), owned ? 255 : 150);
+        const std::string label = owned ? ad.name : tr("НЕ НАЙДЕН");
+        int fs = 12;
+        while (fs > 8 && gfx_.textWidth(FontId::Pixel, fs, label) > card.w - 8) --fs;
+        gfx_.text(FontId::Pixel, fs, card.cx(), card.y + 38, owned ? (equipped ? pal::Green : pal::Text) : pal::TextMuted,
+                  label, TextAlign::Center);
+        if (equipped)
+            gfx_.text(FontId::Pixel, 10, card.cx(), card.y + 53, pal::Green, fmt("%s %d", tr("СЛОТ").c_str(), equippedSlot),
+                      TextAlign::Center);
+        else if (owned)
+            gfx_.text(FontId::Pixel, 10, card.cx(), card.y + 53, pal::TextMuted, tr("ЛКМ — НАДЕТЬ"),
+                      TextAlign::Center);
+        gfx_.hitRegion(card, ACT_ARTIFACTS_EQUIP + i, canClick);
+    }
+
+    // Detail/help panel and back button.
+    std::string infoText;
+    Color infoColor = pal::TextDim;
+    if (detail) {
+        if (!detailOwned) {
+            infoText = tr("Артефакт ещё не найден. Боссы и элитная фауна иногда оставляют их после себя.");
+            infoColor = pal::TextMuted;
+        } else {
+            infoText = fmt("%s — %s", detail->name.c_str(), detail->desc.c_str());
+            infoColor = pal::Text;
+        }
+    } else {
+        infoText = tr("ЛКМ по найденному артефакту — экипировать или снять его. На каждый челнок можно надеть три "
+                      "артефакта; эффекты складываются. Добываются с боссов и элитной фауны.");
+    }
+    Rect info{284, 642, 948, 56};
+    gfx_.panel(info, rgba(5, 18, 27, 224), pal::Border, false);
+    gfx_.fillRect(Rect{info.x, info.y, 3, info.h}, artUnlocked ? artDef.accent : pal::TextMuted);
+    gfx_.textWrapped(FontId::Regular, 15, info.x + 16, info.y + 9, info.w - 32, infoColor, infoText, 2.0f);
+    gfx_.button(Rect{48, 646, 220, 44}, tr("НАЗАД [Esc]"), ACT_ARTIFACTS_BACK, ButtonStyle::Ghost, true, 20);
+    if (hubToastTime_ > 0.0f && !hubToast_.empty()) {
+        float tw = gfx_.textWidth(FontId::Pixel, 19, hubToast_) + 32.0f;
+        Rect trRect{640 - tw * 0.5f, 120, tw, 30};
+        gfx_.fillRect(trRect, rgba(8, 38, 46, 245));
+        gfx_.rectOutline(trRect, pal::BorderHi, 1.0f);
+        gfx_.text(FontId::Pixel, 19, trRect.cx(), trRect.y + 5, hubToastColor_, hubToast_, TextAlign::Center, true);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Transport company contract board
 // ---------------------------------------------------------------------------
 
@@ -1196,8 +1354,8 @@ void App::drawContracts() {
 // ---------------------------------------------------------------------------
 
 void App::drawAbyssal() {
-    gfx_.drawBackground(gfx_.titleBg(), 0.55f);
-    gfx_.backdrop(0.3f);
+    gfx_.drawBackground(gfx_.abyssalBg(), 0.42f);
+    gfx_.backdrop(0.22f);
     drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.5f, 0.8f);
     gfx_.vignette(0.45f);
 
@@ -1205,28 +1363,39 @@ void App::drawAbyssal() {
     gfx_.text(FontId::Pixel, 22, 50, 84, pal::TextDim, "ЗАКРЫТАЯ АКВАТОРИЯ // МЁРТВАЯ РАВНИНА");
     gfx_.fillRect(Rect{48, 120, 1184, 1}, withAlpha(pal::Border, 200));
 
-    // --- Left: the owner of the plain. --------------------------------------
+    // --- Left: what waits on the plain (art from the design sheets). --------
     Rect art{48, 140, 460, 430};
     gfx_.panel(art, rgba(3, 10, 17, 235), pal::Border, true);
-    gfx_.glow(art.cx(), art.cy() - 20, 190.0f, withAlpha(rgba(83, 214, 196), 30), 1.0f);
-    const float mawScale = 2.6f;
-    const float mw = gfx_.spriteW(SpriteId::AbyssMaw) * mawScale;
-    gfx_.spriteAnchored(SpriteId::AbyssMaw, art.cx(), art.y + art.h - 96.0f, mawScale, pal::White, 255);
-    gfx_.text(FontId::Pixel, 19, art.cx(), art.y + art.h - 58, pal::Amber, "АБИССАЛЬНЫЙ ЧЕРВЬ", TextAlign::Center);
-    gfx_.text(FontId::Pixel, 15, art.cx(), art.y + art.h - 34, pal::TextMuted,
-              "8×8 КЛЕТОК · ЗАРЫВАЕТСЯ И ВЫНЫРИВАЕТ · ЗОВЁТ СТАИ", TextAlign::Center);
+    gfx_.glow(art.cx(), art.cy(), 190.0f, withAlpha(rgba(83, 214, 196), 28), 1.0f);
+    gfx_.text(FontId::Pixel, 18, art.x + 16, art.y + 10, pal::Cyan, "ПЕЩЕРЫ И КОВЧЕГИ-СЕМЕНА");
+    Rect caveRect{art.x + 16, art.y + 38, 428, 180};
+    Rect arkRect{art.x + 16, art.y + 226, 428, 180};
+    gfx_.drawTexture(gfx_.abyssalCave(), caveRect);
+    gfx_.drawTexture(gfx_.abyssalArk(), arkRect);
+    gfx_.rectOutline(caveRect, withAlpha(pal::Cyan, 150), 1.0f);
+    gfx_.rectOutline(arkRect, withAlpha(pal::Amber, 150), 1.0f);
+    gfx_.fillRect(Rect{caveRect.x, caveRect.bottom() - 24, caveRect.w, 24}, rgba(3, 10, 17, 205));
+    gfx_.fillRect(Rect{arkRect.x, arkRect.bottom() - 24, arkRect.w, 24}, rgba(3, 10, 17, 205));
+    gfx_.text(FontId::Pixel, 15, caveRect.x + 10, caveRect.bottom() - 21, pal::Cyan,
+              "5 ТИПОВ · У КАЖДОЙ ПЕЩЕРЫ СВОЯ ДОБЫЧА");
+    gfx_.text(FontId::Pixel, 15, arkRect.x + 10, arkRect.bottom() - 21, pal::Amber,
+              "4 ТИПА · АРХИВЫ, АРСЕНАЛЫ, ИНКУБАТОРЫ, РЕАКТОРЫ");
 
     // --- Right: mission brief. ----------------------------------------------
     Rect brief{528, 140, 704, 430};
-    gfx_.panel(brief, rgba(4, 15, 23, 234), pal::Border, true);
+    gfx_.drawTexture(gfx_.abyssalSchool(), brief);
+    gfx_.panel(brief, rgba(4, 15, 23, 212), pal::Border, true);
     float by = brief.y + 14;
-    gfx_.textWrapped(FontId::Regular, 19, brief.x + 20, by, brief.w - 40, pal::Text,
-                     tr("За границами карт «Каллисто-II» лежит мёртвая равнина: открытый ил, пещеры в базальте "
-                        "и разбитые ковчеги-семена И'Тарров с боссами-внутри. Высадка каждый раз в случайной "
-                        "точке; открытые области сохраняются между заплывами, а ресурсы не восстанавливаются. "
-                        "На равнине ходят огромные стаи зубаток и то, что крупнее челнока."),
-                     3.0f);
-    by += 128;
+    float briefH = gfx_.textWrapped(
+        FontId::Regular, 19, brief.x + 20, by, brief.w - 40, pal::Text,
+        tr("За границами карт «Каллисто-II» лежит мёртвая равнина: открытый ил, пещеры в базальте и разбитые "
+           "ковчеги-семена И'Тарров с боссами внутри. У каждой пещеры и каждого ковчега своя специализация: "
+           "кристальные гроты, затопленные водоносы, реликварии, гнёздовья и термальные кузни; ковчеги — "
+           "архивы, арсеналы, инкубаторы и реакторы. Внутри — редкие осколки, терминалы, кислород и тритий. "
+           "С боссов и элитной фауны падают древние артефакты: до трёх можно экипировать в доке [T]. "
+           "Эхо назовёт ориентир, а карта [M] покажет его тип и расстояние."),
+        3.0f);
+    by += briefH + 12.0f;
     gfx_.fillRect(Rect{brief.x + 20, by, brief.w - 40, 1}, withAlpha(pal::Border, 160));
     by += 12;
     const int foundArks = abyssalWorld_.discoveredCount(LandmarkKind::Ark);
@@ -1252,7 +1421,8 @@ void App::drawAbyssal() {
     gfx_.textWrapped(FontId::Pixel, 16, brief.x + 20, by, brief.w - 40, pal::TextDim,
                      tr("Сонар [G] и время от времени само гидроэхо подсказывают направление к ковчегам и "
                         "пещерам. Кислород — таймер заплыва: ищите баллоны и воздушные карманы. Всплытие — "
-                        "через меню паузы [Esc], сохраняется 70% трития. Червь слышит вас всегда."),
+                        "через меню паузы [Esc], сохраняется 70% трития. Червь не любит тесноту: пещеры и "
+                        "ковчеги — убежище."),
                      2.0f);
 
     // --- Buttons. ------------------------------------------------------------
@@ -1501,29 +1671,101 @@ void App::drawAbyssalMinimap(const Rect& area, bool detailed) {
     const Level& lv = game.level;
     if (lv.w <= 0 || lv.h <= 0 || !abyssalWorld_.valid()) return;
     Rect inner = area.inset(6);
+    const int pwx = lv.originX + game.player.x, pwy = lv.originY + game.player.y;
+    struct DiscoveredMark {
+        uint64_t key = 0;
+        Vec2i pos{0, 0};
+        int rx = 0, ry = 0;
+        bool ark = false;
+        bool cleared = false;
+        int dist = 0;
+    };
+    std::vector<DiscoveredMark> marks;
+    for (const auto& lm : abyssalWorld_.discoveredLandmarks()) {
+        DiscoveredMark m;
+        m.key = lm.first;
+        m.pos = lm.second;
+        m.rx = static_cast<int>(lm.first >> 16);
+        m.ry = static_cast<int>(lm.first & 0xffff);
+        m.ark = abyssalWorld_.discoveredKind(lm.first) == LandmarkKind::Ark;
+        m.cleared = abyssalWorld_.arkCleared(m.rx, m.ry);
+        m.dist = std::abs(m.pos.x - pwx) + std::abs(m.pos.y - pwy);
+        marks.push_back(m);
+    }
+    std::sort(marks.begin(), marks.end(), [](const DiscoveredMark& a, const DiscoveredMark& b) {
+        if (a.dist != b.dist) return a.dist < b.dist;
+        return a.key < b.key;
+    });
+    auto drawDiamond = [&](float cx, float cy, float radius, Color c) {
+        const int r = static_cast<int>(std::ceil(radius));
+        for (int dy = -r; dy <= r; ++dy) {
+            const float half = radius - std::abs(static_cast<float>(dy));
+            if (half <= 0.0f) continue;
+            gfx_.fillRect(Rect{cx - half, cy + dy, half * 2.0f, 1.0f}, c);
+        }
+    };
+    auto drawMarker = [&](float x, float y, bool isArk, Color c) {
+        gfx_.glow(x, y, 16.0f, withAlpha(c, 85), 1.0f);
+        if (isArk) {
+            drawDiamond(x, y, 8.0f, rgba(3, 11, 18, 245));
+            drawDiamond(x, y, 6.4f, c);
+            drawDiamond(x - 1.0f, y - 1.0f, 2.2f, withAlpha(pal::White, 150));
+        } else {
+            gfx_.circle(x, y, 7.0f, rgba(3, 11, 18, 245));
+            gfx_.circle(x, y, 5.4f, c);
+            gfx_.circle(x - 1.3f, y - 1.3f, 1.6f, withAlpha(pal::White, 150));
+        }
+    };
     gfx_.pushClip(inner);
     if (!detailed) {
-        // Sidebar: the scroll window, one cell per 4×4 tiles.
-        constexpr int step = 4;
-        const int cols = (lv.w + step - 1) / step, rows = (lv.h + step - 1) / step;
+        // Sidebar: a zoomed local slice around the diver, one cell per 2×2
+        // tiles. Showing the whole 256×192 window made the diver's starting FOV
+        // a few pixels wide; a 96×72 slice is compact but actually readable.
+        constexpr int step = 2;
+        const int viewW = std::min(lv.w, 96), viewH = std::min(lv.h, 72);
+        const int viewX = clampInt(game.player.x - viewW / 2, 0, std::max(0, lv.w - viewW));
+        const int viewY = clampInt(game.player.y - viewH / 2, 0, std::max(0, lv.h - viewH));
+        const int cols = (viewW + step - 1) / step, rows = (viewH + step - 1) / step;
         float cell = std::min(inner.w / cols, inner.h / rows);
         if (cell < 2.0f) cell = 2.0f;
         const float ox = std::floor(inner.x + (inner.w - cols * cell) * 0.5f);
         const float oy = std::floor(inner.y + (inner.h - rows * cell) * 0.5f);
         for (int by = 0; by < rows; ++by) {
             for (int bx = 0; bx < cols; ++bx) {
-                const int sx = std::min(bx * step + step / 2, lv.w - 1);
-                const int sy = std::min(by * step + step / 2, lv.h - 1);
-                const Tile& t = lv.at(sx, sy);
-                if (!t.known() && !t.visible()) continue;
-                Color c = rgba(20, 52, 64, 255);
-                switch (t.type) {
-                    case TileType::Wall: c = rgba(24, 46, 60, 255); break;
-                    case TileType::Floor: c = t.visible() ? rgba(34, 88, 98, 255) : rgba(21, 56, 68, 255); break;
-                    case TileType::Water: c = rgba(20, 74, 120, 255); break;
-                    case TileType::Acid: c = rgba(79, 160, 72, 255); break;
-                    default: break;
+                // Sample the whole 4×4 block: a single central sample can miss
+                // the diver's narrow starting FOV and leave the sidebar blank.
+                int visFloor = 0, knownFloor = 0, visWall = 0, knownWall = 0;
+                int water = 0, acid = 0;
+                for (int dy = 0; dy < step; ++dy) {
+                    for (int dx = 0; dx < step; ++dx) {
+                        const int sx = viewX + std::min(bx * step + dx, viewW - 1);
+                        const int sy = viewY + std::min(by * step + dy, viewH - 1);
+                        const Tile& t = lv.at(sx, sy);
+                        if (!t.known() && !t.visible()) continue;
+                        const bool vis = t.visible();
+                        switch (t.type) {
+                            case TileType::Floor:
+                                if (vis) ++visFloor;
+                                else ++knownFloor;
+                                break;
+                            case TileType::Wall:
+                                if (vis) ++visWall;
+                                else ++knownWall;
+                                break;
+                            case TileType::Water: ++water; break;
+                            case TileType::Acid: ++acid; break;
+                            default: break;
+                        }
+                    }
                 }
+                Color c;
+                if (acid > 0) c = rgba(79, 160, 72, 255);
+                else if (water > 0) c = rgba(20, 74, 120, 255);
+                else if (visFloor > 0) c = rgba(34, 88, 98, 255);
+                else if (knownFloor > 0) c = rgba(21, 56, 68, 255);
+                else if (visWall > 0) c = rgba(24, 46, 60, 255);
+                else if (knownWall > 0) c = rgba(18, 38, 50, 255);
+                else continue;
                 gfx_.fillRect(Rect{ox + bx * cell, oy + by * cell, cell, cell}, c);
             }
         }
@@ -1532,26 +1774,58 @@ void App::drawAbyssalMinimap(const Rect& area, bool detailed) {
             if (e.hp <= 0 || e.burrowed || !game.isEnemyVisible(e)) continue;
             const float w = e.w * cell / step, h = e.h * cell / step;
             gfx_.fillRect(
-                Rect{ox + (e.x - 3) * cell / step, oy + (e.y - 3) * cell / step, w, h},
+                Rect{ox + (e.x - viewX - 3) * cell / step, oy + (e.y - viewY - 3) * cell / step, w, h},
                 withAlpha(pal::Red, 220));
+        }
+        // Discovered landmarks inside the scroll window are drawn in place;
+        // the nearest ones outside it become edge markers pointing the way.
+        const float pmx = ox + (game.player.x - viewX + 0.5f) * cell / step;
+        const float pmy = oy + (game.player.y - viewY + 0.5f) * cell / step;
+        const Rect edge = inner.inset(4.0f);
+        for (size_t i = 0; i < marks.size() && i < 4; ++i) {
+            const DiscoveredMark& m = marks[i];
+            const float tx = ox + (m.pos.x - lv.originX - viewX + 0.5f) * cell / step;
+            const float ty = oy + (m.pos.y - lv.originY - viewY + 0.5f) * cell / step;
+            const Color c = m.cleared ? pal::Green : (m.ark ? pal::Amber : pal::Cyan);
+            if (tx >= edge.x && tx <= edge.right() && ty >= edge.y && ty <= edge.bottom()) {
+                drawMarker(tx, ty, m.ark, c);
+                continue;
+            }
+            float t = 1.0f;
+            if (tx < edge.x && tx < pmx) t = std::min(t, (edge.x - pmx) / (tx - pmx));
+            if (tx > edge.right() && tx > pmx) t = std::min(t, (edge.right() - pmx) / (tx - pmx));
+            if (ty < edge.y && ty < pmy) t = std::min(t, (edge.y - pmy) / (ty - pmy));
+            if (ty > edge.bottom() && ty > pmy) t = std::min(t, (edge.bottom() - pmy) / (ty - pmy));
+            const float ex = pmx + (tx - pmx) * t;
+            const float ey = pmy + (ty - pmy) * t;
+            drawMarker(ex, ey, m.ark, c);
         }
         float blink = 0.5f + 0.5f * std::sin(time_ * 6.0f);
         Color pc = mixColor(game.currentShuttle().accent, pal::White, blink);
-        gfx_.fillRect(Rect{ox + game.player.x * cell / step - 1.0f, oy + game.player.y * cell / step - 1.0f,
-                           std::max(3.0f, cell / step + 1.0f), std::max(3.0f, cell / step + 1.0f)},
-                      pc);
+        gfx_.ring(pmx, pmy, 5.0f + blink * 2.0f, withAlpha(pc, 150), 1.0f);
+        gfx_.fillRect(Rect{pmx - 2.0f, pmy - 2.0f, 4.0f, 4.0f}, pc);
         gfx_.popClip();
         return;
     }
 
     // Full overlay: the whole world at chunk resolution. Unexplored space is
     // just that — space; visited chunks render their revealed terrain.
-    const float scale = std::min(inner.w / ABYSSAL_WORLD_SIZE, inner.h / ABYSSAL_WORLD_SIZE);
+    const float scale =
+        (std::min(inner.w, inner.h) - 12.0f) / static_cast<float>(ABYSSAL_WORLD_SIZE);
     const float ox = inner.x + (inner.w - ABYSSAL_WORLD_SIZE * scale) * 0.5f;
     const float oy = inner.y + (inner.h - ABYSSAL_WORLD_SIZE * scale) * 0.5f;
+    const float worldPx = ABYSSAL_WORLD_SIZE * scale;
     const float chunkPx = ABYSSAL_CHUNK * scale;
     Color floorC = rgba(30, 82, 94, 235);
     Color wallC = rgba(22, 44, 58, 235);
+    // A thousand-tile grid gives the eye a scale for distances.
+    for (int g = 1; g < 10; ++g) {
+        const float gp = static_cast<float>(g) * (ABYSSAL_WORLD_SIZE / 10.0f) * scale;
+        const Color lineC = withAlpha(pal::Border, g % 5 == 0 ? 150 : 70);
+        gfx_.line(ox + gp, oy, ox + gp, oy + worldPx, lineC, 1.0f);
+        gfx_.line(ox, oy + gp, ox + worldPx, oy + gp, lineC, 1.0f);
+    }
+    gfx_.rectOutline(Rect{ox, oy, worldPx, worldPx}, withAlpha(pal::BorderHi, 170), 1.0f);
     for (uint64_t key : abyssalWorld_.visitedChunkKeys()) {
         const int cx = static_cast<int>(key >> 16), cy = static_cast<int>(key & 0xffff);
         const Rect block{ox + cx * chunkPx, oy + cy * chunkPx, std::max(2.0f, chunkPx), std::max(2.0f, chunkPx)};
@@ -1567,25 +1841,33 @@ void App::drawAbyssalMinimap(const Rect& area, bool detailed) {
         if (knowns == 0) continue;
         gfx_.fillRect(block, floors * 2 >= knowns ? floorC : wallC);
     }
-    // Discovered landmarks: amber diamonds for seed-arks, cyan dots for caves.
-    for (const auto& lm : abyssalWorld_.discoveredLandmarks()) {
-        const Vec2i p = lm.second;
-        const int rx = static_cast<int>(lm.first >> 16), ry = static_cast<int>(lm.first & 0xffff);
-        const float x = ox + p.x * scale, y = oy + p.y * scale;
-        const bool ark = game.world && game.world->arkCleared(rx, ry);
-        if (ark) {
-            gfx_.rectOutline(Rect{x - 2.5f, y - 2.5f, 5.0f, 5.0f}, withAlpha(pal::Green, 220), 1.0f);
-        } else {
-            const bool isArk = abyssalWorld_.discoveredKind(lm.first) == LandmarkKind::Ark;
-            const Color c = isArk ? pal::Amber : pal::Cyan;
-            gfx_.glow(x, y, 7.0f, withAlpha(c, 70), 1.0f);
-            gfx_.fillRect(Rect{x - 2.0f, y - 2.0f, 4.0f, 4.0f}, c);
-        }
+    const float playerX = ox + pwx * scale, playerY = oy + pwy * scale;
+    // A thin line to the nearest known landmark answers «куда плыть?» at a glance.
+    if (!marks.empty()) {
+        const float tx = ox + marks[0].pos.x * scale, ty = oy + marks[0].pos.y * scale;
+        gfx_.line(playerX, playerY, tx, ty, withAlpha(pal::CyanBright, 70), 1.0f);
+    }
+    // Discovered landmarks: amber diamonds for seed-arks, cyan dots for caves,
+    // green for cleared arks. Numbered badges match the list beside the map.
+    for (size_t i = 0; i < marks.size(); ++i) {
+        const DiscoveredMark& m = marks[i];
+        const float x = ox + m.pos.x * scale, y = oy + m.pos.y * scale;
+        const Color c = m.cleared ? pal::Green : (m.ark ? pal::Amber : pal::Cyan);
+        drawMarker(x, y, m.ark, c);
+        const std::string num = fmt("%d", static_cast<int>(i) + 1);
+        Rect badge{x + 5.0f, y - 15.0f, 15.0f, 13.0f};
+        gfx_.fillRect(badge, rgba(3, 12, 18, 235));
+        gfx_.rectOutline(badge, withAlpha(c, 210), 1.0f);
+        gfx_.text(FontId::Pixel, 12, badge.cx(), badge.y + 1, c, num, TextAlign::Center);
     }
     float blink = 0.5f + 0.5f * std::sin(time_ * 6.0f);
-    const int pwx = lv.originX + game.player.x, pwy = lv.originY + game.player.y;
-    gfx_.fillRect(Rect{ox + pwx * scale - 1.5f, oy + pwy * scale - 1.5f, 3.0f, 3.0f},
-                  mixColor(pal::White, pal::CyanBright, blink));
+    gfx_.ring(playerX, playerY, 6.0f + blink * 2.0f, withAlpha(pal::White, 140), 1.0f);
+    gfx_.fillRect(Rect{playerX - 2.0f, playerY - 2.0f, 4.0f, 4.0f}, mixColor(pal::White, pal::CyanBright, blink));
+    // Compass labels in the side margins: +Y is south.
+    gfx_.text(FontId::Pixel, 14, ox - 19.0f, oy - 2.0f, pal::TextMuted, "С");
+    gfx_.text(FontId::Pixel, 14, ox - 19.0f, oy + worldPx - 14.0f, pal::TextMuted, "Ю");
+    gfx_.text(FontId::Pixel, 14, ox - 19.0f, oy + worldPx * 0.5f - 7.0f, pal::TextMuted, "З");
+    gfx_.text(FontId::Pixel, 14, ox + worldPx + 4.0f, oy + worldPx * 0.5f - 7.0f, pal::TextMuted, "В");
     gfx_.popClip();
 }
 

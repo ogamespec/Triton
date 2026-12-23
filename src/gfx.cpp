@@ -104,6 +104,10 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
         stationBg_ = loadBmpTexture(joinPath(assetDir_, "images/station_bg.bmp"));
         transportBg_ = loadBmpTexture(joinPath(assetDir_, "images/transport_bg.bmp"));
         lavaBg_ = loadBmpTexture(joinPath(assetDir_, "images/lava_bg.bmp"));
+        abyssalBg_ = loadBmpTexture(joinPath(assetDir_, "images/abyssal_bg.bmp"));
+        abyssalCave_ = loadBmpTexture(joinPath(assetDir_, "images/abyssal_cave.bmp"));
+        abyssalArk_ = loadBmpTexture(joinPath(assetDir_, "images/abyssal_ark.bmp"));
+        abyssalSchool_ = loadBmpTexture(joinPath(assetDir_, "images/abyssal_school.bmp"));
         if (!titleBg_ || !stationBg_) {
             SDL_Log("TRITON: background textures missing (title=%p station=%p)", (void*)titleBg_,
                     (void*)stationBg_);
@@ -122,9 +126,9 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
     }
 
     // Biome tile textures. Index biomes.size() is the Abyssal event's
-    // «Мёртвая равнина» set (see ABYSSAL_ART_INDEX).
+    // «Мёртвая равнина» set, biomes.size()+1 — «Перелом ковчегов».
     const auto& biomes = biomeDefs();
-    biomeTex_.resize(biomes.size() + 1);
+    biomeTex_.resize(biomes.size() + 2);
     auto buildTileSet = [&](size_t slot, WallStyle style, const Palette& pal, uint32_t seed) {
         TileArtSet set = makeTileArt(style, pal, seed);
         BiomeTextures& bt = biomeTex_[slot];
@@ -159,6 +163,8 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
         buildTileSet(b, def.wallStyle, def.palette, 1337u + static_cast<uint32_t>(b) * 97u);
     }
     buildTileSet(biomes.size(), WallStyle::Rock, abyssalPalette(), 1337u + static_cast<uint32_t>(biomes.size()) * 97u);
+    buildTileSet(biomes.size() + 1, WallStyle::Ship, arkPalette(),
+                 1337u + static_cast<uint32_t>(biomes.size() + 1) * 97u);
     return true;
 }
 
@@ -198,6 +204,10 @@ void Gfx::shutdown() {
     stationBg_ = nullptr;
     transportBg_ = nullptr;
     lavaBg_ = nullptr;
+    abyssalBg_ = nullptr;
+    abyssalCave_ = nullptr;
+    abyssalArk_ = nullptr;
+    abyssalSchool_ = nullptr;
     ren_ = nullptr;
 }
 

@@ -385,7 +385,7 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
             }
             cellBright[si] = tileBright;
             cellShown[si] = vis ? 2 : 1;
-            gfx_.tile(biome, tileKindFor2(t), dst, tileBright);
+            gfx_.tile(t.ark() ? ARK_ART_INDEX : biome, tileKindFor2(t), dst, tileBright);
             if (t.type == TileType::Lava) {
                 if (heat < 0.72f)
                     gfx_.fillRect(dst, rgba(10, 4, 6, static_cast<int>((0.72f - heat) * 230.0f)));
@@ -431,7 +431,8 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
             bool flip = ((h >> 28) & 1u) != 0;
             Rect dst{ox + (tx - camX) * TILE + jx, oy + (ty - camY) * TILE + jy,
                      static_cast<float>(TILE), static_cast<float>(TILE)};
-            gfx_.decal(biome, decalIdx, dst, clampF(cellBright[si] + 0.08f, 0.0f, 1.0f), 255, flip);
+            gfx_.decal(t.ark() ? ARK_ART_INDEX : biome, decalIdx, dst,
+                       clampF(cellBright[si] + 0.08f, 0.0f, 1.0f), 255, flip);
         }
     }
 
@@ -1437,7 +1438,7 @@ void App::drawPlay() {
     gfx_.text(FontId::Pixel, 22, sxp, 365.0f, pal::Cyan, "ЦЕЛЬ");
     std::string goal;
     if (game.isAbyssal()) {
-        goal = "Обследуйте равнину, ищите ковчеги. Всплытие — меню паузы [Esc], сохраняется 70% груза.";
+        goal = "Пещеры и ковчеги хранят разную добычу. Боссы роняют артефакты. Всплытие — [Esc].";
     } else if (game.mode == GameMode::LavaReefs) {
         goal = "Уходите вправо от лавы. Всплытие — 70% груза.";
     } else if (game.mode == GameMode::CoreDefense) {
@@ -1448,7 +1449,7 @@ void App::drawPlay() {
     } else {
         goal = "Найдите разлом и спуститесь глубже (E).";
     }
-    gfx_.textWrapped(FontId::Regular, 15, sxp, 386.0f, sw, pal::Text, goal, 1.5f);
+    gfx_.textWrapped(FontId::Regular, 14, sxp, 386.0f, sw, pal::Text, goal, 1.5f);
     auto cdText = [](int cd) { return cd > 0 ? fmt("%d", cd) : tr("ГОТОВ"); };
     gfx_.text(FontId::Pixel, 16, sxp, 428.0f, pal::TextDim,
               fmt("СОНАР: %s   РАЗРЯД: %s", cdText(game.player.sonarCd).c_str(), cdText(game.player.shockCd).c_str()));
@@ -1480,7 +1481,9 @@ void App::drawPlay() {
     }
 
     // Log panel.
-    Rect logPanel{946, defense ? 466.0f : 446.0f, 304, defense ? 226.0f : 246.0f};
+    const float logY = defense ? 466.0f : (game.isAbyssal() ? 488.0f : 446.0f);
+    const float logH = defense ? 226.0f : (game.isAbyssal() ? 204.0f : 246.0f);
+    Rect logPanel{946, logY, 304, logH};
     gfx_.fillRect(logPanel, rgba(3, 12, 19, 238));
     gfx_.rectOutline(logPanel, pal::Border, 1.0f);
     gfx_.text(FontId::Pixel, 20, logPanel.x + 12, logPanel.y + 8, pal::Cyan, "ЖУРНАЛ");
@@ -1911,19 +1914,109 @@ void App::drawMapOverlay() {
               fmt("ЗЕРНО %08X · %s", lv.seed, modDef(lv.modifierId).name.c_str()), TextAlign::Right);
     gfx_.fillRect(Rect{p.x + 32, p.y + 94, p.w - 64, 1}, withAlpha(pal::Border, 200));
 
-    drawMiniMap(Rect{p.x + 28, p.y + 104, p.w - 56, 432}, true);
+    const bool abyssalMap = game.isAbyssal();
+    if (abyssalMap) {
+        drawMiniMap(Rect{p.x + 28, p.y + 104, 520, 432}, true);
+        // Readable target list beside the world map. Numbers match the badge
+        // on the map marker, the second line names the landmark's speciality.
+        Rect list{p.x + 560, p.y + 104, 520, 432};
+        gfx_.panel(list, rgba(5, 18, 27, 232), pal::Border, true);
+        struct MarkInfo {
+            Vec2i pos{0, 0};
+            int rx = 0, ry = 0;
+            int dist = 0;
+            bool ark = false;
+            bool cleared = false;
+        };
+        const int pwx = lv.originX + game.player.x, pwy = lv.originY + game.player.y;
+        std::vector<MarkInfo> marks;
+        for (const auto& lm : abyssalWorld_.discoveredLandmarks()) {
+            MarkInfo m;
+            m.pos = lm.second;
+            m.rx = static_cast<int>(lm.first >> 16);
+            m.ry = static_cast<int>(lm.first & 0xffff);
+            m.ark = abyssalWorld_.discoveredKind(lm.first) == LandmarkKind::Ark;
+            m.cleared = abyssalWorld_.arkCleared(m.rx, m.ry);
+            m.dist = std::abs(m.pos.x - pwx) + std::abs(m.pos.y - pwy);
+            marks.push_back(m);
+        }
+        std::sort(marks.begin(), marks.end(), [](const MarkInfo& a, const MarkInfo& b) {
+            if (a.dist != b.dist) return a.dist < b.dist;
+            return (static_cast<uint64_t>(a.rx) << 16 | static_cast<uint64_t>(a.ry)) <
+                   (static_cast<uint64_t>(b.rx) << 16 | static_cast<uint64_t>(b.ry));
+        });
+        gfx_.text(FontId::Pixel, 21, list.x + 16, list.y + 10, pal::Cyan,
+                  fmt("ОРИЕНТИРЫ: %d", static_cast<int>(marks.size())));
+        gfx_.text(FontId::Pixel, 14, list.right() - 16, list.y + 14, pal::TextMuted,
+                  tr("БЛИЖАЙШИЕ К ВАМ"), TextAlign::Right);
+        gfx_.fillRect(Rect{list.x + 14, list.y + 38, list.w - 28, 1}, withAlpha(pal::Border, 180));
+        auto dirWord = [](int dx, int dy) -> const char* {
+            if (std::abs(dx) > 2 * std::abs(dy)) return dx > 0 ? "восток" : "запад";
+            if (std::abs(dy) > 2 * std::abs(dx)) return dy > 0 ? "юг" : "север";
+            if (dx > 0 && dy > 0) return "юго-восток";
+            if (dx > 0 && dy < 0) return "северо-восток";
+            if (dx < 0 && dy > 0) return "юго-запад";
+            return "северо-запад";
+        };
+        if (marks.empty()) {
+            gfx_.textWrapped(FontId::Regular, 17, list.x + 18, list.y + 60, list.w - 36, pal::TextMuted,
+                             tr("Эхо ещё не нашло ориентиров. Слушайте сонар [G] и гидроэхо — они назовут "
+                                "ближайшую пещеру или ковчег и его тайну."),
+                             3.0f);
+        } else {
+            const size_t maxRows = 7;
+            const size_t shown = std::min(maxRows, marks.size());
+            for (size_t i = 0; i < shown; ++i) {
+                const MarkInfo& m = marks[i];
+                const float rowY = list.y + 50.0f + static_cast<float>(i) * 50.0f;
+                if (i % 2 == 0) gfx_.fillRect(Rect{list.x + 10, rowY - 4.0f, list.w - 20, 46}, rgba(7, 24, 33, 170));
+                const Color c = m.cleared ? pal::Green : (m.ark ? pal::Amber : pal::Cyan);
+                const char* name = abyssalWorld_.landmarkName(m.rx, m.ry);
+                const char* hint = abyssalWorld_.landmarkHint(m.rx, m.ry);
+                // Number badge, matching the badge on the map.
+                gfx_.fillRect(Rect{list.x + 18, rowY + 2.0f, 22, 20}, rgba(3, 12, 18, 235));
+                gfx_.rectOutline(Rect{list.x + 18, rowY + 2.0f, 22, 20}, withAlpha(c, 210), 1.0f);
+                gfx_.text(FontId::Pixel, 16, list.x + 29, rowY + 4.0f, c, fmt("%d", static_cast<int>(i) + 1),
+                          TextAlign::Center);
+                int nameFs = 18;
+                while (nameFs > 12 && gfx_.textWidth(FontId::Pixel, nameFs, name) > list.w - 130.0f) --nameFs;
+                gfx_.text(FontId::Pixel, nameFs, list.x + 48, rowY, c, name);
+                gfx_.text(FontId::Pixel, 14, list.right() - 16, rowY + 3.0f, pal::TextDim,
+                          fmt("%d кл.", m.dist), TextAlign::Right);
+                const std::string sub = fmt("%s · %s", dirWord(m.pos.x - pwx, m.pos.y - pwy), hint);
+                int subFs = 13;
+                while (subFs > 9 && gfx_.textWidth(FontId::Pixel, subFs, sub) > list.w - 68.0f) --subFs;
+                gfx_.text(FontId::Pixel, subFs, list.x + 48, rowY + 22.0f, pal::TextMuted, sub);
+            }
+            if (marks.size() > shown) {
+                gfx_.text(FontId::Pixel, 15, list.x + 18, list.bottom() - 24.0f, pal::TextMuted,
+                          fmt("И ЕЩЁ %d", static_cast<int>(marks.size() - shown)));
+            }
+        }
+    } else {
+        drawMiniMap(Rect{p.x + 28, p.y + 104, p.w - 56, 432}, true);
+    }
 
     // Legend.
     struct LegendItem {
         Color color;
         const char* label;
-    } items[] = {
+    };
+    static const LegendItem sectorItems[] = {
         {pal::White, "ПИЛОТ"}, {pal::Red, "ВРАГИ"}, {pal::Cyan, "ТРИТИЙ"}, {pal::Magenta, "ТЕРМИНАЛ"},
         {pal::Green, "РАЗЛОМ"}, {pal::Yellow, "ЯДРО"}, {pal::Green, "КИСЛОТА"}, {pal::Teal, "ВОДА"},
         {pal::CyanBright, "КИСЛОРОД"}, {pal::Teal, "ВОЗДУХ"},
     };
+    static const LegendItem abyssalItems[] = {
+        {pal::White, "ПИЛОТ"}, {pal::Amber, "КОВЧЕГ-СЕМЯ"}, {pal::Cyan, "ПЕЩЕРА"},
+        {pal::Green, "ЗАЧИЩЕН"},
+    };
+    const LegendItem* items = abyssalMap ? abyssalItems : sectorItems;
+    const int itemCount = abyssalMap ? static_cast<int>(sizeof(abyssalItems) / sizeof(abyssalItems[0]))
+                                     : static_cast<int>(sizeof(sectorItems) / sizeof(sectorItems[0]));
     float lx = p.x + 40.0f, ly = p.y + 544.0f;
-    for (const auto& it : items) {
+    for (int i = 0; i < itemCount; ++i) {
+        const auto& it = items[i];
         float itemW = 16.0f + gfx_.textWidth(FontId::Pixel, 18, it.label) + 26.0f;
         if (lx + itemW > p.x + p.w - 32.0f) {
             lx = p.x + 40.0f;

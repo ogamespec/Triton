@@ -66,6 +66,9 @@ enum class SpriteId : int {
     FlagDE,
     FlagKK,
     FlagCN,
+    // 32 ancient artifacts. Their pixel art lives in artifact_sprites.cpp.
+    Artifact0,
+    Artifact31 = Artifact0 + 31,
     COUNT
 };
 

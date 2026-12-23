@@ -1,5 +1,8 @@
 #include "sprites.h"
 
+#include "artifact_sprites.h"
+#include "artifacts.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -3948,6 +3951,10 @@ PixelArt makeDebrisArt(WallStyle style, const Palette& p, uint32_t seed, int ind
 }  // namespace
 
 PixelArt spriteArt(SpriteId id) {
+    const int idValue = static_cast<int>(id);
+    const int firstArtifact = static_cast<int>(SpriteId::Artifact0);
+    if (idValue >= firstArtifact && idValue < firstArtifact + ARTIFACT_COUNT)
+        return artifactSpriteArt(idValue - firstArtifact);
     switch (id) {
         case SpriteId::Player: return makePlayer();
         case SpriteId::Jelly: return makeJelly();
