@@ -81,15 +81,18 @@ const hideModal = () => $('#modal').classList.add('hidden');
 startBackground($('#bg-canvas'));
 
 async function boot() {
-  app.meta = await api('/api/meta');
   $('#auth-error').textContent = '';
   if (app.token) {
+    // токен есть: мета и состояние — параллельно, чтобы не показывать форму
+    // входа зря; обложкой в этот миг служит анимированный фон океана
     try {
-      await refreshState();
+      const [meta] = await Promise.all([api('/api/meta'), refreshState()]);
+      app.meta = meta;
       enterApp();
       return;
-    } catch { /* stale token */ }
+    } catch { /* протухший токен — падаем на форму входа */ }
   }
+  app.meta = await api('/api/meta');
   $('#screen-auth').classList.remove('hidden');
 }
 

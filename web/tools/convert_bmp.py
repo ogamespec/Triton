@@ -54,6 +54,8 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     for name in ("title_bg", "station_bg"):
         bmp_to_png(here.parent.parent / "assets" / "images" / f"{name}.bmp", out / f"{name}.png")
+    # мотив иконки — кристалл трития из игры (та же иконка, что у SDL-версии)
+    bmp_to_png(here.parent.parent / "assets" / "icon.bmp", out / "favicon.png")
 
 
 if __name__ == "__main__":
