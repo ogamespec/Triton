@@ -1316,26 +1316,31 @@ void App::drawPlay() {
     Rect bb{PLAY_BOTTOM_X, PLAY_BOTTOM_Y, PLAY_BOTTOM_W, PLAY_BOTTOM_H};
     gfx_.panel(bb, rgba(5, 17, 25, 235), pal::Border, false);
     gfx_.fillRect(Rect{bb.x, bb.y, 4, bb.h}, pal::Teal);
-    std::vector<std::pair<std::string, Color>> hint1 = {
-        {"WASD / СТРЕЛКИ", pal::CyanBright}, {" — ШАГ · ", pal::TextDim}, {"F", pal::CyanBright},
-        {" — ГАРПУН · ", pal::TextDim}, {"G", pal::CyanBright}, {" — СОНАР · ", pal::TextDim},
-        {"R", pal::CyanBright}, {" — РАЗРЯД · ", pal::TextDim}, {"Q", pal::CyanBright},
-        {" — УМЕНИЕ · ", pal::TextDim}, {"X", pal::CyanBright}, {" — УЛЬТИМАТИВ", pal::TextDim},
-    };
-    std::vector<std::pair<std::string, Color>> hint2;
-    if (defense) {
-        hint2 = {{"5 / 6", pal::CyanBright}, {" — ТУРЕЛИ · ", pal::TextDim}, {"1–4", pal::CyanBright},
-                 {" — МОДУЛИ · ", pal::TextDim}, {"E", pal::CyanBright}, {" — ДЕЙСТВИЕ · ", pal::TextDim},
-                 {"M", pal::CyanBright}, {" — КАРТА · ", pal::TextDim}, {"ESC", pal::CyanBright},
-                 {" — ПАУЗА", pal::TextDim}};
+    if (touchUI_) {
+        // Touch devices: the keyboard hints become an on-screen action bar.
+        drawTouchBar(defense);
     } else {
-        hint2 = {{"E", pal::CyanBright}, {" — ДЕЙСТВИЕ · ", pal::TextDim}, {"1–4", pal::CyanBright},
-                 {" — МОДУЛИ · ", pal::TextDim}, {"SPACE", pal::CyanBright}, {" — ЖДАТЬ · ", pal::TextDim},
-                 {"M", pal::CyanBright}, {" — КАРТА · ", pal::TextDim}, {"ESC", pal::CyanBright},
-                 {" — ПАУЗА", pal::TextDim}};
+        std::vector<std::pair<std::string, Color>> hint1 = {
+            {"WASD / СТРЕЛКИ", pal::CyanBright}, {" — ШАГ · ", pal::TextDim}, {"F", pal::CyanBright},
+            {" — ГАРПУН · ", pal::TextDim}, {"G", pal::CyanBright}, {" — СОНАР · ", pal::TextDim},
+            {"R", pal::CyanBright}, {" — РАЗРЯД · ", pal::TextDim}, {"Q", pal::CyanBright},
+            {" — УМЕНИЕ · ", pal::TextDim}, {"X", pal::CyanBright}, {" — УЛЬТИМАТИВ", pal::TextDim},
+        };
+        std::vector<std::pair<std::string, Color>> hint2;
+        if (defense) {
+            hint2 = {{"5 / 6", pal::CyanBright}, {" — ТУРЕЛИ · ", pal::TextDim}, {"1–4", pal::CyanBright},
+                     {" — МОДУЛИ · ", pal::TextDim}, {"E", pal::CyanBright}, {" — ДЕЙСТВИЕ · ", pal::TextDim},
+                     {"M", pal::CyanBright}, {" — КАРТА · ", pal::TextDim}, {"ESC", pal::CyanBright},
+                     {" — ПАУЗА", pal::TextDim}};
+        } else {
+            hint2 = {{"E", pal::CyanBright}, {" — ДЕЙСТВИЕ · ", pal::TextDim}, {"1–4", pal::CyanBright},
+                     {" — МОДУЛИ · ", pal::TextDim}, {"SPACE", pal::CyanBright}, {" — ЖДАТЬ · ", pal::TextDim},
+                     {"M", pal::CyanBright}, {" — КАРТА · ", pal::TextDim}, {"ESC", pal::CyanBright},
+                     {" — ПАУЗА", pal::TextDim}};
+        }
+        drawHintsLine(bb.x + 18, bb.y + 8, bb.w - 36, hint1, 19);
+        drawHintsLine(bb.x + 18, bb.y + 33, bb.w - 36, hint2, 19);
     }
-    drawHintsLine(bb.x + 18, bb.y + 8, bb.w - 36, hint1, 19);
-    drawHintsLine(bb.x + 18, bb.y + 33, bb.w - 36, hint2, 19);
 
     // -----------------------------------------------------------------------
     // Top status bar

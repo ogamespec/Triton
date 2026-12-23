@@ -94,6 +94,17 @@ enum Action : int {
     ACT_ABYSSAL_BACK = 124,
     ACT_ABYSSAL_DIVE = 125,
     ACT_ABYSSAL_OPEN = 126,  // event board row → the abyssal briefing
+
+    // Touch UI actions (android/touchscreen action bar in the play screen).
+    ACT_PLAY_HARPOON = 150,  // F — begin/cancel aimed harpoon
+    ACT_PLAY_SONAR,          // G — sonar pulse
+    ACT_PLAY_SHOCK,          // R — electric discharge
+    ACT_PLAY_WAIT,           // SPACE — skip a turn
+    ACT_PLAY_INTERACT,       // E — air pocket / terminal / Heart / hatch
+    ACT_PLAY_ITEM = 155,     // + 0..ITEM_COUNT-1 — use a consumable
+    ACT_PLAY_MAP = 160,      // M — sector map overlay
+    ACT_PLAY_PAUSE,          // ESC — pause overlay
+    ACT_PLAY_TURRET = 162,   // + 0..1 — Core Defense turret placement
     ACT_CONTRACTS_PREV = 300,
     ACT_CONTRACTS_NEXT = 301,
 
@@ -109,7 +120,8 @@ static_assert(ACT_ARCHIVE_ENTRY + E_COUNT <= ACT_HELP_BACK, "Action range collis
 static_assert(ACT_CHOICE + 3 <= ACT_CHOICE_CANCEL, "Action range collision: ending choice");
 static_assert(ACT_ARMORY_SHUTTLE + SHUTTLE_COUNT <= ACT_CONTRACTS_PREV, "Action range collision: armory shuttle");
 static_assert(ACT_ARMORY_BUY + ITEM_COUNT <= ACT_ARMORY_SHUTTLE, "Action range collision: armory buy");
-static_assert(ACT_LANG_PICK + LANG_COUNT <= ACT_CONTRACTS_PREV, "Action range collision: language picker");
+static_assert(ACT_LANG_PICK + LANG_COUNT <= ACT_PLAY_HARPOON, "Action range collision: language picker");
+static_assert(ACT_PLAY_TURRET + 2 <= ACT_CONTRACTS_PREV, "Action range collision: touch turret");
 
 struct SummaryData {
     SummaryKind kind = SummaryKind::Death;
@@ -257,6 +269,9 @@ public:
     bool quitRequested_ = false;
     bool quitAfterInit_ = false;
     bool active_ = false;
+    // On-screen action bar for touch devices (Android, tablets): the game is
+    // fully playable without a keyboard — see drawTouchBar().
+    bool touchUI_ = false;
     float outScale_ = 1.0f;
     Rect outDest_{0, 0, SCREEN_W, SCREEN_H};
     int outW_ = SCREEN_W, outH_ = SCREEN_H;
@@ -303,6 +318,7 @@ public:
     void doInteract();
     void doWait();
     void doUseItem(int idx);
+    void doMoveToward(int tx, int ty);
     void handlePlayKey(int scancode);
     void handleKey(const SDL_Keycode& key, int scancode);
 
@@ -341,6 +357,7 @@ private:
     void drawArchive();
     void drawHelp();
     void drawPlay();
+    void drawTouchBar(bool defense);
     void drawSummary();
     void drawContracts();
     void drawAbyssal();

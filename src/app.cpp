@@ -146,6 +146,17 @@ bool App::init(int argc, char** argv) {
         profile_.language = languageCode(language_);
         dbgLog(DebugLevel::Info, "language: %s", languageCode(language_));
     }
+    // Touch devices get the on-screen action bar: taps step on the map and the
+    // bar replaces the keyboard hint strip (see drawTouchBar / screens2.cpp).
+#if defined(SDL_PLATFORM_ANDROID)
+    touchUI_ = true;
+#else
+    int touchCount = 0;
+    SDL_TouchID* touches = SDL_GetTouchDevices(&touchCount);
+    SDL_free(touches);
+    touchUI_ = touchCount > 0;
+#endif
+    dbgLog(DebugLevel::Info, "touch ui: %s", touchUI_ ? "on" : "off");
     if (options_.richProfile) {
         applyRichProfile();
         dbgLog(DebugLevel::Info, "profile: --rich demo progress applied");
@@ -339,11 +350,33 @@ void App::rebuildOutputLayout() {
     }
     outW_ = w;
     outH_ = h;
-    float sc = std::min(static_cast<float>(w) / SCREEN_W, static_cast<float>(h) / SCREEN_H);
+    // Letterbox inside the window's safe area: on Android the status bar and
+    // the gesture pill overlay the window (edge-to-edge), so the frame must
+    // fit between them instead of touching the raw window edges.
+    float sx = 0.0f, sy = 0.0f, sw = static_cast<float>(w), sh = static_cast<float>(h);
+    SDL_Rect safe{};
+    if (window_ && SDL_GetWindowSafeArea(window_, &safe) && !SDL_RectEmpty(&safe)) {
+        int ww = 0, wh = 0;
+        SDL_GetWindowSize(window_, &ww, &wh);
+        if (ww > 0 && wh > 0) {
+            const float kx = static_cast<float>(w) / ww, ky = static_cast<float>(h) / wh;
+            sx = safe.x * kx;
+            sy = safe.y * ky;
+            sw = safe.w * kx;
+            sh = safe.h * ky;
+            if (sw <= 0.0f || sh <= 0.0f) {
+                sx = 0.0f;
+                sy = 0.0f;
+                sw = static_cast<float>(w);
+                sh = static_cast<float>(h);
+            }
+        }
+    }
+    float sc = std::min(sw / SCREEN_W, sh / SCREEN_H);
     if (sc <= 0.0f) sc = 1.0f;
     outScale_ = sc;
     float dw = SCREEN_W * sc, dh = SCREEN_H * sc;
-    outDest_ = Rect{(w - dw) * 0.5f, (h - dh) * 0.5f, dw, dh};
+    outDest_ = Rect{sx + (sw - dw) * 0.5f, sy + (sh - dh) * 0.5f, dw, dh};
 }
 
 void App::updateMouseFromWindow(float wx, float wy) {
@@ -400,6 +433,7 @@ bool App::handleEvent(const SDL_Event& ev) {
         return true;
     }
     if (ev.type == SDL_EVENT_WINDOW_RESIZED || ev.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+        ev.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED ||
         ev.type == SDL_EVENT_WINDOW_MAXIMIZED || ev.type == SDL_EVENT_WINDOW_RESTORED) {
         rebuildOutputLayout();
         updateMouseFromState();
@@ -465,6 +499,19 @@ bool App::handleEvent(const SDL_Event& ev) {
                 }
             }
         }
+        // Touch navigation: tap the map to act. A tap on an adjacent tile walks
+        // (or attacks) there; a tap farther away makes a single deliberate step
+        // along the way — one tap is always at most one turn.
+        if (screen_ == Screen::Play && overlay_ == Overlay::None && !game.targeting && turretPlacement_ < 0 &&
+            game.level.w > 0) {
+            Rect mapArea{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H};
+            if (mapArea.contains(mouseX_, mouseY_)) {
+                int tx = static_cast<int>(std::floor(clampedCameraX() + (mouseX_ - PLAY_MAP_X) / TILE));
+                int ty = static_cast<int>(std::floor(clampedCameraY() + (mouseY_ - PLAY_MAP_Y) / TILE));
+                if (game.level.inside(tx, ty)) doMoveToward(tx, ty);
+                return true;
+            }
+        }
         for (auto it = buttons_.rbegin(); it != buttons_.rend(); ++it) {
             if (it->rect.contains(mouseX_, mouseY_)) {
                 if (it->enabled) dispatchAction(it->action);
@@ -513,6 +560,9 @@ bool App::handleEvent(const SDL_Event& ev) {
 
 void App::handleKey(const SDL_Keycode& key, int sc) {
     (void)key;
+    // The Android back button surfaces as AC_BACK and must behave like Escape:
+    // close overlays, pause the dive, leave screens.
+    if (sc == SDL_SCANCODE_AC_BACK) sc = SDL_SCANCODE_ESCAPE;
     if (screen_ == Screen::Menu && langMenuOpen_) {
         if (sc == SDL_SCANCODE_ESCAPE) {
             langMenuOpen_ = false;
@@ -814,6 +864,19 @@ void App::doMove(int dx, int dy) {
         else audio_.play(Sfx::UiMove, 0.35f);
     }
     afterGameAction(prevHp, prevTrit, prevKills, prevSector, prevOxygen);
+}
+
+void App::doMoveToward(int tx, int ty) {
+    const int dx = tx - game.player.x, dy = ty - game.player.y;
+    if (dx == 0 && dy == 0) {
+        doWait();
+        return;
+    }
+    // A tap is always at most one deliberate turn: step (or bump, or melee
+    // attack) along the sign of the delta, exactly like one key press.
+    const int sx = (dx > 0) - (dx < 0);
+    const int sy = (dy > 0) - (dy < 0);
+    doMove(sx, sy);
 }
 
 void App::doFireHarpoon(int tx, int ty) {
@@ -1978,6 +2041,72 @@ void App::dispatchAction(int action) {
         case ACT_PLAY_ULTIMATE:
             if (screen_ == Screen::Play && overlay_ == Overlay::None && !game.targeting) doUltimate();
             break;
+        case ACT_PLAY_HARPOON:
+            if (screen_ == Screen::Play && overlay_ == Overlay::None) {
+                if (game.targeting || turretPlacement_ >= 0) {
+                    game.cancelAim();
+                    turretPlacement_ = -1;
+                    audio_.play(Sfx::UiMove);
+                } else {
+                    turretPlacement_ = -1;
+                    if (game.beginAim()) audio_.play(Sfx::UiClick, 0.6f);
+                    else audio_.play(Sfx::Error, 0.7f);
+                }
+            }
+            break;
+        case ACT_PLAY_SONAR:
+            if (screen_ == Screen::Play && overlay_ == Overlay::None && !game.targeting) doSonar();
+            break;
+        case ACT_PLAY_SHOCK:
+            if (screen_ == Screen::Play && overlay_ == Overlay::None && !game.targeting) doShock();
+            break;
+        case ACT_PLAY_WAIT:
+            if (screen_ == Screen::Play && overlay_ == Overlay::None && !game.targeting) doWait();
+            break;
+        case ACT_PLAY_INTERACT:
+            if (screen_ == Screen::Play && overlay_ == Overlay::None && !game.targeting) doInteract();
+            break;
+        case ACT_PLAY_ITEM:
+        case ACT_PLAY_ITEM + 1:
+        case ACT_PLAY_ITEM + 2:
+        case ACT_PLAY_ITEM + 3:
+            if (screen_ == Screen::Play && overlay_ == Overlay::None && !game.targeting)
+                doUseItem(action - ACT_PLAY_ITEM);
+            break;
+        case ACT_PLAY_MAP:
+            if (screen_ == Screen::Play && overlay_ == Overlay::None && !game.targeting && turretPlacement_ < 0) {
+                overlay_ = Overlay::Map;
+                audio_.play(Sfx::UiClick, 0.6f);
+            }
+            break;
+        case ACT_PLAY_PAUSE:
+            if (screen_ == Screen::Play && overlay_ == Overlay::None) {
+                overlay_ = Overlay::Pause;
+                audio_.play(Sfx::UiClick, 0.6f);
+            }
+            break;
+        case ACT_PLAY_TURRET:
+        case ACT_PLAY_TURRET + 1: {
+            const int type = action - ACT_PLAY_TURRET;
+            if (screen_ != Screen::Play || overlay_ != Overlay::None || !game.isDefense()) break;
+            if (type < 0 || type >= static_cast<int>(turretDefs().size())) break;
+            if (turretPlacement_ == type) {
+                turretPlacement_ = -1;
+                audio_.play(Sfx::UiMove);
+                break;
+            }
+            const TurretDef& def = turretDefs()[static_cast<size_t>(type)];
+            if (game.carriedTritium < def.cost) {
+                game.addLog(fmt("Недостаточно трития для %s: нужно %d, в трюме %d.", def.name.c_str(), def.cost,
+                                game.carriedTritium),
+                            pal::Amber);
+                audio_.play(Sfx::Error, 0.7f);
+                break;
+            }
+            turretPlacement_ = type;
+            audio_.play(Sfx::UiClick, 0.6f);
+            break;
+        }
         case ACT_PAUSE_ASCENT:
             overlay_ = Overlay::None;
             finishRun(SummaryKind::Ascent);

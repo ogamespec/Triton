@@ -214,6 +214,56 @@ void App::drawHintsLine(float x, float y, float w, const std::vector<std::pair<s
     }
 }
 
+// On-screen action bar for touch devices: every frequent command is a button,
+// while taps on the map itself step the shuttle. The panel behind the bar is
+// drawn by the caller (drawPlay) — here only the buttons go.
+void App::drawTouchBar(bool defense) {
+    Rect bb{PLAY_BOTTOM_X, PLAY_BOTTOM_Y, PLAY_BOTTOM_W, PLAY_BOTTOM_H};
+    const float pad = 10.0f, gap = 6.0f, bh = 27.0f;
+    const bool aiming = game.targeting;
+
+    struct TouchButton {
+        std::string label;
+        int action;
+        bool enabled;
+    };
+    std::vector<TouchButton> row1, row2;
+    row1.push_back({aiming ? "ОТМЕНА" : "ГАРПУН", ACT_PLAY_HARPOON, true});
+    row1.push_back({"СОНАР", ACT_PLAY_SONAR, game.player.sonarCd <= 0});
+    row1.push_back({"РАЗРЯД", ACT_PLAY_SHOCK, game.player.shockCd <= 0});
+    row1.push_back({"УМЕНИЕ", ACT_PLAY_ABILITY, game.player.abilityCd <= 0 && !aiming});
+    row1.push_back({"УЛЬТИМ", ACT_PLAY_ULTIMATE,
+                    game.player.ultCharge >= game.ultimateChargeNeed() && !aiming});
+    row1.push_back({"ВДОХ", ACT_PLAY_INTERACT, !aiming});
+    row1.push_back({"ЖДАТЬ", ACT_PLAY_WAIT, !aiming});
+    if (defense) {
+        const auto& tdefs = turretDefs();
+        for (int i = 0; i < 2 && i < static_cast<int>(tdefs.size()); ++i) {
+            row2.push_back({fmt("ТУР %d", i + 1), ACT_PLAY_TURRET + i,
+                            game.carriedTritium >= tdefs[static_cast<size_t>(i)].cost && !aiming});
+        }
+    }
+    static const char* kItemLabels[] = {"РЕМ", "ЯЧ", "АНТ", "О2"};
+    for (int i = 0; i < ITEM_COUNT; ++i) {
+        const int total = game.player.consumables[i] + game.dockStock(i);
+        row2.push_back({fmt("%s %d", kItemLabels[i], total), ACT_PLAY_ITEM + i, total > 0 && !aiming});
+    }
+    row2.push_back({"КАРТА", ACT_PLAY_MAP, !aiming});
+    row2.push_back({"ПАУЗА", ACT_PLAY_PAUSE, true});
+
+    auto drawRow = [&](const std::vector<TouchButton>& row, float y) {
+        if (row.empty()) return;
+        const float bw = (bb.w - pad * 2.0f - gap * static_cast<float>(row.size() - 1)) / row.size();
+        float x = bb.x + pad;
+        for (const TouchButton& b : row) {
+            gfx_.button(Rect{x, y, bw, bh}, b.label, b.action, ButtonStyle::Ghost, b.enabled, 15);
+            x += bw + gap;
+        }
+    };
+    drawRow(row1, bb.y + 6.0f);
+    drawRow(row2, bb.y + 6.0f + bh + gap);
+}
+
 void App::drawKeyValue(const std::string& key, const std::string& value, float x, float y, Color valueColor) {
     gfx_.text(FontId::Pixel, 19, x, y, pal::TextDim, key, TextAlign::Left);
     gfx_.text(FontId::Pixel, 20, x + 300, y, valueColor, value, TextAlign::Right);

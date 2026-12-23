@@ -267,6 +267,7 @@ const HelpEntry kConsoleHelp[] = {
     {"state", "state", "dump screen, run, level and timing diagnostics"},
     {"fov", "fov", "print vision and visibility diagnostics"},
     {"items", "items [on|off]", "toggle infinite consumables (modules are not spent)"},
+    {"touchui", "touchui [on|off]", "toggle the on-screen touch action bar (default: on for Android)"},
     {"god", "god [on|off]", "toggle invulnerability and no oxygen drain"},
     {"heal", "heal", "restore hull, energy and oxygen, clear statuses"},
     {"hp", "hp [n]", "set hull (default: maximum)"},
@@ -601,6 +602,17 @@ void App::runConsoleCommand(const std::string& raw) {
                "oxygenLow=%d",
                game.effectiveFov(), game.effectiveSonarRadius(), visible, known, sonar, visibleEnemies,
                game.oxygenLow() ? 1 : 0);
+        return;
+    }
+
+    if (cmd == "touchui") {
+        bool value = touchUI_;
+        if (!arg(1).empty() && !parseToggleArg(arg(1), value)) {
+            dbgLog(DebugLevel::Error, "touchui: expected on or off");
+            return;
+        }
+        touchUI_ = value;
+        dbgLog(DebugLevel::Success, "touchui: on-screen action bar %s", value ? "ON" : "OFF");
         return;
     }
 
