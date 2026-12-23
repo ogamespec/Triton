@@ -1,321 +1,27 @@
-// Pixel-art renderer. Like the SDL original (which paints every sprite in
-// code), the web version defines compact pixel maps and scales them with
-// nearest-neighbor. Also hosts the animated title background and the live
-// dive scene (water column, depth ruler, shuttle, fauna glyphs, bubbles).
+// Pixel-art renderer. Sprites are the original procedural art exported from
+// src/sprites.cpp and scaled with nearest-neighbor. Also hosts the animated
+// title background and the live dive scene (water column, depth ruler,
+// shuttle, fauna, bubbles).
 'use strict';
 
+import { SPRITE_ART } from './sprites-data.js';
+
 // ---------------------------------------------------------------------------
-// sprite atlas: char -> color, '.' = transparent
+// sprite atlas: the same procedural pixel art as the SDL version, exported
+// from src/sprites.cpp into sprites-data.js (base64 RGBA, nearest-neighbor).
 // ---------------------------------------------------------------------------
-export const SPRITES = {
-  medusa: { p: { a: '#2fb9c9', A: '#59f0f0', b: '#2f8fa9' }, m: [
-    '....aaaa....',
-    '..aaaaaaaa..',
-    '.aaaAAAAaaa.',
-    '.aaAAAAAAaa.',
-    '.aaaAAAAaaa.',
-    '..aaaaaaaa..',
-    '...b..b..b..',
-    '.b..b..b....',
-    '..b..b..b...',
-    '....b..b....',
-  ], glow: '#59f0f0' },
+export const SPRITES = SPRITE_ART;
 
-  crab: { p: { a: '#2f9c8f', A: '#5adcc8', b: '#37b0a0' }, m: [
-    '..a......a..',
-    '...a....a...',
-    '.aaaAAAAaaa.',
-    'aAaAAAAAAaAa',
-    '.aaaAAAAaaa.',
-    '..aaaaaaaa..',
-    '.b.b....b.b.',
-    '.b.b....b.b.',
-  ], glow: '#5adcc8' },
-
-  minnow: { p: { a: '#3aa88a', A: '#78f0be', b: '#57c79a' }, m: [
-    '....aaaa..b.',
-    '..aaaaaaaab.',
-    '.aaAaaaaaab.',
-    '..aaaaaaaab.',
-    '....aaaa..b.',
-  ], glow: '#78f0be' },
-
-  lurkfin: { p: { a: '#2f8f6f', A: '#4ac8a0', b: '#3a7f5f' }, m: [
-    '..........b.',
-    '..a.....bb..',
-    '.aAa..aaa...',
-    '.aaaaaaAaa..',
-    '..a..aaaa...',
-    '......aa....',
-  ], glow: '#4ac8a0' },
-
-  prowler: { p: { a: '#2f8fa9', A: '#59f0f0', b: '#2f8fa9' }, m: [
-    'b...b...b...',
-    '.b..b..b....',
-    '..aaaaaa....',
-    '.aaAAaaaab..',
-    '.aaaaaaaab..',
-    '..aaaaaa....',
-    '...b..b.....',
-  ], glow: '#59f0f0' },
-
-  ray: { p: { a: '#b09a4f', A: '#ffe082', b: '#d0b45f' }, m: [
-    '............',
-    '...aaaaaa...',
-    '.aaAAAAAAaa.',
-    'aAaaAAaAaaAa',
-    '.aaAAAAAAaa.',
-    '...aaaaaa...',
-    '...b....b...',
-  ], glow: '#ffe082' },
-
-  borer: { p: { a: '#b06335', A: '#f08a46', b: '#8a4f2a' }, m: [
-    '....a.......',
-    '....aa......',
-    '.a..aaa.....',
-    '.aaAaaaa....',
-    '.aaaaaaaa...',
-    '..aaaaaa....',
-    '...b..b.....',
-  ], glow: '#f08a46' },
-
-  cteno: { p: { a: '#9a4fb9', A: '#e066ff', b: '#b95fd9' }, m: [
-    '..b..b..b...',
-    '.aaaaaaaa...',
-    'aaAAaaAAaaa.',
-    '.aaaaaaaa...',
-    '..b..b..b...',
-  ], glow: '#e066ff' },
-
-  shade: { p: { a: '#5f4bb9', A: '#9d78ff', b: '#7a5fd9' }, m: [
-    '..b......b..',
-    '.aab....baa.',
-    '.aaabaaabaa.',
-    'aaAAAAAAAAaa',
-    '.aaabaaabaa.',
-    '.aab....baa.',
-    '..b......b..',
-  ], glow: '#9d78ff' },
-
-  scorpion: { p: { a: '#9a4fb9', A: '#e066ff', b: '#b95fd9' }, m: [
-    '..b.b..b.b..',
-    '..aba..aba..',
-    '.aabbabbbaa.',
-    'aAAAAAAAAAAa',
-    '.aaaaaaaaaa.',
-    '..a......a..',
-    '..b......b..',
-  ], glow: '#e066ff' },
-
-  nautiloid: { p: { a: '#b95f7f', A: '#ff96b4', b: '#d97f9e' }, m: [
-    '...aaaaaa...',
-    '..aaAAAAaa..',
-    '.aaAAaaAAaa.',
-    '.aAAaaaaAAa.',
-    '.aAaaaaaaAa.',
-    '.aaAaaaaAAa.',
-    '.aaAAaaAAaa.',
-    '..aaAAAAaa..',
-    '...aaaaaa...',
-  ], glow: '#ff96b4' },
-
-  keeper: { p: { a: '#b98a4f', A: '#ffbe5c', b: '#8a6a3a', B: '#1a1410' }, m: [
-    '...aaaaaa...',
-    '..aAAAAAAa..',
-    '..aA000Aba..'.replaceAll('0', 'B'),
-    '..aaaaaaaa..',
-    '...abaaba...',
-    '..aaaaaaaa..',
-    '.a.abbbba.a.',
-    '...aaaaaa...',
-    '....b..b....',
-  ], glow: '#ffbe5c' },
-
-  crypto: { p: { a: '#5f4bb9', A: '#9d78ff', b: '#3a2f6a' }, m: [
-    '....aaaa....',
-    '..aaAAAAaa..',
-    '.aaAbbbbAaa.',
-    '.aaAbbAbAaa.',
-    '.aaAbbbbAaa.',
-    '.aaAAaaAAaa.',
-    '..aaAAAAaa..',
-    '....aaaa....',
-  ], glow: '#9d78ff' },
-
-  mimic: { p: { a: '#c93f7f', A: '#ff5caa', b: '#a03f6a' }, m: [
-    '..a...a.....',
-    '.aaa.aaa.a..',
-    '.aaaaaaaaa..',
-    'aAAaAAaAAaa.',
-    '.aaaaaaaaa..',
-    '..aaa.aaa...',
-  ], glow: '#ff5caa' },
-
-  weaver: { p: { a: '#b95fd9', A: '#e066ff', b: '#9a4fb9' }, m: [
-    'b...aa...b..',
-    '.a.aaaa.a...',
-    '.aAAAAAAa...',
-    '..aaaaaa....',
-    '...b...b....',
-    '.b..aa....b.',
-  ], glow: '#e066ff' },
-
-  maw: { p: { a: '#c94f5f', A: '#ff5c6e', b: '#8a3542', W: '#ffd9de' }, m: [
-    '..aa....aa..',
-    '.aAAa..aAAa.',
-    '.aaaaaaaaaa.',
-    'aAAaWWWWaAAa',
-    '.aaAWWWWAa..',
-    '.aaaaaaaaaa.',
-    '..aa....aa..',
-  ], glow: '#ff5c6e' },
-
-  drone: { p: { a: '#b98a4f', A: '#ffbe5c', b: '#8a6a3a' }, m: [
-    '..aaaa..',
-    '.aAAAAa.',
-    '.aAbbAa.',
-    '.aaaaaa.',
-    '..a..a..',
-    '..b..b..',
-  ], glow: '#ffbe5c' },
-
-  abyssmaw: { p: { a: '#2f7f76', A: '#53d6c4', b: '#1d534d', W: '#bfffef' }, m: [
-    '...aaa........aaa...',
-    '..aAAa......aAAa....',
-    '..aaaaa....aaaaa....',
-    '.aaAAAbbbbbbbAAAaa..',
-    '.aaAAAWWWWWWWAAAaa..',
-    '.aaaaaaaaaaaaaaaaaa.',
-    '..aaaaaaaaaaaaaaaa..',
-    '...aaabbbbbbbaaa....',
-    '....aaaaaaaaaaa.....',
-    '......aaaaaaa.......',
-  ], glow: '#53d6c4' },
-
-  // --- shuttles ---------------------------------------------------------------
-  bath: { p: { a: '#2f8fa9', A: '#59f0f0', b: '#1c5f7a' }, m: [
-    '......aaaa......',
-    '....aaaaaaaa....',
-    '..aaAAAAAAAAaa..',
-    '.aaAAAAAAAAAAaa.',
-    '.aAAAAAAAAAAAAa.',
-    '.aAAAAAAAAAAAAa.',
-    '.aaAAAAAAAAAAaa.',
-    '..aaAAAAAAAAaa..',
-    '...aaAAAAAAaa...',
-    '....aabbbbaa....',
-    '.....aabbaa.....',
-    '.......ab.......',
-  ], glow: '#59f0f0' },
-
-  dragonfly: { p: { a: '#b98a4f', A: '#ffbe5c', b: '#8a6a3a' }, m: [
-    '....aaaaaaaa....',
-    '..aaaAAAAAAaa...',
-    '.aaAAAAAAAAAAaa.',
-    'baaaaaaaaaaaaab.',
-    '.aaAAAAAAAAAAaa.',
-    '..aaaAAAAAAaa...',
-    '....aaaaaaaa....',
-    '..b...bb...b....',
-    '.bb..bbbb..bb...',
-  ], glow: '#ffbe5c' },
-
-  nautilus: { p: { a: '#5f4bb9', A: '#9d78ff', b: '#3a2f6a' }, m: [
-    '....aaaaaa......',
-    '..aaAAAAAAaa....',
-    '.aaAAaaaaAAaa...',
-    '.aAAaaaaaaAAa...',
-    'aAAaa....aaAAa..',
-    'aAaa..aa..aaAa..',
-    'aAaa.aaaa..aa...',
-    '.aAaaaaaaaa.....',
-    '..aaAAAAAAa.....',
-    '...aaaaaaa......',
-  ], glow: '#9d78ff' },
-
-  symbiont: { p: { a: '#2fa86a', A: '#45d68d', b: '#1d6a45' }, m: [
-    '.....aaaaa......',
-    '...baAAAAab.....',
-    '..bbaAAAAabb....',
-    '.baAAAAAAAAab...',
-    '.baAAAAAAAAab...',
-    '..baAAAAAAab....',
-    '...baAAAAab.....',
-    '....bbaabb......',
-    '.....b..b.......',
-  ], glow: '#45d68d' },
-
-  geyser: { p: { a: '#b06335', A: '#f08a46', b: '#8a4f2a' }, m: [
-    '.....aa.....',
-    '....aAAa....',
-    '...aAAAAa...',
-    '..aAAAAAAa..',
-    '.aaAAAAAAaa.',
-    'aaaAAAAAAaaa',
-    'a.aaAAAAaa.a',
-    '...aaaaaa...',
-    '..b.b..b.b..',
-  ], glow: '#f08a46' },
-
-  // --- items -------------------------------------------------------------------
-  repair: { p: { a: '#2f6a4f', A: '#45d68d' }, m: [
-    '.aaaaaaaa.',
-    'aaaabbaaaa',
-    'aaaabbaaaa',
-    'aabbbbbbaa',
-    'aabbbbbbaa',
-    'aaaabbaaaa',
-    'aaaabbaaaa',
-    '.aaaaaaaa.',
-  ] },
-
-  cell: { p: { a: '#1c5f7a', A: '#59f0f0', b: '#2f8fa9' }, m: [
-    '..bbbbbb..',
-    '.baaaaaab.',
-    '.baAAAAab.',
-    '.baAAAAab.',
-    '.baAAAAab.',
-    '.baAAAAab.',
-    '.baaaaaab.',
-    '..bbbbbb..',
-  ] },
-
-  antidote: { p: { a: '#3a2f6a', A: '#e066ff', b: '#9a4fb9' }, m: [
-    '..bbbbbb..',
-    '...baab...',
-    '...baab...',
-    '..baaaab..',
-    '.baaAAaab.',
-    '.baaaaaab.',
-    '..baaaab..',
-    '...bbbb...',
-  ] },
-
-  oxygen: { p: { a: '#2f8fa9', A: '#a6fcfa', b: '#1c5f7a' }, m: [
-    '...bbbb...',
-    '...baab...',
-    '.aaaaaaaa.',
-    '.aaAAAAaa.',
-    '.aaAAAAaa.',
-    '.aaAAAAaa.',
-    '.aaAAAAaa.',
-    '.aaaaaaaa.',
-    '.aaaaaaaa.',
-    '...aaaa...',
-  ] },
-
-  crystal: { p: { a: '#b98a4f', A: '#ffbe5c', b: '#8a6a3a' }, m: [
-    '....aa....',
-    '...aAAa...',
-    '...aAAa...',
-    '..aAAAAa..',
-    '..aAAAAa..',
-    '.aaAAAAaa.',
-    '.aAAAAAAa.',
-    '.aaAAAAaa.',
-    '..aaaaaa..',
-    '...aaaa...',
-  ] },
+// Soft halo colours used by the SDL renderer around each sprite. The sprites
+// themselves already carry their baked-in glow; this adds the ambient pulse.
+const SPRITE_GLOW = {
+  medusa: '#59f0f0', crab: '#5adcc8', minnow: '#78f0be', lurkfin: '#4ac8a0',
+  prowler: '#59f0f0', ray: '#ffe082', borer: '#f08a46', cteno: '#e066ff',
+  shade: '#9d78ff', scorpion: '#e066ff', nautiloid: '#ff96b4', keeper: '#ffbe5c',
+  crypto: '#9d78ff', mimic: '#ff5caa', weaver: '#e066ff', maw: '#ff5c6e',
+  drone: '#ffbe5c', abyssmaw: '#53d6c4',
+  bath: '#59f0f0', dragonfly: '#ffbe5c', nautilus: '#9d78ff',
+  symbiont: '#45d68d', geyser: '#f08a46',
 };
 
 // ---------------------------------------------------------------------------
@@ -328,33 +34,33 @@ export function spriteCanvas(key, scale = 3) {
   if (spriteCache.has(cacheKey)) return spriteCache.get(cacheKey);
   const def = SPRITES[key];
   if (!def) return null;
-  const w = Math.max(...def.m.map((r) => r.length));
-  const h = def.m.length;
+  const w = def.w, h = def.h;
+  const src = document.createElement('canvas');
+  src.width = w; src.height = h;
+  const raw = atob(def.data);
+  const pixels = new Uint8ClampedArray(raw.length);
+  for (let i = 0; i < raw.length; i++) pixels[i] = raw.charCodeAt(i);
+  src.getContext('2d').putImageData(new ImageData(pixels, w, h), 0, 0);
+
   const c = document.createElement('canvas');
-  c.width = w * scale; c.height = h * scale;
+  c.width = Math.max(1, Math.round(w * scale));
+  c.height = Math.max(1, Math.round(h * scale));
   const ctx = c.getContext('2d');
-  for (let y = 0; y < h; y++) {
-    const row = def.m[y];
-    for (let x = 0; x < row.length; x++) {
-      const ch = row[x];
-      if (ch === '.' || ch === ' ') continue;
-      ctx.fillStyle = def.p[ch] || '#fff';
-      ctx.fillRect(x * scale, y * scale, scale, scale);
-    }
-  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(src, 0, 0, c.width, c.height);
   spriteCache.set(cacheKey, c);
   return c;
 }
 
 export function drawSpriteGlow(ctx, key, x, y, scale = 3, glowAlpha = 0.35) {
-  const def = SPRITES[key];
   const spr = spriteCanvas(key, scale);
   if (!spr) return;
-  if (def?.glow) {
+  const glow = SPRITE_GLOW[key];
+  if (glow) {
     const r = spr.width * 0.9;
     const g = ctx.createRadialGradient(x + spr.width / 2, y + spr.height / 2, 2, x + spr.width / 2, y + spr.height / 2, r);
-    g.addColorStop(0, hexA(def.glow, glowAlpha));
-    g.addColorStop(1, hexA(def.glow, 0));
+    g.addColorStop(0, hexA(glow, glowAlpha));
+    g.addColorStop(1, hexA(glow, 0));
     ctx.fillStyle = g;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
@@ -565,7 +271,8 @@ export function paintDiveScene(canvas, dtMs) {
   // fauna glyphs from the event log
   for (const f of fauna) {
     f.x += f.vx * (dtMs / 16);
-    drawSpriteGlow(ctx, f.key, f.x, f.y, f.kind === 'boss' || f.key === 'abyssmaw' ? 4 : 3, 0.3);
+    const scale = f.key === 'abyssmaw' ? 0.85 : f.kind === 'boss' ? 4 : 3;
+    drawSpriteGlow(ctx, f.key, f.x, f.y, scale, 0.3);
   }
 
   // shuttle at current depth
@@ -574,7 +281,9 @@ export function paintDiveScene(canvas, dtMs) {
   const depthFrac = prog ? Math.min(1, prog.depth / (prog.depthLabel ? 12500 : 12500)) : 0;
   const easeY = 30 + depthFrac * (H - 110);
   const bob = Math.sin(now / 700) * 3;
-  drawSpriteGlow(ctx, shuttleKey, W / 2 - 24, easeY + bob, 3, 0.45);
+  const shuttleSpr = spriteCanvas(shuttleKey, 3);
+  const shuttleX = W / 2 - (shuttleSpr ? shuttleSpr.width / 2 : 24);
+  drawSpriteGlow(ctx, shuttleKey, shuttleX, easeY + bob, 3, 0.45);
 
   // descending beacon line
   ctx.strokeStyle = 'rgba(64, 180, 186, 0.18)';

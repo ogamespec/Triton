@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS chat (
   text    TEXT NOT NULL,
   system  INTEGER NOT NULL DEFAULT 0
 );
+CREATE INDEX IF NOT EXISTS idx_chat_ts ON chat(ts);
 `);
 
 export const now = () => Date.now();

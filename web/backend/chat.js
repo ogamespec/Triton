@@ -1,5 +1,5 @@
 // The bar on Callisto-II: a small chat with an SSE stream. One shared
-// heartbeat keeps connections alive; messages are persisted (last N kept).
+// heartbeat keeps connections alive; messages are persisted for a week.
 'use strict';
 
 import { config } from './config.js';
@@ -38,6 +38,7 @@ export function removeClient(c) {
 }
 
 export function chatHistory(sinceId = 0, limit = 60) {
+  trimHistory();
   return all(
     `SELECT id, ts, user_id AS userId, name, text, system FROM chat
      WHERE id > ? ORDER BY id DESC LIMIT ?`,
@@ -72,11 +73,8 @@ export function postChat(user, text) {
 }
 
 function trimHistory() {
-  q(`DELETE FROM chat WHERE id <= (
-       SELECT MAX(id) FROM (
-         SELECT id FROM chat ORDER BY id DESC LIMIT ?
-       )
-     ) - 1`, config.chatHistoryLimit);
+  const cutoff = now() - config.chatRetentionDays * 24 * 60 * 60 * 1000;
+  q('DELETE FROM chat WHERE ts < ?', cutoff);
 }
 
 export function broadcast(msg) {

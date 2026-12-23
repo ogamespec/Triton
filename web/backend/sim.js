@@ -214,13 +214,13 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
       if (hull <= 0) {
         const salvage = Math.min(85, Math.round(100 * (0.25 + 0.10 * (lv.salvage || 0) + (sh.salvage || 0) / 100)));
         dead = true; deathT = f;
-        push(f + 0.005, 'death', `КОРПУС РАЗРУШЕН на глубине ${Math.round(depthAt(T(f)))} м. Аварийный контейнер спас ${salvage}% груза.`);
+        push(f, 'death', `КОРПУС РАЗРУШЕН на глубине ${Math.round(depthAt(T(f)))} м. Аварийный контейнер спас ${salvage}% груза.`);
         break;
       }
     } else if (hull <= 0) {
       const salvage = Math.min(85, Math.round(100 * (0.25 + 0.10 * (lv.salvage || 0) + (sh.salvage || 0) / 100)));
       dead = true; deathT = f;
-      push(f + 0.005, 'death', `КОРПУС РАЗРУШЕН на глубине ${Math.round(depthAt(T(f)))} м. Аварийный контейнер спас ${salvage}% груза.`);
+      push(f, 'death', `КОРПУС РАЗРУШЕН на глубине ${Math.round(depthAt(T(f)))} м. Аварийный контейнер спас ${salvage}% груза.`);
       break;
     }
   }
@@ -231,9 +231,12 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
 
   events.sort((a, b2) => a.t - b2.t);
   const outcomeHint = events[events.length - 1].k === 'death' ? 'death' : 'success';
+  // A destroyed hull ends the run at the death event instead of letting the
+  // planned dive run to completion.
+  const endMs = events.find((e) => e.k === 'death')?.t ?? durationMs;
 
   return {
-    durationMs,
+    durationMs: endMs,
     events,
     meta: {
       hullMax, oxygenMax, harpoon, depthMax, shuttle: shuttleId, target, mode,
@@ -243,12 +246,24 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
   };
 }
 
+/** Duration of a dive; supports older saved sims whose death was not trimmed. */
+function effectiveDurationMs(sim) {
+  const planned = Number(sim?.durationMs) || 0;
+  const death = Array.isArray(sim?.events) ? sim.events.find((e) => e.k === 'death') : null;
+  return death && death.t < planned ? death.t : planned;
+}
+
+function diveEndAt(dive) {
+  const sim = pj(dive.sim, null);
+  return sim ? dive.started_at + effectiveDurationMs(sim) : dive.ends_at;
+}
+
 /** Revealed slice + live gauges for an active dive. */
 export function progressOf(dive, nowMs = Date.now()) {
   const sim = pj(dive.sim, null);
   if (!sim) return null;
   const meta = sim.meta;
-  const durationMs = sim.durationMs;
+  const durationMs = effectiveDurationMs(sim);
   const elapsed = Math.min(durationMs, Math.max(0, nowMs - dive.started_at));
   const biome = biomeFor(dive.target);
   const revealed = [];
@@ -260,7 +275,7 @@ export function progressOf(dive, nowMs = Date.now()) {
   const phase = f < 0.4 ? 'descent' : f < 0.65 ? 'bottom' : 'ascent';
   return {
     id: dive.id, mode: dive.mode, target: dive.target,
-    shuttle: dive.shuttle, startedAt: dive.started_at, endsAt: dive.ends_at,
+    shuttle: dive.shuttle, startedAt: dive.started_at, endsAt: dive.started_at + durationMs,
     durationMs, elapsed, pct: f, phase,
     depth: last ? last.d : 0,
     depthLabel: biome.depthLabel,
@@ -390,8 +405,9 @@ export function finalizeDive(userId, dive, atMs, overrideOutcome = null) {
 export function activeDive(userId, nowMs = Date.now()) {
   const dive = one(`SELECT * FROM dives WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1`, userId);
   if (!dive) return null;
-  if (nowMs >= dive.ends_at) {
-    return { done: true, result: finalizeDive(userId, dive, dive.ends_at) };
+  const endsAt = diveEndAt(dive);
+  if (nowMs >= endsAt) {
+    return { done: true, result: finalizeDive(userId, dive, endsAt) };
   }
   return { done: false, progress: progressOf(dive, nowMs) };
 }
@@ -400,6 +416,11 @@ export function activeDive(userId, nowMs = Date.now()) {
 export function recallDive(userId, nowMs = Date.now()) {
   const dive = one(`SELECT * FROM dives WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1`, userId);
   if (!dive) return { error: 'Нет активного заплыва.' };
+  const endsAt = diveEndAt(dive);
+  if (nowMs >= endsAt) {
+    finalizeDive(userId, dive, endsAt);
+    return { error: 'Заплыв уже завершён.' };
+  }
   const elapsed = nowMs - dive.started_at;
   if (elapsed < 60000 / config.timeScale) {
     return { error: 'Слишком рано: челнок ещё выходит из дока (минута на манёвр).' };

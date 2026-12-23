@@ -66,6 +66,7 @@ docker compose up -d --build
 | `ABYSSAL_COOLDOWN_SECONDS` | `3600` | кулдаун Абиссали после заплыва |
 | `CONVOY_HOUR` / `CONVOY_MINUTE` / `CONVOY_MINUTES` | `20 / 0 / 30` | окно транспортного конвоя |
 | `STORM_PERIOD_HOURS` / `STORM_WINDOW_MINUTES` | `3 / 20` | расписание тритиевого шторма |
+| `CHAT_RETENTION_DAYS` | `7` | срок хранения сообщений бара (дни) |
 | `PORT` | `8080` | порт HTTP |
 
 ## Архитектура

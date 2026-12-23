@@ -14,6 +14,7 @@ services:
       # CONVOY_HOUR: 20                 # час прихода конвоя
       # CONVOY_MINUTES: 30              # длительность окна приёмки
       # STORM_PERIOD_HOURS: 3           # период тритиевого шторма
+      # CHAT_RETENTION_DAYS: 7          # срок хранения сообщений бара
     volumes:
       - triton-data:/data               # SQLite: игроки, заплывы, чат
 

@@ -249,7 +249,7 @@ input:focus { border-color: var(--border-hi); box-shadow: 0 0 8px rgba(64, 180, 
 .sh-card.active { border-color: var(--border-hi); background: rgba(34, 140, 146, 0.14); }
 .sh-card.locked { opacity: 0.45; cursor: default; }
 .sh-card .sh-name { font-family: var(--font-head); font-size: 19px; letter-spacing: 1px; }
-.sh-card canvas { width: 100%; image-rendering: pixelated; margin: 4px 0; }
+.sh-card canvas, .sh-card .sprite { width: 100%; image-rendering: pixelated; margin: 4px 0; }
 .target-list { display: flex; gap: 6px; flex-wrap: wrap; }
 .target-btn {
   font-family: var(--font-head); font-size: 16px;

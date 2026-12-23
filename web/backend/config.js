@@ -40,7 +40,8 @@ export const config = {
   onlineWindowSec: Number(process.env.ONLINE_WINDOW_SECONDS ?? 120),
 
   // Chat.
-  chatHistoryLimit: Number(process.env.CHAT_HISTORY_LIMIT ?? 300),
+  // Messages older than this are purged lazily on the next bar read/write.
+  chatRetentionDays: Number(process.env.CHAT_RETENTION_DAYS ?? 7),
   chatSendCooldownMs: Number(process.env.CHAT_SEND_COOLDOWN_MS ?? 1500),
   chatMaxChars: Number(process.env.CHAT_MAX_CHARS ?? 400),
 };

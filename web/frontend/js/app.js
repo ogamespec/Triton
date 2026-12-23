@@ -203,7 +203,7 @@ function renderFrame(force = false) {
   if (!s) return;
   renderTopbar(s);
   if (s.dive) startDiveAnim(); else stopDiveAnim();
-  if (app.tab === 'lobby' && (force || needRender('lobby', [s.tritium, s.station, s.events, s.online, s.maxTarget, s.lastResult?.diveId]))) renderLobby(s);
+  if (app.tab === 'lobby' && (force || needRender('lobby', [s.tritium, s.station, s.events, s.online, s.maxTarget, s.dive?.id || 0, s.lastResult?.diveId]))) renderLobby(s);
   if (app.tab === 'dock' && (force || needRender('dock', [s.tritium, s.station, s.buildings, s.shuttles, s.consumables]))) renderDock(s);
   if (app.tab === 'dive') renderDiveTab(s);
 }
@@ -220,6 +220,9 @@ function renderTopbar(s) {
 function renderLobby(s) {
   const now = Date.now() + app.skew;
   const banners = [];
+  const launchBtn = $('#btn-launch');
+  launchBtn.disabled = !!s.dive;
+  launchBtn.textContent = s.dive ? 'ПОГРУЖЕНИЕ ИДЁТ' : 'НОВОЕ ПОГРУЖЕНИЕ';
 
   const c = s.events.convoy;
   const cActive = c.active && c.startMs <= now && now < c.endMs;
@@ -387,7 +390,7 @@ async function act(path, body, head) {
 // ---------------------------------------------------------------------------
 // dive tab
 // ---------------------------------------------------------------------------
-$('#btn-launch').addEventListener('click', () => { switchTab('dive'); });
+$('#btn-launch').addEventListener('click', () => { if (!app.state?.dive) switchTab('dive'); });
 $('#btn-launch-go').addEventListener('click', launchDive);
 $('#btn-recall').addEventListener('click', async () => {
   if (!confirm('Аварийное всплытие сохранит только 70% добытого груза. Подтвердить?')) return;
@@ -525,6 +528,11 @@ function renderDiveActive(s) {
   $('#gauge-depth').style.width = `${(p.pct * 100).toFixed(1)}%`;
   $('#gauge-depth-v').textContent = `${fmt(Math.round(p.depth))} м`;
   $('#dive-progress-fill').style.width = `${(p.pct * 100).toFixed(1)}%`;
+
+  const lost = p.hull <= 0 || p.events.some((e) => e.k === 'death');
+  const recall = $('#btn-recall');
+  recall.disabled = lost;
+  recall.textContent = lost ? 'КОРПУС РАЗРУШЕН' : 'АВАРИЙНОЕ ВСПЛЫТИЕ (70%)';
 
   if (needRender('diveLog', p.events.map((e) => e.t))) {
     $('#dive-log').innerHTML = p.events.map((e) => `
@@ -692,7 +700,7 @@ async function loadArchive() {
   } else if (app.sub === 'bestiary') {
     const r = await api('/api/bestiary');
     $('#archive-bestiary').innerHTML = app.meta.enemies.map((e) => {
-      const spr = spriteCanvas(e.id, 3);
+      const spr = spriteCanvas(e.id, e.id === 'abyssmaw' ? 0.75 : 3);
       const img = spr ? `<img class="sprite" src="${spr.toDataURL()}" alt="">` : '';
       return `<div class="card">
         ${img}

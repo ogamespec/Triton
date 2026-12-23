@@ -15,8 +15,8 @@ export const PAL = {
 };
 
 // ---- Fauna (bestiary, 18 species) -------------------------------------------
-// dmg/armor/hp/tritium mirror EnemyDef fields; `sprite` refers to the
-// procedural glyphs in frontend/js/render.js.
+// dmg/armor/hp/tritium mirror EnemyDef fields; the ids match the original
+// sprites exported to frontend/js/sprites-data.js.
 export const ENEMIES = [
   { id: 'medusa',   name: 'Тритиевая медуза',        role: 'Источник трития',      hp: 8,   dmg: 0,  armor: 0, range: 0, aggro: 0,  tritium: 3,  boss: 0, mech: 0, swarm: 0, poison: 0,
     desc: 'Биолюминесцентная форма жизни, первый контакт в зоне крушения. Пассивно дрейфует и накапливает тритий в пульсирующем куполе.',
