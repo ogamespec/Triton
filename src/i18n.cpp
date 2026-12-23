@@ -3,7 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <cctype>
-#include <fstream>
+#include <sstream>
 #include <unordered_map>
 
 namespace triton {
@@ -76,12 +76,18 @@ void initI18n(const std::string& assetDir) {
     std::string dir = assetDir;
     if (!dir.empty() && dir.back() != '/' && dir.back() != '\\') dir.push_back('/');
     const std::string path = dir + "i18n/strings.tsv";
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
+    // SDL_LoadFile goes through SDL_IOFromFile, so the catalog is readable both
+    // from disk on desktop and from inside the APK on Android.
+    size_t fsize = 0;
+    void* raw = SDL_LoadFile(path.c_str(), &fsize);
+    if (!raw) {
         SDL_Log("TRITON: localization catalog missing: %s", path.c_str());
         ++revision_;
         return;
     }
+    std::string data(static_cast<const char*>(raw), fsize);
+    SDL_free(raw);
+    std::istringstream in(data);
 
     std::string line;
     int loadedLines = 0;

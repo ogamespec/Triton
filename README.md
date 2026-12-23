@@ -433,6 +433,28 @@ cmake --build --preset linux-release
 Если графическое окружение недоступно, проверка без окна выполняется командой
 `./build-linux/release/Triton --selftest`.
 
+## Сборка (Android)
+
+Тот же код C++20 + SDL3 собирается в обычный APK: Gradle-проект в `android/` гоняет общий
+`CMakeLists.txt` через NDK (игра собирается как `libmain.so`, SDL3 — как `libSDL3.so`),
+а ресурсы из корневого `assets/` упаковываются в APK как есть. Подробности — в [android/README.md](android/README.md).
+
+Требования: JDK 17+, Git и доступ в Интернет. Всё остальное (SDK-платформа 35, NDK 28.2,
+CMake 3.22.1, Gradle 8.12) при первом запуске скачивается автоматически — около 3–4 ГБ
+в каталог Android SDK (`ANDROID_HOME` или стандартный путь).
+
+```bat
+build_android.cmd            :: debug-APK (по умолчанию), release / install / clean
+```
+
+```bash
+./build_android.sh           # debug-APK, аргументы release / install / clean
+```
+
+Результат: `android/app/build/outputs/apk/debug/app-debug.apk` — debug-версия подписана
+отладочным ключом и сразу устанавливается на устройство (`install` ставит её через adb).
+Первый запуск долгий (SDK + Gradle + SDL3), дальше сборка инкрементальная.
+
 ## Аргументы командной строки
 
 | Аргумент | Назначение |
@@ -474,10 +496,13 @@ cmake --build --preset linux-release
 ## Структура проекта
 
 ```
-CMakeLists.txt          конфигурация сборки, FetchContent SDL3, копирование assets
+CMakeLists.txt          конфигурация сборки, FetchContent SDL3, копирование assets; под ANDROID собирает libmain.so
 CMakePresets.json       пресеты VS2026 (release/debug) и Linux (linux-release/linux-debug)
 build_windows.cmd       скрипт сборки для Windows (release/debug/clean)
 build_linux.sh          скрипт сборки для Linux и WSL2 (release/debug/clean)
+build_android.cmd       скрипт сборки APK для Android (release/install/clean)
+build_android.sh        скрипт сборки APK для Android (Linux/WSL2)
+android/                Gradle-проект Android-сборки: SDLActivity, ресурсы APK, иконки (см. android/README.md)
 assets/
   fonts/                Play (Regular/Bold), Handjet UI, Noto Sans SC (Regular/Bold) + тексты лицензий SIL OFL
   i18n/strings.tsv      русские исходные строки и переводы на английский, немецкий, казахский и китайский

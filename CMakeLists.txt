@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.22)
 
 project(Triton VERSION 1.0.0 LANGUAGES CXX)
 
@@ -12,15 +12,22 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # --- SDL3 -------------------------------------------------------------------
 # If an SDL3 package is installed, use it. Otherwise fetch and build SDL3
-# statically from the official repository (requires network on first configure).
+# from the official repository (requires network on first configure).
+# On Android SDL must stay a shared library: SDLActivity loads libSDL3.so
+# before the game's libmain.so.
+if(ANDROID)
+    set(SDL_SHARED ON CACHE BOOL "" FORCE)
+    set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+else()
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+endif()
 find_package(SDL3 3.2 QUIET CONFIG)
 
 if(TARGET SDL3::SDL3)
     set(TRITON_SDL_TARGET SDL3::SDL3)
 else()
     include(FetchContent)
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
     set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
     set(SDL_TESTS OFF CACHE BOOL "" FORCE)
     set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -40,7 +47,7 @@ else()
     endif()
 endif()
 
-# --- Game executable --------------------------------------------------------
+# --- Game target -------------------------------------------------------------
 set(TRITON_SOURCES
     src/main.cpp
     src/app.cpp
@@ -64,7 +71,14 @@ set(TRITON_SOURCES
 # Event modules: one .cpp per event in src/events/ — picked up automatically.
 file(GLOB TRITON_EVENT_MODULES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/events/*.cpp)
 
-add_executable(Triton WIN32 ${TRITON_SOURCES} ${TRITON_EVENT_MODULES})
+# On Android the game is packaged as libmain.so — SDLActivity loads "SDL3"
+# and then "main" (see org.libsdl.app.SDLActivity#getLibraries).
+if(ANDROID)
+    add_library(Triton SHARED ${TRITON_SOURCES} ${TRITON_EVENT_MODULES})
+    set_target_properties(Triton PROPERTIES OUTPUT_NAME "main")
+else()
+    add_executable(Triton WIN32 ${TRITON_SOURCES} ${TRITON_EVENT_MODULES})
+endif()
 
 if(WIN32)
     target_sources(Triton PRIVATE src/triton.rc)
@@ -83,12 +97,16 @@ endif()
 
 target_link_libraries(Triton PRIVATE ${TRITON_SDL_TARGET})
 
-# Copy runtime assets alongside the executable after every build.
-add_custom_command(TARGET Triton POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/assets"
-        "$<TARGET_FILE_DIR:Triton>/assets"
-    COMMENT "Copying TRITON assets"
-)
+if(NOT ANDROID)
+    # Copy runtime assets alongside the executable after every build.
+    # On Android the assets are packaged into the APK by the Gradle project
+    # in android/ (see android/README.md).
+    add_custom_command(TARGET Triton POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+            "$<TARGET_FILE_DIR:Triton>/assets"
+        COMMENT "Copying TRITON assets"
+    )
 
-set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT Triton)
+    set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT Triton)
+endif()

@@ -108,14 +108,20 @@ bool App::init(int argc, char** argv) {
                platform ? platform : "?");
     }
 
+#if defined(SDL_PLATFORM_ANDROID)
+    // Assets live inside the APK; SDL_IOFromFile resolves relative paths through
+    // the asset manager, so they are addressed without any directory prefix.
+    assetDir_ = "";
+#else
     // Locate assets next to the executable, falling back to the working directory.
     const char* base = SDL_GetBasePath();
     assetDir_ = base ? (std::string(base) + "assets/") : std::string("assets/");
     {
-        FILE* f = std::fopen((assetDir_ + "fonts/Play-Regular.ttf").c_str(), "rb");
-        if (f) std::fclose(f);
+        SDL_IOStream* probe = SDL_IOFromFile((assetDir_ + "fonts/Play-Regular.ttf").c_str(), "rb");
+        if (probe) SDL_CloseIO(probe);
         else assetDir_ = "assets/";
     }
+#endif
     dbgLog(DebugLevel::Info, "assets: %s", assetDir_.c_str());
     savePath_ = defaultProfilePath();
     initI18n(assetDir_);

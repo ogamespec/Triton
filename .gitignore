@@ -2,6 +2,12 @@
 /build-linux/
 /.vs/
 /.work/
+/android/.gradle/
+/android/build/
+/android/app/.gradle/
+/android/app/build/
+/android/app/.cxx/
+/android/local.properties
 *.user
 *.suo
 *.VC.db
