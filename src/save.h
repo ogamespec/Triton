@@ -1,5 +1,6 @@
 #pragma once
 
+#include "artifacts.h"
 #include "core.h"
 #include "data.h"
 
@@ -18,6 +19,10 @@ struct Profile {
     std::array<std::array<int, ITEM_COUNT>, SHUTTLE_COUNT> items{};
     std::array<bool, 16> lore{};
     std::array<bool, E_COUNT> bestiary{};
+    // Ancient artifacts: a profile-wide collection plus three equipment slots
+    // per shuttle. Slot values are 0 (empty) or artifact id + 1.
+    std::array<bool, ARTIFACT_COUNT> artifacts{};
+    std::array<std::array<int, ARTIFACT_SLOTS>, SHUTTLE_COUNT> artifactSlots{};
     int runs = 0;
     int deaths = 0;
     int wins = 0;

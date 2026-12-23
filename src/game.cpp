@@ -84,26 +84,31 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     }
     const ShuttleDef& sh = shuttleDefs()[static_cast<size_t>(shuttleIdx)];
     const auto& upg = prof.upgrades[static_cast<size_t>(shuttleIdx)];
+    artifactFx = collectArtifactEffects(prof, shuttleIdx);
+    artifactsFound.fill(false);
 
     player = PlayerState{};
-    player.maxHp = 70 + upg[U_HULL] * 12 + sh.hpDelta;
+    player.maxHp = 70 + upg[U_HULL] * 12 + sh.hpDelta + artifactFx.maxHp;
     if (player.maxHp < 25) player.maxHp = 25;
     player.hp = player.maxHp;
-    player.maxEnergy = 9 + upg[U_REACTOR] + sh.energyDelta;
+    player.maxEnergy = 9 + upg[U_REACTOR] + sh.energyDelta + artifactFx.maxEnergy;
     if (player.maxEnergy < 3) player.maxEnergy = 3;
     player.energy = player.maxEnergy;
-    player.maxOxygen = OXYGEN_BASE_MAX + sh.oxygenDelta;
+    player.maxOxygen = OXYGEN_BASE_MAX + sh.oxygenDelta + artifactFx.maxOxygen;
     if (player.maxOxygen < 40) player.maxOxygen = 40;
     player.oxygen = player.maxOxygen;
-    player.dmg = 7 + upg[U_HARPOON] + sh.dmgDelta;
+    player.dmg = 7 + upg[U_HARPOON] + sh.dmgDelta + artifactFx.damage;
     if (player.dmg < 2) player.dmg = 2;
-    player.range = 6 + sh.rangeDelta;
+    player.range = 6 + sh.rangeDelta + artifactFx.harpoonRange;
     player.fovBase = 6 + upg[U_SCANNER] + sh.fovDelta;
     player.sonarRadius = 8 + upg[U_SCANNER];
     player.aggroMod = sh.aggroDelta;
     player.dmgTakenMod = sh.dmgTakenDelta;
-    player.acidResist = sh.acidResist;
+    player.acidResist = sh.acidResist + artifactFx.acidResist;
     player.regenTurns = sh.regenTurns;
+    if (artifactFx.regenEvery > 0)
+        player.regenTurns =
+            player.regenTurns > 0 ? std::min(player.regenTurns, artifactFx.regenEvery) : artifactFx.regenEvery;
     player.consumables[0] = 1 + sh.extraRepair;
     player.consumables[1] = 1 + sh.extraCell;
     player.consumables[2] = 1 + sh.extraAntidote;
@@ -112,8 +117,12 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     player.poison = player.fear = player.blind = 0;
     player.hitFlash = 0.0f;
     player.abilityCd = 0;
-    player.ultCharge = 15 + 5 * upg[U_ULTIMATE];
+    player.ultCharge = std::min(ultimateChargeNeed(), 15 + 5 * upg[U_ULTIMATE] + artifactFx.ultChargeStart);
     player.shield = player.shieldTurns = 0;
+    if (artifactFx.startShield > 0) {
+        player.shield = artifactFx.startShield;
+        player.shieldTurns = artifactFx.startShieldTurns;
+    }
     player.stealthTurns = 0;
     player.symbiosisTurns = player.symbiosisHeal = 0;
     oxygenExertion = 0;
@@ -156,10 +165,19 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     wavesCleared = 0;
     echoTimer = 14;
     windowShifted = false;
+    abyssalSpawned_.clear();
+    abyssalVisited_.clear();
+    mawHowlEvents = 0;
     if (mode == GameMode::LavaReefs) loadLavaLevel();
     else if (mode == GameMode::CoreDefense) loadDefenseLevel();
     else if (mode == GameMode::Abyssal) loadAbyssalDive();
     else loadSector(1);
+    // Level loaders reset transient shield state; an artifact that grants a
+    // starting shield must be applied after them.
+    if (artifactFx.startShield > 0) {
+        player.shield = std::max(player.shield, artifactFx.startShield);
+        player.shieldTurns = std::max(player.shieldTurns, artifactFx.startShieldTurns);
+    }
     dbgLog(DebugLevel::Info, "run: ready in %.1f ms: hp=%d/%d energy=%d/%d oxygen=%d/%d sector=%d",
            (dbgClock() - runT0) * 1000.0, player.hp, player.maxHp, player.energy, player.maxEnergy, player.oxygen,
            player.maxOxygen, sector);
@@ -416,7 +434,8 @@ void Game::loadAbyssalDive() {
 void Game::spawnAbyssalSpawns(const std::vector<AbyssalSpawn>& spawns, int landingLx, int landingLy) {
     int spawned = 0;
     for (const AbyssalSpawn& sp : spawns) {
-        if (spawned >= 90) break;
+        if (spawned >= 220) break;
+        if (sp.key != 0 && abyssalSpawned_.count(sp.key)) continue;
         const int lx = sp.wx - level.originX;
         const int ly = sp.wy - level.originY;
         if (!level.inside(lx, ly)) continue;
@@ -425,6 +444,7 @@ void Game::spawnAbyssalSpawns(const std::vector<AbyssalSpawn>& spawns, int landi
         if (!sp.boss && std::max(std::abs(lx - landingLx), std::abs(ly - landingLy)) < 12) continue;
         if (mawBlocks(lx, ly) || enemyAt(lx, ly) != nullptr) continue;
         spawnEnemy(sp.enemyId, lx, ly, false, sp.boss, false, false);
+        if (sp.key != 0) abyssalSpawned_.insert(sp.key);
         if (sp.boss) {
             Enemy& e = enemies.back();
             e.homeRegion = ((sp.rx & 0xff) << 8) | (sp.ry & 0xff);
@@ -484,10 +504,12 @@ void Game::sendEcho(bool viaSonar) {
     else if (dx > 0 && dy < 0) dir = "северо-восток";
     else if (dx < 0 && dy > 0) dir = "юго-запад";
     else dir = "северо-запад";
-    const char* what = lm->kind == LandmarkKind::Ark ? "гул металла (ковчег-семя)" : "плеск в пустоте (пещера)";
-    addLog(fmt("%s: %s — %s, ~%d клеток. Отмечено на карте [M].", viaSonar ? "СОНАР ЛОВИТ ЭХО" : "ЭХО", what, dir,
-               dist),
+    const char* what = lm->kind == LandmarkKind::Ark ? "ковчег-семя" : "пещера";
+    const char* name = world->landmarkName(lm->rx, lm->ry);
+    addLog(fmt("%s: %s «%s» — %s, ~%d клеток. Отмечено на карте [M].",
+               viaSonar ? "СОНАР ЛОВИТ ЭХО" : "ЭХО", what, name, dir, dist),
            pal::Cyan);
+    addLog(fmt("%s: %s", name, world->landmarkHint(lm->rx, lm->ry)), pal::CyanDim);
 }
 
 // ---------------------------------------------------------------------------
@@ -737,6 +759,7 @@ int Game::effectiveFov() const {
     if (player.blind > 0) r -= 2;
     if (oxygenLow()) r -= 1;
     if (level.modifierId == MOD_DARK) r -= 1;
+    r += artifactFx.fov;
     return std::max(2, r);
 }
 
@@ -752,11 +775,11 @@ bool Game::oxygenLow() const {
 int Game::oxygenDrainPerTurn() const { return OXYGEN_DRAIN_PER_TURN; }
 
 int Game::effectiveSonarRadius() const {
-    return player.sonarRadius + (level.modifierId == MOD_ECHO ? 2 : 0);
+    return player.sonarRadius + (level.modifierId == MOD_ECHO ? 2 : 0) + artifactFx.sonarRadius;
 }
 
 int Game::sonarEnergyCost() const {
-    return std::max(1, 2 - (level.modifierId == MOD_ECHO ? 1 : 0));
+    return std::max(0, 2 - (level.modifierId == MOD_ECHO ? 1 : 0) + artifactFx.sonarCostDelta);
 }
 
 int Game::effectiveAggro() const {
@@ -780,16 +803,22 @@ int Game::shuttleUltRank() const {
     return clampInt(profile->upgrades[static_cast<size_t>(shuttleIdx)][U_ULTIMATE], 0, 3);
 }
 
-int Game::abilityEnergyCost() const { return currentShuttle().abilityCost; }
+int Game::abilityEnergyCost() const { return std::max(0, currentShuttle().abilityCost + artifactFx.abilityCostDelta); }
 
-int Game::abilityCooldownMax() const { return currentShuttle().abilityCd; }
+int Game::abilityCooldownMax() const { return std::max(1, currentShuttle().abilityCd + artifactFx.abilityCooldownDelta); }
 
-int Game::ultimateEnergyCost() const { return currentShuttle().ultimateCost; }
+int Game::ultimateEnergyCost() const {
+    return std::max(0, currentShuttle().ultimateCost + artifactFx.ultimateCostDelta);
+}
+
+int Game::sonarCooldownMax() const { return std::max(1, 4 + artifactFx.sonarCooldownDelta); }
+
+int Game::shockCooldownMax() const { return std::max(1, 4 + artifactFx.shockCooldownDelta); }
 
 int Game::aimRange() const {
     switch (aimKind) {
-        case AimKind::Dash: return 3 + shuttleAbilityRank();
-        case AimKind::ThermalLance: return 4 + shuttleAbilityRank();
+        case AimKind::Dash: return 3 + shuttleAbilityRank() + std::max(0, artifactFx.abilityPower / 2);
+        case AimKind::ThermalLance: return 4 + shuttleAbilityRank() + std::max(0, artifactFx.abilityPower / 2);
         case AimKind::VoidHarpoon: return 10;
         case AimKind::Harpoon: return player.range;
         case AimKind::None: break;
@@ -851,18 +880,23 @@ int Game::ventDamage() const {
 }
 
 int Game::applyPlayerArmor(int raw) const {
-    int reduction = std::max(0, -player.dmgTakenMod);
+    int reduction = std::max(0, -player.dmgTakenMod) + artifactFx.armor;
     return std::max(1, raw - reduction);
 }
 
+int Game::applyTritiumBonus(int amount) const {
+    if (amount <= 0) return 0;
+    return std::max(1, static_cast<int>(std::lround(static_cast<float>(amount) * (1.0f + artifactFx.tritiumGainPct))));
+}
+
 int Game::playerMeleeDamage() const {
-    int d = player.dmg;
+    int d = player.dmg + artifactFx.meleeDamage;
     if (player.fear > 0) d -= 2;
     return std::max(1, d);
 }
 
 int Game::playerRangedDamage() const {
-    int d = player.dmg + 2;
+    int d = player.dmg + 2 + artifactFx.rangedDamage;
     if (player.fear > 0) d -= 2;
     return std::max(1, d);
 }
@@ -1077,7 +1111,7 @@ void Game::applyDamageToEnemy(int idx, int rawDamage, bool ignoreArmor, bool ran
     if (!ignoreArmor) dmg -= e.armor;
     if (e.defId == "cteno" && ranged) dmg += 2;  // brittle razor plates
     if (dmg < 1) dmg = 1;
-    bool crit = rng.chance(0.12f);
+    bool crit = rng.chance(std::clamp(0.12f + artifactFx.critChance, 0.0f, 0.95f));
     if (crit) dmg = dmg + dmg / 2 + 1;
     if (e.disguised) {
         e.disguised = false;
@@ -1103,7 +1137,7 @@ void Game::killEnemy(int idx) {
     e.countedDead = true;
     e.hp = 0;
     ++kills;
-    addUltCharge(6 + shuttleUltRank());
+    addUltCharge(6 + shuttleUltRank() + artifactFx.ultChargeOnKill);
     if (e.boss) {
         ++bossKills;
         addLog(fmt("БОСС ПОВЕРЖЕН: %s!", e.name.c_str()), pal::Yellow);
@@ -1122,14 +1156,15 @@ void Game::killEnemy(int idx) {
         }
     }
     if (e.tritiumDrop > 0) {
-        carriedTritium += e.tritiumDrop;
-        addFloat(e.x + 0.5f, e.y + 0.6f, fmt("+%d трития", e.tritiumDrop), pal::Cyan, 17.0f);
+        const int bonus = applyTritiumBonus(e.tritiumDrop);
+        carriedTritium += bonus;
+        addFloat(e.x + 0.5f, e.y + 0.6f, fmt("+%d трития", bonus), pal::Cyan, 17.0f);
     }
     addLog(fmt("Повержен: %s%s", e.name.c_str(),
                e.tritiumDrop > 0 ? fmt(" (+%d трития)", e.tritiumDrop).c_str() : ""),
            e.boss || e.elite ? pal::Amber : pal::Green);
     // Salvage drops.
-    float dropChance = e.boss ? 1.0f : 0.18f;
+    float dropChance = std::min(1.0f, (e.boss ? 1.0f : 0.18f) + artifactFx.itemDropChance);
     if (rng.chance(dropChance)) {
         int pick = rng.range(0, 99);
         int slot = pick < 42 ? 0 : (pick < 78 ? 1 : 2);
@@ -1137,6 +1172,27 @@ void Game::killEnemy(int idx) {
             player.consumables[slot]++;
             addLog(fmt("Трофей: %s.", tr(consumableName(slot)).c_str()), pal::Green);
             addFloat(e.x + 0.5f, e.y - 0.1f, consumableName(slot), pal::Green, 15.0f);
+        }
+    }
+    // Ancient artifacts are the prize of bosses and elite fauna. Once the
+    // collection is complete the drop turns into a tritium payment.
+    if (profile && (e.boss || e.elite)) {
+        const float artifactChance =
+            e.boss ? 1.0f : std::min(1.0f, 0.30f + artifactFx.itemDropChance);
+        if (rng.chance(artifactChance)) {
+            const int artifactId = grantRandomUnownedArtifact(*profile, artifactsFound, rng);
+            if (artifactId >= 0) {
+                const ArtifactDef& ad = artifactDefs()[static_cast<size_t>(artifactId)];
+                addLog(fmt("Артефакт древних: %s. Вынесите его наверх, чтобы сохранить.", ad.name.c_str()),
+                       pal::Yellow);
+                addFloat(e.x + 0.5f, e.y - 0.3f, tr("АРТЕФАКТ"), pal::Yellow, 17.0f);
+                addRing(e.x + 0.5f, e.y + 0.5f, ad.color, 2.2f, 0.65f);
+            } else {
+                const int bonus = applyTritiumBonus(6);
+                carriedTritium += bonus;
+                addLog(fmt("Коллекция артефактов полна: %d трития.", bonus), pal::CyanBright);
+                addFloat(e.x + 0.5f, e.y - 0.3f, fmt("+%d", bonus), pal::CyanBright, 16.0f);
+            }
         }
     }
     addRing(e.x + 0.5f, e.y + 0.5f, e.glow, e.boss ? 2.8f : 1.6f, e.boss ? 0.8f : 0.45f);
@@ -1218,7 +1274,7 @@ void Game::pickupAt(int x, int y) {
     Tile& t = level.at(x, y);
     switch (t.obj) {
         case ObjType::Tritium: {
-            int amount = std::max(1, t.amount);
+            int amount = applyTritiumBonus(std::max(1, t.amount));
             carriedTritium += amount;
             addLog(fmt("Собрано: тритий +%d (в трюме %d).", amount, carriedTritium), pal::CyanBright);
             addFloat(x + 0.5f, y + 0.4f, fmt("+%d", amount), pal::CyanBright, 18.0f);
@@ -1251,6 +1307,15 @@ void Game::pickupAt(int x, int y) {
             addLog("Осколок И'Тарров вживляется в гарпун: урон +1 до конца погружения.", pal::Yellow);
             addFloat(x + 0.5f, y + 0.35f, "УРОН +1", pal::Yellow, 18.0f);
             addRing(x + 0.5f, y + 0.5f, pal::Yellow, 1.6f, 0.5f);
+            if (profile) {
+                const int artifactId = grantRandomUnownedArtifact(*profile, artifactsFound, rng);
+                if (artifactId >= 0) {
+                    const ArtifactDef& ad = artifactDefs()[static_cast<size_t>(artifactId)];
+                    addLog(fmt("Найден древний артефакт: %s. Он попадёт в коллекцию после успешного всплытия.",
+                               ad.name.c_str()),
+                           pal::Yellow);
+                }
+            }
             t.obj = ObjType::None;
             t.amount = 0;
             break;
@@ -1403,7 +1468,7 @@ bool Game::sonarPulse() {
         return false;
     }
     player.energy -= cost;
-    player.sonarCd = 4;
+    player.sonarCd = sonarCooldownMax();
     targeting = false;
     aimKind = AimKind::None;
     int R = effectiveSonarRadius();
@@ -1446,7 +1511,7 @@ bool Game::shockBurst() {
         return false;
     }
     player.energy -= cost;
-    player.shockCd = 4;
+    player.shockCd = shockCooldownMax();
     targeting = false;
     aimKind = AimKind::None;
     breakStealth();
@@ -1457,7 +1522,7 @@ bool Game::shockBurst() {
         if (e.hp <= 0) continue;
         if (cheb(e.x, e.y, player.x, player.y) > 1) continue;
         ++hitCount;
-        applyDamageToEnemy(i, 6, true, false, false);
+        applyDamageToEnemy(i, 6 + artifactFx.shockDamage, true, false, false);
         if (enemies[i].hp > 0) hitIndices.push_back(i);
     }
     // Push survivors one tile away from the player.
@@ -1531,8 +1596,8 @@ bool Game::signatureAbility() {
         addLog(fmt("%s перезаряжается: осталось ходов — %d.", sh.abilityName.c_str(), player.abilityCd), pal::Amber);
         return false;
     }
-    if (player.energy < sh.abilityCost) {
-        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.abilityName.c_str(), sh.abilityCost), pal::Amber);
+    if (player.energy < abilityEnergyCost()) {
+        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.abilityName.c_str(), abilityEnergyCost()), pal::Amber);
         return false;
     }
     if (shuttleIdx == SH_DRAGONFLY) {
@@ -1556,8 +1621,8 @@ bool Game::ultimateAbility() {
         addLog(fmt("Ультиматив не заряжен: %d%% из %d%%.", player.ultCharge, ultimateChargeNeed()), pal::Amber);
         return false;
     }
-    if (player.energy < sh.ultimateCost) {
-        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.ultimateName.c_str(), sh.ultimateCost), pal::Amber);
+    if (player.energy < ultimateEnergyCost()) {
+        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.ultimateName.c_str(), ultimateEnergyCost()), pal::Amber);
         return false;
     }
     if (shuttleIdx == SH_NAUTILUS) {
@@ -1587,14 +1652,14 @@ bool Game::fireDashAt(int tx, int ty) {
         addLog("Фазовый рывок: цель недоступна.", pal::Amber);
         return false;
     }
-    if (player.energy < sh.abilityCost) {
-        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.abilityName.c_str(), sh.abilityCost), pal::Amber);
+    if (player.energy < abilityEnergyCost()) {
+        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.abilityName.c_str(), abilityEnergyCost()), pal::Amber);
         targeting = false;
         aimKind = AimKind::None;
         return false;
     }
-    player.energy -= sh.abilityCost;
-    player.abilityCd = sh.abilityCd;
+    player.energy -= abilityEnergyCost();
+    player.abilityCd = abilityCooldownMax();
     targeting = false;
     aimKind = AimKind::None;
     int ox = player.x, oy = player.y;
@@ -1619,8 +1684,8 @@ bool Game::fireThermalLanceAt(int tx, int ty) {
     if (player.hp <= 0 || !targeting || aimKind != AimKind::ThermalLance) return false;
     if (tx == player.x && ty == player.y) return false;
     const ShuttleDef& sh = currentShuttle();
-    if (player.energy < sh.abilityCost) {
-        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.abilityName.c_str(), sh.abilityCost), pal::Amber);
+    if (player.energy < abilityEnergyCost()) {
+        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.abilityName.c_str(), abilityEnergyCost()), pal::Amber);
         targeting = false;
         aimKind = AimKind::None;
         return false;
@@ -1645,13 +1710,13 @@ bool Game::fireThermalLanceAt(int tx, int ty) {
         Enemy* e = enemyAt(x, y);
         if (e != nullptr) hit.push_back(static_cast<int>(e - enemies.data()));
     }
-    player.energy -= sh.abilityCost;
-    player.abilityCd = sh.abilityCd;
+    player.energy -= abilityEnergyCost();
+    player.abilityCd = abilityCooldownMax();
     targeting = false;
     aimKind = AimKind::None;
     breakStealth();
-    const int dmg = 9 + 4 * rank;
-    const int burnDmg = 2 + rank;
+    const int dmg = 9 + 4 * rank + artifactFx.abilityPower;
+    const int burnDmg = 2 + rank + std::max(0, artifactFx.abilityPower / 2);
     for (int idx : hit) {
         if (idx < 0 || idx >= static_cast<int>(enemies.size())) continue;
         if (enemies[static_cast<size_t>(idx)].hp <= 0) continue;
@@ -1678,8 +1743,8 @@ bool Game::fireVoidHarpoonAt(int tx, int ty) {
         addLog(fmt("Ультиматив не заряжен: %d%% из %d%%.", player.ultCharge, ultimateChargeNeed()), pal::Amber);
         return false;
     }
-    if (player.energy < sh.ultimateCost) {
-        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.ultimateName.c_str(), sh.ultimateCost), pal::Amber);
+    if (player.energy < ultimateEnergyCost()) {
+        addLog(fmt("Недостаточно энергии для %s (нужно %d).", sh.ultimateName.c_str(), ultimateEnergyCost()), pal::Amber);
         return false;
     }
     const int range = aimRange();
@@ -1702,12 +1767,12 @@ bool Game::fireVoidHarpoonAt(int tx, int ty) {
         addLog("Гарпун пустоты не находит цель на линии.", pal::TextDim);
         return false;
     }
-    player.energy -= sh.ultimateCost;
+    player.energy -= ultimateEnergyCost();
     targeting = false;
     aimKind = AimKind::None;
     breakStealth();
     const int q = shuttleUltRank();
-    const int dmg = 24 + 10 * q;
+    const int dmg = 24 + 10 * q + artifactFx.ultimatePower;
     for (int idx : hit) {
         if (idx < 0 || idx >= static_cast<int>(enemies.size())) continue;
         Enemy& e = enemies[static_cast<size_t>(idx)];
@@ -1737,9 +1802,9 @@ void Game::executeSignatureAbility() {
     oxygenExertion += OXYGEN_ABILITY_EXERTION;
     switch (shuttleIdx) {
         case SH_BATH: {
-            player.energy -= sh.abilityCost;
-            player.abilityCd = sh.abilityCd;
-            const int shield = 14 + 6 * rank;
+            player.energy -= abilityEnergyCost();
+            player.abilityCd = abilityCooldownMax();
+            const int shield = 14 + 6 * rank + artifactFx.shieldPower + artifactFx.abilityPower;
             applyShield(shield, 4);
             addLog(fmt("%s: щит поглотит %d урона (4 хода).", sh.abilityName.c_str(), player.shield), sh.accent);
             addFloat(player.x + 0.5f, player.y - 0.2f, "ЩИТ", sh.accent, 17.0f);
@@ -1749,9 +1814,9 @@ void Game::executeSignatureAbility() {
             break;
         }
         case SH_NAUTILUS: {
-            player.energy -= sh.abilityCost;
-            player.abilityCd = sh.abilityCd;
-            const int turns = 3 + rank;
+            player.energy -= abilityEnergyCost();
+            player.abilityCd = abilityCooldownMax();
+            const int turns = 3 + rank + artifactFx.stealthBonus;
             player.stealthTurns = std::max(player.stealthTurns, turns);
             int hidden = 0;
             for (Enemy& e : enemies) {
@@ -1770,15 +1835,15 @@ void Game::executeSignatureAbility() {
             break;
         }
         case SH_SYMBIONT: {
-            player.energy -= sh.abilityCost;
-            player.abilityCd = sh.abilityCd;
+            player.energy -= abilityEnergyCost();
+            player.abilityCd = abilityCooldownMax();
             std::vector<int> targets;
             for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
                 const Enemy& e = enemies[static_cast<size_t>(i)];
                 if (e.hp > 0 && cheb(e.x, e.y, player.x, player.y) <= 1) targets.push_back(i);
             }
             if (!targets.empty()) breakStealth();
-            int healed = std::min(12 + 5 * rank, player.maxHp - player.hp);
+            int healed = std::min(12 + 5 * rank + artifactFx.abilityPower, player.maxHp - player.hp);
             if (healed < 0) healed = 0;
             player.hp += healed;
             player.poison = 0;
@@ -1788,7 +1853,7 @@ void Game::executeSignatureAbility() {
                 if (e.hp <= 0) continue;
                 if (e.disguised) revealEnemy(e, "Споры срывают маскировку:");
                 e.poison = std::max(e.poison, 3);
-                e.poisonDmg = std::max(e.poisonDmg, 1 + rank);
+                e.poisonDmg = std::max(e.poisonDmg, 1 + rank + std::max(0, artifactFx.abilityPower / 2));
             }
             addLog(fmt("%s: корпус +%d, яд и страх сняты, отравлено рядом: %d.", sh.abilityName.c_str(), healed,
                        static_cast<int>(targets.size())),
@@ -1809,15 +1874,16 @@ bool Game::executeUltimateAbility() {
     const ShuttleDef& sh = currentShuttle();
     const int q = shuttleUltRank();
     if (shuttleIdx == SH_BATH) {
-        player.energy -= sh.ultimateCost;
+        player.energy -= ultimateEnergyCost();
         breakStealth();
-        applyShield(10 + 5 * q, 4);
+        applyShield(10 + 5 * q + artifactFx.shieldPower + artifactFx.ultimatePower, 4);
         std::vector<int> targets;
         for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
             const Enemy& e = enemies[static_cast<size_t>(i)];
-            if (e.hp > 0 && cheb(e.x, e.y, player.x, player.y) <= 2) targets.push_back(i);
+            if (e.hp > 0 && cheb(e.x, e.y, player.x, player.y) <= 2 + artifactFx.ultimateRadius)
+                targets.push_back(i);
         }
-        const int dmg = 18 + 8 * q;
+        const int dmg = 18 + 8 * q + artifactFx.ultimatePower;
         for (int idx : targets) {
             Enemy& e = enemies[static_cast<size_t>(idx)];
             if (e.hp <= 0) continue;
@@ -1845,16 +1911,17 @@ bool Game::executeUltimateAbility() {
         std::vector<int> targets;
         for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
             const Enemy& e = enemies[static_cast<size_t>(i)];
-            if (e.hp > 0 && !e.disguised && isEnemyVisible(e) && cheb(e.x, e.y, player.x, player.y) <= 8)
+            if (e.hp > 0 && !e.disguised && isEnemyVisible(e) &&
+                cheb(e.x, e.y, player.x, player.y) <= 8 + artifactFx.ultimateRadius)
                 targets.push_back(i);
         }
         if (targets.empty()) {
             addLog("Шквал: в радиусе нет видимых целей.", pal::TextDim);
             return false;
         }
-        player.energy -= sh.ultimateCost;
+        player.energy -= ultimateEnergyCost();
         breakStealth();
-        const int dmg = 14 + 6 * q;
+        const int dmg = 14 + 6 * q + artifactFx.ultimatePower;
         for (int idx : targets) {
             if (idx < 0 || idx >= static_cast<int>(enemies.size())) continue;
             if (enemies[static_cast<size_t>(idx)].hp <= 0) continue;
@@ -1871,27 +1938,28 @@ bool Game::executeUltimateAbility() {
         return true;
     }
     if (shuttleIdx == SH_SYMBIONT) {
-        player.energy -= sh.ultimateCost;
+        player.energy -= ultimateEnergyCost();
         breakStealth();
-        int healed = std::min(30 + 8 * q, player.maxHp - player.hp);
+        int healed = std::min(30 + 8 * q + artifactFx.ultimatePower, player.maxHp - player.hp);
         if (healed < 0) healed = 0;
         player.hp += healed;
         player.poison = 0;
         player.fear = 0;
         player.blind = 0;
         player.symbiosisTurns = 4;
-        player.symbiosisHeal = 4 + 2 * q;
+        player.symbiosisHeal = 4 + 2 * q + std::max(0, artifactFx.ultimatePower / 3);
         std::vector<int> targets;
         for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
             const Enemy& e = enemies[static_cast<size_t>(i)];
-            if (e.hp > 0 && cheb(e.x, e.y, player.x, player.y) <= 3) targets.push_back(i);
+            if (e.hp > 0 && cheb(e.x, e.y, player.x, player.y) <= 3 + artifactFx.ultimateRadius)
+                targets.push_back(i);
         }
         for (int idx : targets) {
             Enemy& e = enemies[static_cast<size_t>(idx)];
             if (e.hp <= 0) continue;
             if (e.disguised) revealEnemy(e, "Цветение срывает маскировку:");
             e.poison = std::max(e.poison, 3);
-            e.poisonDmg = std::max(e.poisonDmg, 2 + q);
+            e.poisonDmg = std::max(e.poisonDmg, 2 + q + std::max(0, artifactFx.ultimatePower / 3));
         }
         addLog(fmt("%s: корпус +%d, регенерация +%d на 4 хода, отравлено вокруг: %d.", sh.ultimateName.c_str(),
                    healed, player.symbiosisHeal, static_cast<int>(targets.size())),
@@ -1909,15 +1977,16 @@ bool Game::executeUltimateAbility() {
         std::vector<int> targets;
         for (int i = 0; i < static_cast<int>(enemies.size()); ++i) {
             const Enemy& e = enemies[static_cast<size_t>(i)];
-            if (e.hp > 0 && cheb(e.x, e.y, player.x, player.y) <= 3) targets.push_back(i);
+            if (e.hp > 0 && cheb(e.x, e.y, player.x, player.y) <= 3 + artifactFx.ultimateRadius)
+                targets.push_back(i);
         }
         if (targets.empty()) {
             addLog("Извержение: в радиусе 3 нет целей.", pal::TextDim);
             return false;
         }
-        player.energy -= sh.ultimateCost;
+        player.energy -= ultimateEnergyCost();
         breakStealth();
-        const int dmg = 18 + 8 * q;
+        const int dmg = 18 + 8 * q + artifactFx.ultimatePower;
         for (int idx : targets) {
             Enemy& e = enemies[static_cast<size_t>(idx)];
             if (e.hp <= 0) continue;
@@ -1925,7 +1994,7 @@ bool Game::executeUltimateAbility() {
             applyDamageToEnemy(idx, dmg, true, false, false, sh.ultimateName.c_str(), sh.accent);
             if (enemies[static_cast<size_t>(idx)].hp > 0) {
                 Enemy& hit = enemies[static_cast<size_t>(idx)];
-                applyBurn(idx, 3, 3 + q);
+                applyBurn(idx, 3, 3 + q + std::max(0, artifactFx.ultimatePower / 3));
                 knockbackEnemy(idx, sgn(hit.x - player.x), sgn(hit.y - player.y), 1);
             }
         }
@@ -2009,7 +2078,8 @@ bool Game::useItem(int idx) {
         addFloat(player.x + 0.5f, player.y + 0.1f, "ОЧИЩЕНО", pal::Green, 16.0f);
         addRing(player.x + 0.5f, player.y + 0.5f, pal::Green, 1.4f, 0.4f);
     } else {
-        const int gained = std::min(OXYGEN_CANISTER_REFILL, player.maxOxygen - player.oxygen);
+        const int gained = std::min(OXYGEN_CANISTER_REFILL + artifactFx.oxygenRefillBonus,
+                                    player.maxOxygen - player.oxygen);
         player.oxygen += gained;
         addLog(fmt("Кислородный баллон: +%d кислорода (%d / %d).", gained, player.oxygen, player.maxOxygen),
                pal::CyanBright);
@@ -2050,7 +2120,8 @@ void Game::interact() {
                 addLog("Кислородный резервуар полон — воздушный карман не нужен.", pal::TextDim);
                 return;
             }
-            const int gained = std::min(OXYGEN_POCKET_REFILL, player.maxOxygen - player.oxygen);
+            const int gained = std::min(OXYGEN_POCKET_REFILL + artifactFx.oxygenRefillBonus,
+                                        player.maxOxygen - player.oxygen);
             player.oxygen += gained;
             int charges = std::max(1, t.amount) - 1;
             t.amount = charges;
@@ -2086,9 +2157,11 @@ void Game::interact() {
                        pal::CyanBright);
                 addRing(player.x + 0.5f, player.y + 0.5f, pal::Cyan, 1.8f, 0.6f);
             } else {
-                carriedTritium += 4;
-                addLog("Терминал пуст, но ядро данных сохранило 4 единицы трития.", pal::CyanBright);
-                addFloat(player.x + 0.5f, player.y + 0.1f, "+4 трития", pal::CyanBright, 18.0f);
+                const int bonus = applyTritiumBonus(4);
+                carriedTritium += bonus;
+                addLog(fmt("Терминал пуст, но ядро данных сохранило %d единиц трития.", bonus),
+                       pal::CyanBright);
+                addFloat(player.x + 0.5f, player.y + 0.1f, fmt("+%d трития", bonus), pal::CyanBright, 18.0f);
                 addRing(player.x + 0.5f, player.y + 0.5f, pal::Cyan, 1.8f, 0.6f);
             }
             break;
@@ -2537,6 +2610,43 @@ bool Game::tryUseSpecial(int idx, const std::vector<int>& dist) {
     }
 }
 
+bool Game::mawPlacementSafe(int x, int y) const {
+    // The central body of the 8×8 maw must be on open ground: no surfacing in
+    // rock, in acid or inside a cave/ark shelter. Its outer flanks may overlap
+    // a wall's edge in a tight passage, but the anchor itself never sits inside
+    // solid terrain.
+    for (int ty = y - 1; ty <= y + 2; ++ty)
+        for (int tx = x - 1; tx <= x + 2; ++tx) {
+            if (!level.inside(tx, ty)) return false;
+            const Tile& t = level.at(tx, ty);
+            if (!t.walkable() || t.type == TileType::Acid) return false;
+        }
+    if (world && world->spotSheltered(level.originX + x, level.originY + y)) return false;
+    return true;
+}
+
+bool Game::relocateMaw(Enemy& maw) {
+    // Spiral outwards from the current anchor until the whole body fits on open
+    // ground outside every shelter. Used when a scroll-window shift, a breach
+    // or an old save has left the maw where it must never surface.
+    const int startX = maw.x, startY = maw.y;
+    for (int radius = 0; radius <= 96; ++radius) {
+        for (int dy = -radius; dy <= radius; ++dy) {
+            for (int dx = -radius; dx <= radius; ++dx) {
+                if (std::max(std::abs(dx), std::abs(dy)) != radius) continue;
+                const int nx = startX + dx, ny = startY + dy;
+                if (!mawPlacementSafe(nx, ny)) continue;
+                maw.x = nx;
+                maw.y = ny;
+                maw.worldX = level.originX + nx;
+                maw.worldY = level.originY + ny;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // Абиссальный Червь: an 8×8 apex predator. It hunts buried, surfacing for
 // short bursts of area attacks, then dives again to reposition. While buried
 // it is intangible and invisible; while emerged its body blocks its footprint.
@@ -2549,9 +2659,19 @@ void Game::enemyActMaw(int idx) {
     maw.worldY = clampInt(maw.worldY, level.originY + 6, level.originY + level.h - 7);
     maw.x = maw.worldX - level.originX;
     maw.y = maw.worldY - level.originY;
-    const int d = cheb(maw.x, maw.y, player.x, player.y);
     auto shelteredAt = [&](int wx, int wy) { return world && world->spotSheltered(wx, wy); };
     const bool playerSheltered = shelteredAt(level.originX + player.x, level.originY + player.y);
+    const bool mawInShelter = shelteredAt(maw.worldX, maw.worldY);
+    if (mawInShelter || (!maw.burrowed && !mawPlacementSafe(maw.x, maw.y))) {
+        // Never surface inside a cave, an ark hull or solid rock: a shifted
+        // window or an old save may have left the anchor in a bad spot.
+        if (!relocateMaw(maw)) {
+            maw.burrowed = true;
+            maw.cds[0] = 3;
+            return;
+        }
+    }
+    const int d = cheb(maw.x, maw.y, player.x, player.y);
 
     // The diver is tucked inside a cave or an ark: the maw will not follow.
     // It circles outside and lets out a long wail now and then.
@@ -2570,6 +2690,7 @@ void Game::enemyActMaw(int idx) {
         if (--maw.cds[0] > 0) return;
         maw.cds[0] = rng.range(6, 11);
         addLog("Где-то снаружи протяжно воет Абиссальный Червь...", pal::Amber);
+        ++mawHowlEvents;
         addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 2.6f, 0.7f);
         addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Amber, 3.3f, 0.85f);
         addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Orange, 2.2f, 0.65f);
@@ -2636,12 +2757,31 @@ void Game::enemyActMaw(int idx) {
             }
             return;
         }
+        // Far away, the maw is just another rumour under the silt: it drifts
+        // slowly and does not beeline for the diver. It hunts actively only
+        // once the diver is within its sensing radius.
+        if (d > 60) {
+            for (int s = 0, n = rng.range(0, 2); s < n; ++s) {
+                const int dir = rng.range(0, 7);
+                const int nwx = clampInt(maw.worldX + DX8[dir] * 2, level.originX + 6,
+                                         level.originX + level.w - 7);
+                const int nwy = clampInt(maw.worldY + DY8[dir] * 2, level.originY + 6,
+                                         level.originY + level.h - 7);
+                if (shelteredAt(nwx, nwy)) continue;
+                maw.worldX = nwx;
+                maw.worldY = nwy;
+                maw.x = nwx - level.originX;
+                maw.y = nwy - level.originY;
+            }
+            maw.cds[0] = rng.range(9, 15);
+            return;
+        }
         const bool sneak = d > 15 && maw.phaseTurns < 5;
         if (sneak) {
             // Glide underground toward the diver, but never into the shelter:
             // the maw waits outside caves and ark hulls.
             const int dx = sgn(player.x - maw.x), dy = sgn(player.y - maw.y);
-            const int steps = rng.range(8, 14);
+            const int steps = rng.range(4, 8);
             for (int s = 0; s < steps; ++s) {
                 const int nx = clampInt(maw.x + dx, 6, level.w - 7);
                 const int ny = clampInt(maw.y + dy, 6, level.h - 7);
@@ -2652,12 +2792,16 @@ void Game::enemyActMaw(int idx) {
                 maw.worldX = level.originX + maw.x;
                 maw.worldY = level.originY + maw.y;
             }
-            maw.cds[0] = rng.range(4, 8);
+            maw.cds[0] = rng.range(6, 10);
             ++maw.phaseTurns;
             if (d <= 42) addLog("Ил движется. Что-то огромное смещается в вашу сторону.", pal::Amber);
             return;
         }
         // Surface! (Never inside a shelter: wait outside and lurk again.)
+        if (!mawPlacementSafe(maw.x, maw.y) && !relocateMaw(maw)) {
+            maw.cds[0] = rng.range(3, 6);
+            return;
+        }
         if (shelteredAt(maw.worldX, maw.worldY)) {
             maw.cds[0] = rng.range(3, 6);
             return;
@@ -2763,6 +2907,7 @@ void Game::enemyActMaw(int idx) {
     if (maw.cds[4] <= 0) {
         maw.cds[4] = rng.range(18, 26);
         addLog("ЗОВ БЕЗДНЫ! Рёв червя собирает стаи зубаток!", pal::Magenta);
+        ++mawHowlEvents;
         addRing(maw.x + 0.5f, maw.y + 0.5f, pal::Magenta, 4.6f, 0.9f);
         addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Magenta, 6.5f, 1.15f);
         addWave(maw.x + 0.5f, maw.y + 0.5f, pal::Violet, 4.5f, 0.95f);
@@ -2775,7 +2920,8 @@ void Game::enemyActMaw(int idx) {
         lockControl(0.55f);
         // A school answers the call around the diver.
         int summoned = 0;
-        for (int t = 0; t < 60 && summoned < rng.range(6, 10); ++t) {
+        const int summons = rng.range(12, 18);
+        for (int t = 0; t < 140 && summoned < summons; ++t) {
             const int nx = player.x + rng.range(-5, 5), ny = player.y + rng.range(-5, 5);
             if (cheb(nx, ny, player.x, player.y) < 2) continue;
             if (!level.inside(nx, ny) || !level.at(nx, ny).walkable()) continue;
@@ -2928,6 +3074,7 @@ void Game::eruptVents() {
                 for (size_t i = 0; i < enemies.size(); ++i) {
                     Enemy& e = enemies[i];
                     if (e.hp <= 0 || cheb(e.x, e.y, x, y) > 1) continue;
+                    if (e.type == E_ABYSSMAW) continue;  // the apex predator shrugs off vent blasts
                     if (e.disguised) revealEnemy(e, "Термальный жерл срывает маскировку:");
                     e.hp -= dmg;
                     e.aggroed = true;
@@ -3238,6 +3385,20 @@ void Game::endTurn() {
     if (player.hp <= 0) return;
     ++turn;
     ++turnsTaken;
+    if (isAbyssal() && world) {
+        const int wx = level.originX + player.x, wy = level.originY + player.y;
+        if (world->spotSheltered(wx, wy)) {
+            const int rx = wx / ABYSSAL_REGION, ry = wy / ABYSSAL_REGION;
+            if (world->isCaveRegion(rx, ry) || world->isArkRegion(rx, ry)) {
+                const uint64_t rk = (static_cast<uint64_t>(rx) << 16) | static_cast<uint64_t>(ry);
+                if (abyssalVisited_.insert(rk).second) {
+                    world->discover(rx, ry);
+                    addLog(fmt("Вы внутри: %s. %s", world->landmarkName(rx, ry), world->landmarkHint(rx, ry)),
+                           pal::CyanBright);
+                }
+            }
+        }
+    }
     const int exertion = oxygenExertion;
     oxygenExertion = 0;
 
@@ -3307,7 +3468,7 @@ void Game::endTurn() {
     for (size_t i = 0; i < initialCount && player.hp > 0 && (!isDefense() || coreHp > 0); ++i) {
         Enemy& e = enemies[i];
         if (e.hp <= 0 || e.disguised) continue;
-        if (level.at(e.x, e.y).type == TileType::Lava) {
+        if (e.type != E_ABYSSMAW && level.at(e.x, e.y).type == TileType::Lava) {
             e.hp -= lavaDamage();
             if (e.hp <= 0) {
                 if (level.at(e.x, e.y).visible()) killEnemy(static_cast<int>(i));
@@ -3318,7 +3479,7 @@ void Game::endTurn() {
                 continue;
             }
         }
-        if (level.at(e.x, e.y).type == TileType::Acid) {
+        if (e.type != E_ABYSSMAW && level.at(e.x, e.y).type == TileType::Acid) {
             e.hp -= 2;
             if (e.hp <= 0) {
                 killEnemy(static_cast<int>(i));
@@ -3329,7 +3490,7 @@ void Game::endTurn() {
             --e.stun;
             continue;
         }
-        if (e.burn > 0) {
+        if (e.type != E_ABYSSMAW && e.burn > 0) {
             e.hp -= e.burnDmg;
             --e.burn;
             if (level.at(e.x, e.y).visible()) {
@@ -3344,7 +3505,7 @@ void Game::endTurn() {
                 continue;
             }
         }
-        if (e.poison > 0) {
+        if (e.type != E_ABYSSMAW && e.poison > 0) {
             e.hp -= e.poisonDmg;
             --e.poison;
             if (e.hp <= 0) {
@@ -3367,7 +3528,7 @@ void Game::endTurn() {
             addLog("Гидравлический щит разряжен.", pal::TextDim);
         }
     }
-    if (player.hp > 0) addUltCharge(4 + shuttleUltRank());
+    if (player.hp > 0) addUltCharge(4 + shuttleUltRank() + artifactFx.ultChargePerTurn);
     if (player.sonarTurns > 0) {
         --player.sonarTurns;
         if (player.sonarTurns == 0) {

@@ -45,7 +45,7 @@ constexpr float DIVE_SINK_T0 = 1.85f;  // descent begins (bubbling sound)
 constexpr float DIVE_SINK_T1 = 4.15f;  // fully submerged → switch to Play
 constexpr float DIVE_ANIM_T = DIVE_SINK_T1;
 
-enum class Screen : int { Menu = 0, Shuttle, Hub, Play, Archive, Help, Summary, Contracts, Abyssal, Armory };
+enum class Screen : int { Menu = 0, Shuttle, Hub, Play, Archive, Help, Summary, Contracts, Abyssal, Armory, Artifacts };
 enum class Overlay : int { None = 0, Pause, Map, Lore, Choice };
 enum class SummaryKind : int { Death = 0, Ascent, EndingDestroy, EndingControl, EndingSignal, StationLost };
 
@@ -62,12 +62,17 @@ enum Action : int {
     ACT_SHUTTLE_BACK,
 
     ACT_HUB_DIVE = 30,
-    ACT_HUB_ARCHIVE,
     ACT_HUB_MENU,
     ACT_HUB_SHUTTLE = 34,  // + 0..4 (inspect a shuttle in the dock)
     ACT_HUB_UPGRADE = 40,  // + 0..U_COUNT-1
     ACT_HUB_REPAIR = 48,
     ACT_HUB_ARMORY = 49,   // open the dock supply stock screen
+    ACT_HUB_ARTIFACTS = 127,  // open the ancient artifact collection / loadout
+
+    ACT_ARTIFACTS_BACK = 400,
+    ACT_ARTIFACTS_SHUTTLE = 401,  // + 0..4 (pick a shuttle whose loadout to edit)
+    ACT_ARTIFACTS_EQUIP = 410,    // + 0..ARTIFACT_COUNT-1 (toggle artifact on the shuttle)
+    ACT_ARTIFACTS_SLOT = 450,     // + 0..ARTIFACT_SLOTS-1 (unequip a slot)
 
     ACT_ARMORY_BACK = 140,
     ACT_ARMORY_BUY = 141,     // + 0..ITEM_COUNT-1
@@ -355,6 +360,7 @@ private:
     void drawDiveOverlay();
     void drawHub();
     void drawArmory();
+    void drawArtifacts();
     void drawArchive();
     void drawHelp();
     void drawPlay();

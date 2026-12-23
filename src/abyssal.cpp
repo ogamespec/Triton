@@ -1,6 +1,7 @@
 #include "abyssal.h"
 
 #include "data.h"
+#include "i18n.h"
 
 #include <algorithm>
 #include <array>
@@ -46,12 +47,31 @@ float valueNoise(uint64_t salt, float x, float y) {
     return (a + (b - a) * ux) * (1.0f - uy) + (c + (d - c) * ux) * uy;
 }
 
+// Seamless rock field for the dead plain. Plain value noise is lattice-bound:
+// thresholded at a contiguous region it grows suspiciously square blobs half a
+// sub-map wide. Domain warping plus three rotated octaves breaks that grid
+// while keeping every rock cluster organic and continuous across borders.
+float rockField(uint64_t salt, float x, float y) {
+    const float warpX = valueNoise(salt ^ 0xA11CE5ULL, x / 73.0f, y / 73.0f) - 0.5f;
+    const float warpY = valueNoise(salt ^ 0xB0B1E5ULL, x / 73.0f + 17.3f, y / 73.0f - 9.1f) - 0.5f;
+    const float px = x + warpX * 42.0f;
+    const float py = y + warpY * 42.0f;
+    auto sample = [&](uint64_t part, float scale, float angle) {
+        const float c = std::cos(angle), s = std::sin(angle);
+        return valueNoise(salt ^ part, (px * c - py * s) / scale, (px * s + py * c) / scale);
+    };
+    return 0.52f * sample(0x1A11ULL, 31.0f, 0.61f) + 0.31f * sample(0x2B22ULL, 15.0f, -0.92f) +
+           0.17f * sample(0x3C33ULL, 7.0f, 1.27f);
+}
+
 uint64_t regionKey(int rx, int ry) { return (static_cast<uint64_t>(rx) << 16) | static_cast<uint64_t>(ry); }
 uint64_t chunkKey(int cx, int cy) { return (static_cast<uint64_t>(cx) << 16) | static_cast<uint64_t>(cy); }
 
 void fillWall(Tile& t) {
+    const uint8_t persistent = t.flags & TF_ARK;
     t = Tile{};
     t.type = TileType::Wall;
+    t.flags = persistent;
 }
 
 void carveFloor(Tile& t) {
@@ -118,14 +138,12 @@ void rollVariants(std::vector<Tile>& tiles, uint64_t salt) {
 void plainBase(std::vector<Tile>& tiles, uint64_t salt, int wx0, int wy0) {
     tiles.assign(static_cast<size_t>(ABYSSAL_REGION * ABYSSAL_REGION), Tile{});
     const uint64_t big = salt ^ 0x0CE11AULL;
-    const uint64_t fine = salt ^ 0xF17E0ULL;
     for (int y = 0; y < ABYSSAL_REGION; ++y) {
         for (int x = 0; x < ABYSSAL_REGION; ++x) {
             Tile& t = tiles[static_cast<size_t>(y * ABYSSAL_REGION + x)];
             const float wx = static_cast<float>(wx0 + x), wy = static_cast<float>(wy0 + y);
-            const float n = 0.62f * valueNoise(big, wx / 38.0f, wy / 38.0f) +
-                            0.38f * valueNoise(fine, wx / 12.0f, wy / 12.0f);
-            t.type = n > 0.68f ? TileType::Wall : TileType::Floor;
+            const float n = rockField(big, wx, wy);
+            t.type = n > 0.63f ? TileType::Wall : TileType::Floor;
         }
     }
 }
@@ -220,6 +238,27 @@ Palette abyssalPalette() {
     return p;
 }
 
+Palette arkPalette() {
+    // «Перелом ковчегов»: тёмная сталь, панели и рёбра разбитых ковчегов.
+    auto H = [](uint32_t v) { return rgba((v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff, 255); };
+    Palette p;
+    p.floorA = H(0x14242a);
+    p.floorB = H(0x1c3238);
+    p.floorHi = H(0x31575a);
+    p.wallA = H(0x0a1519);
+    p.wallB = H(0x13272c);
+    p.wallHi = H(0x3a615d);
+    p.waterA = H(0x102632);
+    p.waterB = H(0x1f4650);
+    p.acidA = H(0x27331a);
+    p.acidB = H(0x5a7a2e);
+    p.voidA = H(0x01050a);
+    p.voidB = H(0x030a12);
+    p.accent = H(0xc2dc8a);
+    p.accent2 = H(0xe2b25c);
+    return p;
+}
+
 void AbyssalWorld::newWorld(uint64_t seed) {
     seed_ = seed ? seed : nowSeed();
     chunks_.clear();
@@ -235,10 +274,83 @@ uint64_t AbyssalWorld::regionSalt(int rx, int ry, uint64_t salt) const {
 
 AbyssalWorld::RegionKind AbyssalWorld::regionKind(int rx, int ry) const {
     if (rx < 0 || ry < 0 || rx >= ABYSSAL_REGION_COLS || ry >= ABYSSAL_REGION_COLS) return RegionKind::Plain;
+    // The world is 10000 tiles, which is not a whole number of 128-tile
+    // regions: the last row/column is only a sliver, so landmarks there would
+    // have their entrance or hull outside the playable map. Keep it plain.
+    if (rx >= ABYSSAL_WORLD_SIZE / ABYSSAL_REGION || ry >= ABYSSAL_WORLD_SIZE / ABYSSAL_REGION)
+        return RegionKind::Plain;
     const int roll = static_cast<int>(regionSalt(rx, ry, 0x11EBULL) % 100);
     if (roll < 75) return RegionKind::Plain;
     if (roll < 96) return RegionKind::Cave;
     return RegionKind::Ark;
+}
+
+CaveFlavor AbyssalWorld::caveFlavor(int rx, int ry) const {
+    return static_cast<CaveFlavor>(regionSalt(rx, ry, 0xCAFE11ULL) % static_cast<uint64_t>(CaveFlavor::Count));
+}
+
+ArkFlavor AbyssalWorld::arkFlavor(int rx, int ry) const {
+    return static_cast<ArkFlavor>(regionSalt(rx, ry, 0xA4C11ULL) % static_cast<uint64_t>(ArkFlavor::Count));
+}
+
+namespace {
+
+const char* caveFlavorName(CaveFlavor flavor) {
+    switch (flavor) {
+        case CaveFlavor::Crystal: return trc("Кристальный грот");
+        case CaveFlavor::Aquifer: return trc("Затопленный водонос");
+        case CaveFlavor::Relic: return trc("Реликварий");
+        case CaveFlavor::Hatchery: return trc("Гнездовье зубаток");
+        case CaveFlavor::Forge: return trc("Термальная кузня");
+        default: return trc("Пещера");
+    }
+}
+
+const char* caveFlavorHint(CaveFlavor flavor) {
+    switch (flavor) {
+        case CaveFlavor::Crystal: return trc("Осколки И'Тарров: каждый усиливает гарпун.");
+        case CaveFlavor::Aquifer: return trc("Кислород, воздушные карманы и затопленные ходы.");
+        case CaveFlavor::Relic: return trc("Терминал с хроникой и редкие осколки.");
+        case CaveFlavor::Hatchery: return trc("Гнездовье зубаток и богатая тритиевая жила.");
+        case CaveFlavor::Forge: return trc("Ремкомплекты, ячейки и термальные жерла.");
+        default: return trc("Убежище от Червя.");
+    }
+}
+
+const char* arkFlavorName(ArkFlavor flavor) {
+    switch (flavor) {
+        case ArkFlavor::Archive: return trc("Архив И'Тарров");
+        case ArkFlavor::Armory: return trc("Оружейный отсек");
+        case ArkFlavor::Incubator: return trc("Инкубатор");
+        case ArkFlavor::Reactor: return trc("Реакторный отсек");
+        default: return trc("Ковчег-семя");
+    }
+}
+
+const char* arkFlavorHint(ArkFlavor flavor) {
+    switch (flavor) {
+        case ArkFlavor::Archive: return trc("Терминал с хроникой, осколки и энергоячейки.");
+        case ArkFlavor::Armory: return trc("Ремкомплекты, осколки усиления и энергоячейки.");
+        case ArkFlavor::Incubator: return trc("Запас кислорода, аптечки и воздушные карманы.");
+        case ArkFlavor::Reactor: return trc("Богатая тритиевая жила и энергоячейки.");
+        default: return trc("Разбитый ковчег с варденами внутри.");
+    }
+}
+
+}  // namespace
+
+const char* AbyssalWorld::landmarkName(int rx, int ry) const {
+    const RegionKind kind = regionKind(rx, ry);
+    if (kind == RegionKind::Cave) return caveFlavorName(caveFlavor(rx, ry));
+    if (kind == RegionKind::Ark) return arkFlavorName(arkFlavor(rx, ry));
+    return trc("Мёртвая равнина");
+}
+
+const char* AbyssalWorld::landmarkHint(int rx, int ry) const {
+    const RegionKind kind = regionKind(rx, ry);
+    if (kind == RegionKind::Cave) return caveFlavorHint(caveFlavor(rx, ry));
+    if (kind == RegionKind::Ark) return arkFlavorHint(arkFlavor(rx, ry));
+    return trc("Открытый ил без ориентиров.");
 }
 
 // --- Region generation ------------------------------------------------------
@@ -252,10 +364,16 @@ void AbyssalWorld::generatePlain(RegionData& out, int rx, int ry) const {
     RNG rng(regionSalt(rx, ry, 0xB0B5ULL));
     // Occasional pools of breathable water.
     for (int b = 0, n = rng.range(1, 2); b < n; ++b) growBlob(tiles, rng, TileType::Water, rng.range(3, 9));
-    // Sparse tritium nodes: the plain is poor, but it is vast.
-    for (int i = 0, n = rng.range(5, 9); i < n; ++i) placeObj(tiles, rng, ObjType::Tritium, rng.range(1, 3));
-    if (rng.chance(0.5f)) placeObj(tiles, rng, ObjType::Oxygen, 1);
-    if (rng.chance(0.3f)) placeObj(tiles, rng, ObjType::AirPocket, rng.range(OXYGEN_POCKET_MIN_CHARGES, OXYGEN_POCKET_MAX_CHARGES));
+    // The plain is still poor per tile, but the dive is long: enough caches and
+    // salvage lie between the rocks for exploring to pay for itself.
+    for (int i = 0, n = rng.range(12, 18); i < n; ++i) placeObj(tiles, rng, ObjType::Tritium, rng.range(2, 4));
+    if (rng.chance(0.7f)) placeObj(tiles, rng, ObjType::Oxygen, 1);
+    if (rng.chance(0.45f))
+        placeObj(tiles, rng, ObjType::AirPocket, rng.range(OXYGEN_POCKET_MIN_CHARGES, OXYGEN_POCKET_MAX_CHARGES));
+    if (rng.chance(0.28f)) placeObj(tiles, rng, ObjType::Repair, 1);
+    if (rng.chance(0.22f)) placeObj(tiles, rng, ObjType::Cell, 1);
+    if (rng.chance(0.20f)) placeObj(tiles, rng, ObjType::Antidote, 1);
+    if (rng.chance(0.15f)) placeObj(tiles, rng, ObjType::Artifact, 1);
     rollVariants(tiles, regionSalt(rx, ry, 0x6E11AULL));
     out.massifC = Vec2i{0, 0};
     out.massifRX = out.massifRY = 0;  // open plain: no shelter here
@@ -266,6 +384,8 @@ void AbyssalWorld::generateCave(RegionData& out, int rx, int ry) const {
     const int wx0 = rx * ABYSSAL_REGION, wy0 = ry * ABYSSAL_REGION;
     plainBase(tiles, seed_ ^ 0x70707ULL, wx0, wy0);
     RNG rng(regionSalt(rx, ry, 0xCA75ULL));
+    const CaveFlavor flavor = caveFlavor(rx, ry);
+    out.flavor = static_cast<uint8_t>(flavor);
 
     // Basalt massif: a solid elliptical block in the middle of the region.
     const int mcx = ABYSSAL_REGION / 2 + rng.range(-12, 12);
@@ -383,24 +503,83 @@ void AbyssalWorld::generateCave(RegionData& out, int rx, int ry) const {
         }
     }
 
-    // Loot inside the cavity.
+    // Specialisation: every cave has its own reason to be visited.
+    if (flavor == CaveFlavor::Aquifer) {
+        // A flooded grotto: oxygen caches and shallow flooded passages.
+        for (int idx : cavity)
+            if (rng.chance(0.22f)) tiles[static_cast<size_t>(idx)].type = TileType::Water;
+    } else if (flavor == CaveFlavor::Forge) {
+        // Thermal vents stud the rock rim of the cavity.
+        std::vector<int> rim;
+        for (int idx : cavity) {
+            const int x = idx % ABYSSAL_REGION, y = idx / ABYSSAL_REGION;
+            for (int k = 0; k < 4; ++k) {
+                const int nx = x + DX4[k], ny = y + DY4[k];
+                if (nx < 1 || ny < 1 || nx >= ABYSSAL_REGION - 1 || ny >= ABYSSAL_REGION - 1) continue;
+                const int ni = ny * ABYSSAL_REGION + nx;
+                if (tiles[static_cast<size_t>(ni)].type == TileType::Wall) rim.push_back(ni);
+            }
+        }
+        std::sort(rim.begin(), rim.end());
+        rim.erase(std::unique(rim.begin(), rim.end()), rim.end());
+        for (int i = 0, n = std::min(static_cast<int>(rim.size()), rng.range(3, 5)); i < n; ++i) {
+            const int pick = rng.range(i, static_cast<int>(rim.size()) - 1);
+            std::swap(rim[static_cast<size_t>(i)], rim[static_cast<size_t>(pick)]);
+            Tile& vent = tiles[static_cast<size_t>(rim[static_cast<size_t>(i)])];
+            vent.type = TileType::Vent;
+            vent.obj = ObjType::None;
+            vent.amount = 0;
+        }
+    }
+
+    // Loot inside the cavity: generous enough that a cave always feels like a
+    // prize, with the specialisation topping it up.
     auto placeIn = [&](ObjType obj, int amount) {
-        for (int t = 0; t < 200; ++t) {
+        for (int t = 0; t < 300; ++t) {
             const int idx = cavity[static_cast<size_t>(rng.range(0, static_cast<int>(cavity.size()) - 1))];
             Tile& tile = tiles[static_cast<size_t>(idx)];
-            if (tile.obj != ObjType::None) continue;
+            if (tile.type != TileType::Floor || tile.obj != ObjType::None) continue;
             tile.obj = obj;
             tile.amount = amount;
             return;
         }
     };
-    for (int i = 0, n = rng.range(3, 5); i < n; ++i) placeIn(ObjType::Tritium, rng.range(2, 4));
-    placeIn(ObjType::Oxygen, 1);
-    placeIn(ObjType::Oxygen, 1);
-    placeIn(ObjType::AirPocket, rng.range(OXYGEN_POCKET_MIN_CHARGES, OXYGEN_POCKET_MAX_CHARGES));
+    for (int i = 0, n = rng.range(5, 8); i < n; ++i) placeIn(ObjType::Tritium, rng.range(3, 5));
+    for (int i = 0, n = rng.range(2, 3); i < n; ++i) placeIn(ObjType::Oxygen, 1);
+    for (int i = 0, n = rng.range(1, 2); i < n; ++i)
+        placeIn(ObjType::AirPocket, rng.range(OXYGEN_POCKET_MIN_CHARGES, OXYGEN_POCKET_MAX_CHARGES));
     placeIn(ObjType::Repair, 1);
-    if (rng.chance(0.5f)) placeIn(ObjType::Cell, 1);
+    if (rng.chance(0.55f)) placeIn(ObjType::Repair, 1);
+    if (rng.chance(0.70f)) placeIn(ObjType::Cell, 1);
+    if (rng.chance(0.45f)) placeIn(ObjType::Antidote, 1);
+    placeIn(ObjType::Artifact, 1);
     if (rng.chance(0.35f)) placeIn(ObjType::Artifact, 1);
+    switch (flavor) {
+        case CaveFlavor::Crystal:
+            for (int i = 0, n = rng.range(1, 2); i < n; ++i) placeIn(ObjType::Artifact, 1);
+            if (rng.chance(0.75f)) placeIn(ObjType::Cell, 1);
+            break;
+        case CaveFlavor::Aquifer:
+            for (int i = 0; i < 2; ++i) placeIn(ObjType::Oxygen, 1);
+            for (int i = 0, n = rng.range(1, 2); i < n; ++i)
+                placeIn(ObjType::AirPocket, rng.range(OXYGEN_POCKET_MIN_CHARGES, OXYGEN_POCKET_MAX_CHARGES));
+            break;
+        case CaveFlavor::Relic:
+            placeIn(ObjType::Terminal, 0);
+            placeIn(ObjType::Artifact, 1);
+            for (int i = 0, n = rng.range(1, 2); i < n; ++i) placeIn(ObjType::Cell, 1);
+            break;
+        case CaveFlavor::Hatchery:
+            for (int i = 0, n = rng.range(1, 2); i < n; ++i) placeIn(ObjType::Tritium, rng.range(5, 7));
+            break;
+        case CaveFlavor::Forge:
+            for (int i = 0, n = rng.range(1, 2); i < n; ++i) placeIn(ObjType::Repair, 1);
+            placeIn(ObjType::Cell, 1);
+            if (rng.chance(0.5f)) placeIn(ObjType::Artifact, 1);
+            break;
+        default:
+            break;
+    }
     rollVariants(tiles, regionSalt(rx, ry, 0x6E11AULL));
 }
 
@@ -409,6 +588,8 @@ void AbyssalWorld::generateArk(RegionData& out, int rx, int ry) const {
     const int wx0 = rx * ABYSSAL_REGION, wy0 = ry * ABYSSAL_REGION;
     plainBase(tiles, seed_ ^ 0x70707ULL, wx0, wy0);
     RNG rng(regionSalt(rx, ry, 0xA271ULL));
+    const ArkFlavor flavor = arkFlavor(rx, ry);
+    out.flavor = static_cast<uint8_t>(flavor);
 
     // A broken Seed-Ark: an elliptical hull shell with six compartments.
     const int cx = ABYSSAL_REGION / 2 + rng.range(-8, 8);
@@ -419,6 +600,7 @@ void AbyssalWorld::generateArk(RegionData& out, int rx, int ry) const {
     out.massifRX = hw;
     out.massifRY = hh;
     std::vector<int> interior;
+    std::vector<int> hullWalls;
     for (int y = 0; y < ABYSSAL_REGION; ++y) {
         for (int x = 0; x < ABYSSAL_REGION; ++x) {
             const float ex = static_cast<float>(x - cx) / static_cast<float>(hw);
@@ -426,8 +608,10 @@ void AbyssalWorld::generateArk(RegionData& out, int rx, int ry) const {
             const float e = std::sqrt(ex * ex + ey * ey);
             if (e > 1.0f) continue;
             Tile& t = tiles[static_cast<size_t>(y * ABYSSAL_REGION + x)];
+            t.flags |= TF_ARK;  // the «Перелом ковчегов» art set
             if (e >= 0.82f) {
                 fillWall(t);  // hull plating
+                hullWalls.push_back(y * ABYSSAL_REGION + x);
             } else {
                 carveFloor(t);
                 interior.push_back(y * ABYSSAL_REGION + x);
@@ -450,33 +634,56 @@ void AbyssalWorld::generateArk(RegionData& out, int rx, int ry) const {
     carveGapV(cy - 2, cy + 1, wallX1 + rng.range(-2, 2));
     carveGapH(cx - 2, cx + 2, wallY);
 
-    // Two hull breaches — the way inside. First breach doubles as the landmark.
-    const int breaches = 2;
-    for (int b = 0; b < breaches; ++b) {
-        const float angle = static_cast<float>(rng.range(0, 7)) * 0.785398f;
-        const int bx = cx + static_cast<int>(std::lround(std::cos(angle) * hw * 0.91f));
-        const int by = cy + static_cast<int>(std::lround(std::sin(angle) * hh * 0.91f));
-        for (int dy = -2; dy <= 2; ++dy)
-            for (int dx = -2; dx <= 2; ++dx) {
-                if (dx * dx + dy * dy > 5) continue;
-                const int tx = clampInt(bx + dx, 1, ABYSSAL_REGION - 2);
-                const int ty = clampInt(by + dy, 1, ABYSSAL_REGION - 2);
-                carveFloor(tiles[static_cast<size_t>(ty * ABYSSAL_REGION + tx)]);
-            }
-        // Approach gully outside the hull.
-        const int gx = cx + static_cast<int>(std::lround(std::cos(angle) * (hw + 4)));
-        const int gy = cy + static_cast<int>(std::lround(std::sin(angle) * (hh + 4)));
-        for (int s = 0; s <= 8; ++s) {
-            const int sx = bx + (gx - bx) * s / 8;
-            const int sy = by + (gy - by) * s / 8;
-            for (int dy = -1; dy <= 1; ++dy)
-                for (int dx = -1; dx <= 1; ++dx) {
-                    const int tx = clampInt(sx + dx, 1, ABYSSAL_REGION - 2);
-                    const int ty = clampInt(sy + dy, 1, ABYSSAL_REGION - 2);
-                    carveFloor(tiles[static_cast<size_t>(ty * ABYSSAL_REGION + tx)]);
-                }
+    if (flavor == ArkFlavor::Reactor) {
+        // The reactor's heat vents stud the hull; breaches below cut through any
+        // that end up on the entrance line, so they can never seal the way in.
+        for (int i = 0, n = std::min(static_cast<int>(hullWalls.size()), rng.range(4, 6)); i < n; ++i) {
+            const int pick = rng.range(i, static_cast<int>(hullWalls.size()) - 1);
+            std::swap(hullWalls[static_cast<size_t>(i)], hullWalls[static_cast<size_t>(pick)]);
+            Tile& vent = tiles[static_cast<size_t>(hullWalls[static_cast<size_t>(i)])];
+            vent.type = TileType::Vent;
+            vent.obj = ObjType::None;
+            vent.amount = 0;
         }
-        if (b == 0) out.entrance = Vec2i{wx0 + bx, wy0 + by};
+    }
+
+    auto carveArk = [&](int x, int y) {
+        x = clampInt(x, 1, ABYSSAL_REGION - 2);
+        y = clampInt(y, 1, ABYSSAL_REGION - 2);
+        Tile& t = tiles[static_cast<size_t>(y * ABYSSAL_REGION + x)];
+        carveFloor(t);
+        t.flags |= TF_ARK;
+    };
+
+    // Two radial breaches from the interior through the full hull thickness to
+    // an approach gully outside. The old small blobs could stop inside the
+    // plating and leave an ark with no entrance at all.
+    const int breaches = 2;
+    const float firstAngle = static_cast<float>(rng.range(0, 15)) * 0.392699f;
+    for (int b = 0; b < breaches; ++b) {
+        const float angle = firstAngle + static_cast<float>(b) * (1.9f + static_cast<float>(rng.range(0, 2)) * 0.2f);
+        const float dirX = std::cos(angle), dirY = std::sin(angle);
+        auto carveAlong = [&](float from, float to, float step, bool threeWide) {
+            for (float r = from; r <= to; r += step) {
+                const int tx = cx + static_cast<int>(std::lround(dirX * hw * r));
+                const int ty = cy + static_cast<int>(std::lround(dirY * hh * r));
+                if (threeWide) {
+                    // A 3×3 brush keeps the breach 4-connected even when the
+                    // radial line steps diagonally across tile corners.
+                    for (int oy = -1; oy <= 1; ++oy)
+                        for (int ox = -1; ox <= 1; ++ox) carveArk(tx + ox, ty + oy);
+                } else
+                    carveArk(tx, ty);
+            }
+        };
+        carveAlong(0.50f, 1.16f, 0.012f, true);
+        carveAlong(1.12f, 1.32f, 0.02f, true);
+        if (b == 0) {
+            out.entrance = Vec2i{wx0 + clampInt(cx + static_cast<int>(std::lround(dirX * hw * 1.12f)), 1,
+                                                ABYSSAL_REGION - 2),
+                                 wy0 + clampInt(cy + static_cast<int>(std::lround(dirY * hh * 1.12f)), 1,
+                                                ABYSSAL_REGION - 2)};
+        }
     }
 
     // The varden garrison: 2–3 distinct bosses in separate compartments.
@@ -499,28 +706,56 @@ void AbyssalWorld::generateArk(RegionData& out, int rx, int ry) const {
         sp.rx = rx;
         sp.ry = ry;
         sp.boss = true;
+        sp.key = (regionKey(rx, ry) << 32) | 0x80000000ULL | static_cast<uint64_t>(i);
         bosses.push_back(sp);
     }
 
-    // Rich salvage: the reason divers cross the plain.
+    // Rich salvage: the reason divers cross the plain. The ark's specialisation
+    // decides what kind of prize is guaranteed inside.
     auto placeIn = [&](ObjType obj, int amount) {
-        for (int t = 0; t < 200; ++t) {
+        for (int t = 0; t < 300; ++t) {
             const int idx = interior[static_cast<size_t>(rng.range(0, static_cast<int>(interior.size()) - 1))];
             Tile& tile = tiles[static_cast<size_t>(idx)];
-            if (tile.obj != ObjType::None) continue;
+            if (tile.type != TileType::Floor || tile.obj != ObjType::None) continue;
             tile.obj = obj;
             tile.amount = amount;
             return;
         }
     };
-    for (int i = 0, n = rng.range(4, 6); i < n; ++i) placeIn(ObjType::Tritium, rng.range(3, 5));
-    for (int i = 0, n = rng.range(2, 3); i < n; ++i) placeIn(ObjType::Oxygen, 1);
-    for (int i = 0; i < 2; ++i) placeIn(ObjType::AirPocket, rng.range(OXYGEN_POCKET_MIN_CHARGES, OXYGEN_POCKET_MAX_CHARGES));
-    placeIn(ObjType::Repair, 1);
-    if (rng.chance(0.6f)) placeIn(ObjType::Repair, 1);
-    if (rng.chance(0.6f)) placeIn(ObjType::Cell, 1);
-    if (rng.chance(0.5f)) placeIn(ObjType::Terminal, 0);
+    for (int i = 0, n = rng.range(6, 10); i < n; ++i) placeIn(ObjType::Tritium, rng.range(4, 6));
+    for (int i = 0, n = rng.range(3, 4); i < n; ++i) placeIn(ObjType::Oxygen, 1);
+    for (int i = 0, n = rng.range(2, 3); i < n; ++i)
+        placeIn(ObjType::AirPocket, rng.range(OXYGEN_POCKET_MIN_CHARGES, OXYGEN_POCKET_MAX_CHARGES));
+    for (int i = 0, n = rng.range(1, 2); i < n; ++i) placeIn(ObjType::Repair, 1);
+    for (int i = 0, n = rng.range(1, 2); i < n; ++i) placeIn(ObjType::Cell, 1);
+    if (rng.chance(0.55f)) placeIn(ObjType::Antidote, 1);
     placeIn(ObjType::Artifact, 1);
+    if (flavor != ArkFlavor::Archive && rng.chance(0.4f)) placeIn(ObjType::Terminal, 0);
+    switch (flavor) {
+        case ArkFlavor::Archive:
+            placeIn(ObjType::Terminal, 0);
+            placeIn(ObjType::Artifact, 1);
+            for (int i = 0, n = rng.range(1, 2); i < n; ++i) placeIn(ObjType::Cell, 1);
+            break;
+        case ArkFlavor::Armory:
+            for (int i = 0; i < 2; ++i) placeIn(ObjType::Repair, 1);
+            placeIn(ObjType::Cell, 1);
+            placeIn(ObjType::Artifact, 1);
+            break;
+        case ArkFlavor::Incubator:
+            for (int i = 0; i < 2; ++i) placeIn(ObjType::Oxygen, 1);
+            for (int i = 0; i < 2; ++i)
+                placeIn(ObjType::AirPocket, rng.range(OXYGEN_POCKET_MIN_CHARGES, OXYGEN_POCKET_MAX_CHARGES));
+            for (int i = 0, n = rng.range(1, 2); i < n; ++i) placeIn(ObjType::Antidote, 1);
+            break;
+        case ArkFlavor::Reactor:
+            for (int i = 0, n = rng.range(4, 6); i < n; ++i) placeIn(ObjType::Tritium, rng.range(5, 7));
+            for (int i = 0; i < 2; ++i) placeIn(ObjType::Cell, 1);
+            placeIn(ObjType::Repair, 1);
+            break;
+        default:
+            break;
+    }
     rollVariants(tiles, regionSalt(rx, ry, 0x6E11AULL));
 }
 
@@ -557,7 +792,11 @@ void AbyssalWorld::regionFauna(int rx, int ry, const Rect& windowWorld, std::vec
     const RegionData& data = regionData(rx, ry);
     RNG rng(regionSalt(rx, ry, 0xFA0AULL));
     const int wx0 = rx * ABYSSAL_REGION, wy0 = ry * ABYSSAL_REGION;
+    // Every candidate consumes a sequence number even when it falls outside the
+    // current window, so its key stays stable across scroll-window shifts.
+    uint32_t seq = 0;
     auto tryAdd = [&](int lx, int ly, int enemyId) {
+        const uint64_t key = (regionKey(rx, ry) << 32) | static_cast<uint64_t>(seq++);
         const int wx = wx0 + lx, wy = wy0 + ly;
         if (wx < windowWorld.x || wx >= windowWorld.x + windowWorld.w) return;
         if (wy < windowWorld.y || wy >= windowWorld.y + windowWorld.h) return;
@@ -570,6 +809,7 @@ void AbyssalWorld::regionFauna(int rx, int ry, const Rect& windowWorld, std::vec
         sp.rx = rx;
         sp.ry = ry;
         sp.boss = false;
+        sp.key = key;
         out.push_back(sp);
     };
     auto findFloor = [&]() {
@@ -581,33 +821,52 @@ void AbyssalWorld::regionFauna(int rx, int ry, const Rect& windowWorld, std::vec
         return Vec2i{-1, -1};
     };
     if (kind == RegionKind::Plain) {
-        // Big catfish schools roam the open silt; the plain is their sea.
-        for (int s = 0, n = rng.range(0, 2); s < n; ++s) {
+        // Toothfish shoals roam the open silt; the plain is their sea. A real
+        // shoal is a wall of forty-odd bodies, not a trio.
+        for (int s = 0, n = rng.range(1, 3); s < n; ++s) {
             const Vec2i anchor = findFloor();
             if (anchor.x < 0) continue;
-            for (int i = 0, fish = rng.range(8, 14); i < fish; ++i) {
-                const int ang = rng.range(0, 7);
-                const int rad = rng.range(0, 4);
-                const int lx = clampInt(anchor.x + DX4[ang] * rad + rng.range(-1, 1), 1, ABYSSAL_REGION - 2);
-                const int ly = clampInt(anchor.y + DY4[ang] * rad + rng.range(-1, 1), 1, ABYSSAL_REGION - 2);
+            for (int i = 0, fish = rng.range(14, 22); i < fish; ++i) {
+                const float ang = rng.unit() * 6.28318f;
+                const float rad = std::sqrt(rng.unit()) * 5.5f;
+                const int lx = clampInt(anchor.x + static_cast<int>(std::lround(std::cos(ang) * rad)), 1,
+                                        ABYSSAL_REGION - 2);
+                const int ly = clampInt(anchor.y + static_cast<int>(std::lround(std::sin(ang) * rad)), 1,
+                                        ABYSSAL_REGION - 2);
                 tryAdd(lx, ly, E_MINNOW);
             }
         }
         // Lone strays drifting between the rocks.
-        for (int k = 0; k < 3; ++k) {
-            if (!rng.chance(0.4f)) continue;
+        for (int k = 0; k < 5; ++k) {
+            if (!rng.chance(0.5f)) continue;
             const Vec2i p = findFloor();
             if (p.x < 0) continue;
             static const int strays[3] = {E_CRAB, E_MEDUSA, E_MINNOW};
             tryAdd(p.x, p.y, strays[static_cast<size_t>(rng.range(0, 2))]);
         }
     } else {
-        // Caves hide small ambush fauna in the dark.
-        for (int k = 0, n = rng.range(2, 4); k < n; ++k) {
+        // Caves hide ambush fauna in the dark. A hatchery is a shoal nursery.
+        const CaveFlavor flavor = static_cast<CaveFlavor>(data.flavor);
+        const int ambushers = flavor == CaveFlavor::Hatchery ? rng.range(6, 9) : rng.range(3, 5);
+        for (int k = 0; k < ambushers; ++k) {
             const Vec2i p = findFloor();
             if (p.x < 0) continue;
             static const int cavePool[4] = {E_LURKFIN, E_PROWLER, E_CRAB, E_MINNOW};
             tryAdd(p.x, p.y, cavePool[static_cast<size_t>(rng.range(0, 3))]);
+        }
+        if (flavor == CaveFlavor::Hatchery) {
+            const Vec2i anchor = findFloor();
+            if (anchor.x >= 0) {
+                for (int i = 0, fish = rng.range(12, 18); i < fish; ++i) {
+                    const float ang = rng.unit() * 6.28318f;
+                    const float rad = std::sqrt(rng.unit()) * 4.5f;
+                    tryAdd(clampInt(anchor.x + static_cast<int>(std::lround(std::cos(ang) * rad)), 1,
+                                    ABYSSAL_REGION - 2),
+                           clampInt(anchor.y + static_cast<int>(std::lround(std::sin(ang) * rad)), 1,
+                                    ABYSSAL_REGION - 2),
+                           E_MINNOW);
+                }
+            }
         }
     }
 }
@@ -689,7 +948,7 @@ void AbyssalWorld::materializeWindow(Level& lv, int centerWx, int centerWy,
                     const int wx = cx * ABYSSAL_CHUNK + lx;
                     if (wx < ox || wx >= ox + ABYSSAL_WINDOW_W || wx >= ABYSSAL_WORLD_SIZE) continue;
                     Tile t = chunkBuf[static_cast<size_t>(ly * ABYSSAL_CHUNK + lx)];
-                    t.flags &= TF_KNOWN;  // visibility and sonar are per-dive state
+                    t.flags &= static_cast<uint8_t>(TF_KNOWN | TF_ARK);  // visibility and sonar are per-dive state
                     lv.at(wx - ox, wy - oy) = t;
                 }
             }
@@ -732,7 +991,7 @@ void AbyssalWorld::flushWindow(const Level& lv) {
                     const int wx = cx * ABYSSAL_CHUNK + lx;
                     if (wx < ox || wx >= ox + ABYSSAL_WINDOW_W) continue;
                     Tile t = lv.at(wx - ox, wy - oy);
-                    t.flags &= TF_KNOWN;
+                    t.flags &= static_cast<uint8_t>(TF_KNOWN | TF_ARK);
                     known = known || (t.flags & TF_KNOWN) != 0;
                     chunkBuf[static_cast<size_t>(ly * ABYSSAL_CHUNK + lx)] = t;
                 }

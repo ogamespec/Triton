@@ -1,6 +1,8 @@
 #include "selftest.h"
 
 #include "app.h"
+#include "artifact_sprites.h"
+#include "artifacts.h"
 #include "data.h"
 #include "debug.h"
 #include "game.h"
@@ -843,6 +845,10 @@ int runSelfTestMode(const std::string& reportPath) {
                 "Абиссальный Червь: прорыв рисует ударные волны, вихрь и обломки");
         t.check(g.controlLocked() && g.fxFlash > 0.0f,
                 "Абиссальный Червь: прорыв на миг задерживает управление и засвечивает экран");
+        bool mawSelfHurt = false;
+        for (const Enemy& e : g.enemies)
+            if (e.type == E_ABYSSMAW && e.hp < e.maxHp) mawSelfHurt = true;
+        t.check(!mawSelfHurt, "Абиссальный Червь: собственный прорыв не ранит Червя");
 
         reset();
         Enemy* mawVortex = addMaw(g, 5, false);
@@ -1300,9 +1306,35 @@ int runSelfTestMode(const std::string& reportPath) {
             if (l1.tiles[i].type != l2.tiles[i].type || l1.tiles[i].obj != l2.tiles[i].obj) sameTiles = false;
         }
         t.check(sameTiles, "Абиссаль: рельеф окна детерминирован сидом");
+        bool sameSpawnKeys = s1.size() == s2.size();
+        for (size_t i = 0; i < s1.size() && i < s2.size() && sameSpawnKeys; ++i)
+            if (s1[i].key != s2[i].key || s1[i].wx != s2[i].wx || s1[i].wy != s2[i].wy) sameSpawnKeys = false;
+        t.check(sameSpawnKeys, "Абиссаль: ключи и координаты спавна детерминированы сидом");
+        int minnows = 0;
+        for (const AbyssalSpawn& sp : s1)
+            if (sp.enemyId == E_MINNOW) ++minnows;
+        t.check(minnows >= 12, "Абиссаль: стаи зубаток в окне многочисленны");
         t.check(l1.at(land1.x - l1.originX, land1.y - l1.originY).walkable(),
                 "Абиссаль: точка высадки проходима");
         t.check(!s1.empty(), "Абиссаль: в окне есть живность");
+
+        // Every cave/ark specialization exists in the world and carries a hint.
+        std::set<std::string> caveNames, arkNames;
+        bool hintsPresent = true;
+        for (int ry = 0; ry < ABYSSAL_REGION_COLS; ++ry) {
+            for (int rx = 0; rx < ABYSSAL_REGION_COLS; ++rx) {
+                if (w1.isCaveRegion(rx, ry)) {
+                    caveNames.insert(w1.landmarkName(rx, ry));
+                    if (std::string(w1.landmarkHint(rx, ry)).empty()) hintsPresent = false;
+                } else if (w1.isArkRegion(rx, ry)) {
+                    arkNames.insert(w1.landmarkName(rx, ry));
+                    if (std::string(w1.landmarkHint(rx, ry)).empty()) hintsPresent = false;
+                }
+            }
+        }
+        t.check(caveNames.size() >= 4, "Абиссаль: у пещер есть разные специализации");
+        t.check(arkNames.size() >= 3, "Абиссаль: у ковчегов есть разные специализации");
+        t.check(hintsPresent, "Абиссаль: у каждого ориентира есть подсказка о добыче");
 
         // Landmarks: the plain holds both caves and arks, arks get 2–3 bosses.
         auto ark = w1.nearestUndiscovered(ABYSSAL_WORLD_SIZE / 2, ABYSSAL_WORLD_SIZE / 2, 6000, LandmarkKind::Ark);
@@ -1342,6 +1374,51 @@ int runSelfTestMode(const std::string& reportPath) {
             for (const AbyssalSpawn& sp : sb)
                 if (sp.boss) ++bossesAfter;
             t.check(bossesAfter == 0, "Абиссаль: зачищенный ковчег больше не выставляет гарнизон");
+        }
+
+        // Entrance regression: several independent arks must all have a breach
+        // that leads from the approach gully to the varden compartments, and
+        // their hulls must carry the separate ark tile-set flag.
+        {
+            AbyssalWorld arkW;
+            arkW.newWorld(0xAB1555ULL);
+            int checkedArks = 0;
+            bool entrancesOk = true, interiorsOk = true, arkTilesOk = true;
+            for (int attempt = 0; attempt < 6; ++attempt) {
+                auto lm = arkW.nearestUndiscovered(ABYSSAL_WORLD_SIZE / 2, ABYSSAL_WORLD_SIZE / 2, 6000,
+                                                   LandmarkKind::Ark);
+                if (!lm) break;
+                arkW.discover(lm->rx, lm->ry);
+                Level lvl;
+                std::vector<AbyssalSpawn> spawns;
+                arkW.materializeWindow(lvl, lm->wx, lm->wy, spawns);
+                ++checkedArks;
+                const Vec2i entr{lm->wx - lvl.originX, lm->wy - lvl.originY};
+                if (!lvl.inside(entr.x, entr.y) || !lvl.at(entr.x, entr.y).walkable()) entrancesOk = false;
+                bool hasArkTile = false;
+                for (const Tile& t : lvl.tiles) {
+                    if (t.ark()) {
+                        hasArkTile = true;
+                        break;
+                    }
+                }
+                if (!hasArkTile) arkTilesOk = false;
+                if (lvl.inside(entr.x, entr.y)) {
+                    std::vector<int> dist = computeDistances(lvl, entr.x, entr.y);
+                    bool bossReachable = false;
+                    for (const AbyssalSpawn& sp : spawns) {
+                        if (!sp.boss) continue;
+                        const Vec2i bc{sp.wx - lvl.originX, sp.wy - lvl.originY};
+                        if (lvl.inside(bc.x, bc.y) && dist[static_cast<size_t>(lvl.idx(bc.x, bc.y))] < INF)
+                            bossReachable = true;
+                    }
+                    if (!bossReachable) interiorsOk = false;
+                }
+            }
+            t.check(checkedArks >= 4, "Абиссаль: найдено несколько ковчегов для проверки входов");
+            t.check(entrancesOk, "Абиссаль: у каждого проверенного ковчега проходимый вход");
+            t.check(interiorsOk, "Абиссаль: от входа каждого проверенного ковчега достижим варден");
+            t.check(arkTilesOk, "Абиссаль: ковчеги размечены отдельным тайлсетом");
         }
 
         // Persistence: revealed tiles and taken resources survive a flush.
@@ -1439,6 +1516,105 @@ int runSelfTestMode(const std::string& reportPath) {
             if (e.type == E_ABYSSMAW && (!e.burrowed || e.hp < e.maxHp)) emerged = true;
         t.check(emerged || telegraphs > 0, "Абиссаль: Червь выныривает и атакует рядом с добычей");
         t.check(g.player.hp > 0, "Абиссаль: дымовой бой не рушит игру");
+
+        // The apex predator is part of the environment, not a victim of it:
+        // acid and lava under its anchor must never chip its health.
+        {
+            AbyssalWorld acidWorld;
+            acidWorld.newWorld(0xAC1D5EEDULL);
+            Profile acidProfile;
+            acidProfile.endingsMask = 7;
+            setAllUpgrades(acidProfile, {5, 5, 4, 4, 2, 3, 3});
+            Game acidGame;
+            acidGame.world = &acidWorld;
+            acidGame.newRun(acidProfile, SH_BATH, 0xAC1D5EEDULL, GameMode::Abyssal);
+            prepareOpenArena(acidGame);
+            Enemy maw;
+            maw.type = E_ABYSSMAW;
+            maw.defId = "abyssmaw";
+            maw.name = enemyDef(E_ABYSSMAW).name;
+            maw.x = acidGame.player.x + 8;
+            maw.y = acidGame.player.y;
+            maw.worldX = acidGame.level.originX + maw.x;
+            maw.worldY = acidGame.level.originY + maw.y;
+            maw.w = maw.h = 8;
+            maw.hp = maw.maxHp = 420;
+            maw.dmg = 14;
+            maw.armor = 3;
+            maw.boss = true;
+            maw.aggroed = true;
+            maw.burrowed = false;
+            maw.phaseTurns = 12;
+            for (int& cd : maw.cds) cd = 99;
+            maw.sprite = SpriteId::AbyssMaw;
+            maw.glow = rgba(83, 214, 196);
+            acidGame.enemies.push_back(maw);
+            acidGame.level.at(maw.x, maw.y).type = TileType::Acid;
+            const int hpBefore = acidGame.enemies.back().hp;
+            clearPendingRequests(acidGame);
+            acidGame.waitTurn();
+            int hpAfter = -1;
+            for (const Enemy& e : acidGame.enemies)
+                if (e.type == E_ABYSSMAW) hpAfter = e.hp;
+            t.check(hpAfter == hpBefore, "Абиссаль: кислота под илом не ранит Червя");
+        }
+
+        // Aggression tuning: a distant buried maw only patrols; it no longer
+        // beelines across the whole window at the diver.
+        {
+            AbyssalWorld farWorld;
+            farWorld.newWorld(0xFA12BEEFULL);
+            Profile farProfile;
+            farProfile.endingsMask = 7;
+            Game farGame;
+            farGame.world = &farWorld;
+            farGame.newRun(farProfile, SH_BATH, 0xFA12D1CEULL, GameMode::Abyssal);
+            prepareOpenArena(farGame);
+            Vec2i spot{-1, -1};
+            for (int dx = 68; dx <= 96 && spot.x < 0; ++dx) {
+                for (int dy = -36; dy <= 36 && spot.x < 0; ++dy) {
+                    const int lx = farGame.player.x + dx, ly = farGame.player.y + dy;
+                    if (!farGame.level.inside(lx, ly)) continue;
+                    if (farWorld.spotSheltered(farGame.level.originX + lx, farGame.level.originY + ly)) continue;
+                    spot = Vec2i{lx, ly};
+                }
+            }
+            t.check(spot.x >= 0, "Абиссаль: найдено открытое место для дальнего Червя");
+            if (spot.x >= 0) {
+                Enemy maw;
+                maw.type = E_ABYSSMAW;
+                maw.defId = "abyssmaw";
+                maw.name = enemyDef(E_ABYSSMAW).name;
+                maw.x = spot.x;
+                maw.y = spot.y;
+                maw.worldX = farGame.level.originX + maw.x;
+                maw.worldY = farGame.level.originY + maw.y;
+                maw.w = maw.h = 8;
+                maw.hp = maw.maxHp = 420;
+                maw.dmg = 14;
+                maw.armor = 3;
+                maw.boss = true;
+                maw.aggroed = true;
+                maw.burrowed = true;
+                maw.phaseTurns = 0;
+                maw.cds[0] = 1;
+                maw.sprite = SpriteId::AbyssMaw;
+                maw.glow = rgba(83, 214, 196);
+                farGame.enemies.push_back(maw);
+                auto chebDist = [](int ax, int ay, int bx, int by) {
+                    return std::max(std::abs(ax - bx), std::abs(ay - by));
+                };
+                const int before = chebDist(farGame.player.x, farGame.player.y, spot.x, spot.y);
+                clearPendingRequests(farGame);
+                farGame.waitTurn();
+                int after = before;
+                for (const Enemy& e : farGame.enemies) {
+                    if (e.type != E_ABYSSMAW) continue;
+                    after = chebDist(farGame.player.x, farGame.player.y, e.x, e.y);
+                }
+                t.check(after >= before - 4, "Абиссаль: вдали Червь патрулирует, а не бросается к пилоту");
+            }
+        }
 
         // Echo-navigation discovers a landmark.
         const int beforeDisc = diveWorld.discoveredCount(LandmarkKind::Ark) +
@@ -1544,6 +1720,7 @@ int runSelfTestMode(const std::string& reportPath) {
                 if (g2.logs[i].text.find("протяжно воет") != std::string::npos) ++howls;
             t.check(!surfaced, "Абиссаль: Червь не выныривает, пока пилот в убежище");
             t.check(howls >= 1, "Абиссаль: Червь изредка протяжно воет снаружи убежища");
+            t.check(g2.mawHowlEvents >= 1, "Абиссаль: завывание Червя поднимает звуковой сигнал");
         }
 
         // Walking to the window edge recenters the scroll window.
@@ -2008,6 +2185,9 @@ int runSelfTestMode(const std::string& reportPath) {
         p.items[SH_DRAGONFLY] = {0, 0, 0, 12};
         p.lore[0] = p.lore[2] = p.lore[5] = true;
         p.bestiary[E_MEDUSA] = p.bestiary[E_MAW] = true;
+        p.artifacts[0] = p.artifacts[1] = p.artifacts[2] = p.artifacts[5] = true;
+        p.artifactSlots[SH_BATH] = {1, 2, 3};
+        p.artifactSlots[SH_DRAGONFLY] = {6, 0, 0};
         p.runs = 9;
         p.deaths = 4;
         p.wins = 2;
@@ -2031,6 +2211,8 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(q.items == p.items, "Запас расходников каждого челнока восстановлен");
         t.check(q.stationIntegrity == 43, "Целостность станции восстановлена из профиля");
         t.check(q.lore == p.lore && q.bestiary == p.bestiary, "Архив и бестиарий восстановлены");
+        t.check(q.artifacts == p.artifacts && q.artifactSlots == p.artifactSlots,
+                "Коллекция артефактов и слоты экипировки восстановлены");
         t.check(q.runs == 9 && q.wins == 2 && q.bestDepth == 8 && q.endingsMask == 5 && q.lastShuttle == 3,
                 "Статистика и концовки восстановлены");
         t.check(q.abyssBest == 23 && q.abyssRuns == 4, "Рекорд и счётчик спусков Бездны восстановлены");
@@ -2057,6 +2239,8 @@ int runSelfTestMode(const std::string& reportPath) {
             }
         }
         t.check(oldStockEmpty, "Старый профиль получает пустой склад снаряжения");
+        t.check(countOwnedArtifacts(old) == 0 && old.artifactSlots[SH_BATH][0] == 0,
+                "Старый профиль получает пустую коллекцию артефактов");
         std::filesystem::remove(oldPath, ec);
 
         std::filesystem::path legacyUpgradesPath = std::filesystem::temp_directory_path() / "triton_selftest_legacy_upgrades.txt";
@@ -2904,6 +3088,184 @@ int runSelfTestMode(const std::string& reportPath) {
                 "Гейзер: [X] тратит энергию и сбрасывает заряд");
     }
 
+    // --- Ancient artifacts: collection, loadout, effects and drops ----------
+    t.report << "\n[11b] Древние артефакты\n";
+    {
+        const auto& adefs = artifactDefs();
+        bool defsOk = static_cast<int>(adefs.size()) == ARTIFACT_COUNT && ARTIFACT_COUNT == 32;
+        std::set<std::string> names;
+        for (const ArtifactDef& d : adefs) {
+            if (d.name.empty() || d.desc.empty()) defsOk = false;
+            if (!names.insert(d.name).second) defsOk = false;
+        }
+        t.check(defsOk, "Артефакты: 32 уникальных предмета с названиями и описаниями");
+
+        std::set<uint32_t> spriteHashes;
+        bool spritesOk = true;
+        for (int i = 0; i < ARTIFACT_COUNT; ++i) {
+            PixelArt art = artifactSpriteArt(i);
+            if (art.w != 32 || art.h != 32) spritesOk = false;
+            uint32_t h = 2166136261u;
+            for (uint32_t px : art.px) {
+                h ^= px;
+                h *= 16777619u;
+            }
+            spriteHashes.insert(h);
+        }
+        t.check(spritesOk, "Артефакты: у каждого предмета подробный спрайт 32×32");
+        t.check(spriteHashes.size() == ARTIFACT_COUNT, "Артефакты: все 32 спрайта различаются");
+
+        Profile p;
+        RNG arng(0xA27FULL);
+        const int firstArt = grantRandomUnownedArtifact(p, arng);
+        t.check(firstArt >= 0 && p.artifacts[static_cast<size_t>(firstArt)] && countOwnedArtifacts(p) == 1,
+                "Артефакты: находка открывает новый предмет в коллекции");
+        for (int i = 0; i < ARTIFACT_COUNT; ++i) grantRandomUnownedArtifact(p, arng);
+        t.check(countOwnedArtifacts(p) == ARTIFACT_COUNT, "Артефакты: коллекция собирается целиком");
+        t.check(grantRandomUnownedArtifact(p, arng) == -1,
+                "Артефакты: после полной коллекции новый предмет не выдаётся");
+
+        Profile pp;
+        std::array<bool, ARTIFACT_COUNT> pending{};
+        RNG prng(0xA27AULL);
+        const int pendingFirst = grantRandomUnownedArtifact(pp, pending, prng);
+        t.check(pendingFirst >= 0 && !pp.artifacts[static_cast<size_t>(pendingFirst)] &&
+                    pending[static_cast<size_t>(pendingFirst)],
+                "Артефакты: находка в заплыве ждёт успешного всплытия");
+        for (int i = 0; i < ARTIFACT_COUNT; ++i) grantRandomUnownedArtifact(pp, pending, prng);
+        t.check(grantRandomUnownedArtifact(pp, pending, prng) == -1,
+                "Артефакты: найденное в заплыве учитывается при проверке полной коллекции");
+        int pendingTotal = 0;
+        for (bool found : pending) pendingTotal += found ? 1 : 0;
+        t.check(pendingTotal == ARTIFACT_COUNT, "Артефакты: за заплыв можно собрать всю коллекцию");
+        commitPendingArtifacts(pp, pending);
+        t.check(countOwnedArtifacts(pp) == ARTIFACT_COUNT,
+                "Артефакты: успешное всплытие переносит находки в коллекцию");
+
+        Profile loadout;
+        loadout.artifacts[0] = loadout.artifacts[2] = true;
+        loadout.artifactSlots[SH_BATH] = {1, 3, 0};
+        const ArtifactEffect fx = collectArtifactEffects(loadout, SH_BATH);
+        t.check(fx.maxHp == 30 && fx.maxEnergy == 3 && fx.maxOxygen == 0,
+                "Артефакты: эффекты трёх слотов складываются");
+        Profile dirty;
+        dirty.artifacts[5] = true;
+        dirty.artifactSlots[SH_BATH] = {6, 6, 7};
+        sanitizeArtifactLoadout(dirty);
+        t.check(dirty.artifactSlots[SH_BATH][0] == 6 && dirty.artifactSlots[SH_BATH][1] == 0 &&
+                    dirty.artifactSlots[SH_BATH][2] == 0,
+                "Артефакты: загрузка отбрасывает дубли и невыкупленные предметы");
+
+        Profile gp;
+        gp.artifacts[0] = gp.artifacts[1] = gp.artifacts[2] = true;
+        gp.artifactSlots[SH_BATH] = {1, 2, 3};
+        Game g;
+        g.newRun(gp, SH_BATH, 0xA27F11ULL);
+        const ShuttleDef& bath = shuttleDefs()[SH_BATH];
+        t.check(g.player.maxHp == 70 + bath.hpDelta + 30,
+                "Артефакты: Сердце И'Тарра повышает максимум корпуса");
+        t.check(g.player.maxEnergy == 9 + bath.energyDelta + 3,
+                "Артефакты: Реакторный осколок повышает максимум энергии");
+        t.check(g.player.maxOxygen == OXYGEN_BASE_MAX + bath.oxygenDelta + 30,
+                "Артефакты: Лёгкие бездны повышают запас кислорода");
+
+        Profile gc;
+        gc.artifacts[20] = gc.artifacts[21] = gc.artifacts[22] = true;
+        gc.artifactSlots[SH_BATH] = {21, 22, 23};
+        Game gCost;
+        gCost.newRun(gc, SH_BATH, 0xA27F22ULL);
+        t.check(gCost.ultimateEnergyCost() == std::max(0, bath.ultimateCost - 3),
+                "Артефакты: Энергоёмкий контур снижает цену ультимативного умения");
+        t.check(gCost.abilityEnergyCost() == std::max(0, bath.abilityCost - 1),
+                "Артефакты: Карбюратор снижает цену умения");
+        t.check(gCost.abilityCooldownMax() == std::max(1, bath.abilityCd - 1),
+                "Артефакты: Ускоритель цикла сокращает перезарядку умения");
+
+        Profile gs;
+        gs.artifacts[13] = true;
+        gs.artifactSlots[SH_BATH] = {14, 0, 0};
+        Game gShield;
+        gShield.newRun(gs, SH_BATH, 0xA27F33ULL);
+        t.check(gShield.player.shield == 20 && gShield.player.shieldTurns == 6,
+                "Артефакты: Тлеющее сердце даёт стартовый щит на 6 ходов");
+
+        Profile gd;
+        Game gDrop;
+        gDrop.newRun(gd, SH_BATH, 0xA27D00DULL);
+        prepareOpenArena(gDrop);
+        Enemy boss = makeTestEnemy(gDrop.player.x + 1, gDrop.player.y, 1);
+        boss.boss = true;
+        boss.name = "Тестовый босс";
+        gDrop.enemies.push_back(boss);
+        gDrop.tryMove(1, 0);
+        int dropPending = 0;
+        for (bool found : gDrop.artifactsFound) dropPending += found ? 1 : 0;
+        t.check(countOwnedArtifacts(gd) == 0 && dropPending == 1,
+                "Артефакты: добыча с босса ждёт успешного всплытия");
+
+        Profile gPick;
+        Game gPickup;
+        gPickup.newRun(gPick, SH_BATH, 0xA27B00DULL);
+        prepareOpenArena(gPickup);
+        gPickup.level.at(gPickup.player.x + 1, gPickup.player.y).obj = ObjType::Artifact;
+        const int dmgBeforePickup = gPickup.player.dmg;
+        gPickup.tryMove(1, 0);
+        int pickupPending = 0;
+        for (bool found : gPickup.artifactsFound) pickupPending += found ? 1 : 0;
+        t.check(gPickup.player.dmg == dmgBeforePickup + 1 && countOwnedArtifacts(gPick) == 0 &&
+                    pickupPending == 1,
+                "Артефакты: осколок в глубине усиливает гарпун, но ждёт успешного всплытия");
+
+        // Profile persistence: a successful extraction commits the found
+        // artifacts, while death discards them.
+        App successRun;
+        successRun.options_.noSave = true;
+        successRun.options_.hasSeed = true;
+        successRun.options_.seed = 0xA27F55ULL;
+        successRun.shuttleSelected_ = SH_BATH;
+        successRun.profile_ = Profile{};
+        successRun.startNewRun();
+        successRun.game.artifactsFound[5] = true;
+        successRun.finishRun(SummaryKind::Ascent);
+        t.check(successRun.profile_.artifacts[5] &&
+                    successRun.summary_.note.find("Артефакты в коллекцию: 1.") != std::string::npos,
+                "Артефакты: успешное всплытие сохраняет находки в профиле");
+
+        App deathRun;
+        deathRun.options_.noSave = true;
+        deathRun.options_.hasSeed = true;
+        deathRun.options_.seed = 0xA27F66ULL;
+        deathRun.shuttleSelected_ = SH_BATH;
+        deathRun.profile_ = Profile{};
+        deathRun.startNewRun();
+        deathRun.game.artifactsFound[6] = true;
+        deathRun.finishRun(SummaryKind::Death);
+        t.check(!deathRun.profile_.artifacts[6] &&
+                    deathRun.summary_.note.find("Найденные артефакты потеряны: 1.") != std::string::npos,
+                "Артефакты: гибель не сохраняет находки заплыва");
+
+        // Dock UI: toggle artifact cards and slots, then return to the hub.
+        App artApp;
+        artApp.options_.noSave = true;
+        artApp.profile_ = Profile{};
+        artApp.profile_.artifacts[0] = artApp.profile_.artifacts[1] = true;
+        artApp.setScreen(Screen::Artifacts);
+        artApp.hubShuttle_ = SH_BATH;
+        artApp.dispatchAction(ACT_ARTIFACTS_EQUIP + 0);
+        t.check(artApp.profile_.artifactSlots[SH_BATH][0] == 1, "Артефакты: ЛКМ по карточке экипирует предмет");
+        artApp.dispatchAction(ACT_ARTIFACTS_EQUIP + 0);
+        t.check(artApp.profile_.artifactSlots[SH_BATH][0] == 0, "Артефакты: повторный клик снимает предмет");
+        artApp.dispatchAction(ACT_ARTIFACTS_EQUIP + 1);
+        t.check(artApp.profile_.artifactSlots[SH_BATH][0] == 2, "Артефакты: второй предмет занимает свободный слот");
+        artApp.dispatchAction(ACT_ARTIFACTS_SLOT + 0);
+        t.check(artApp.profile_.artifactSlots[SH_BATH][0] == 0, "Артефакты: клик по слоту освобождает его");
+        artApp.dispatchAction(ACT_ARTIFACTS_EQUIP + 7);
+        t.check(artApp.profile_.artifactSlots[SH_BATH][0] == 0 && !artApp.hubToast_.empty(),
+                "Артефакты: невыкупленный предмет нельзя экипировать");
+        artApp.dispatchAction(ACT_ARTIFACTS_BACK);
+        t.check(artApp.screen_ == Screen::Hub, "Экран артефактов возвращается в док");
+    }
+
     // --- Station condition -------------------------------------------------
     t.report << "\n[12] Состояние станции\n";
     {
@@ -3519,6 +3881,16 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.profile_ = Profile{};
     app.applyRichProfile();
     app.profile_.endingsMask = 7;
+    for (int i = 0; i < 12; ++i) app.profile_.artifacts[static_cast<size_t>(i)] = true;
+    app.profile_.artifactSlots[SH_BATH] = {1, 2, 3};
+    app.hubShuttle_ = SH_BATH;
+    app.setScreen(Screen::Artifacts);
+    app.time_ = 6.6f;
+    shot(app, directory, "23a_artifacts");
+
+    app.profile_ = Profile{};
+    app.applyRichProfile();
+    app.profile_.endingsMask = 7;
     app.profile_.bank = 420;
     app.abyssalWorld_.newWorld(0xAB1555ULL);
     app.abyssalPending_ = true;
@@ -3539,6 +3911,19 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.snapCamera();
     app.time_ = 7.0f;
     shot(app, directory, "24_abyssal_dive");
+    {
+        const int wx = app.game.level.originX + app.game.player.x;
+        const int wy = app.game.level.originY + app.game.player.y;
+        for (int i = 0; i < 6; ++i) {
+            auto lm = app.abyssalWorld_.nearestUndiscovered(wx, wy, 5000,
+                                                            (i % 2) ? LandmarkKind::Ark : LandmarkKind::Cave);
+            if (lm) app.abyssalWorld_.discover(lm->rx, lm->ry);
+        }
+    }
+    app.overlay_ = Overlay::Map;
+    app.time_ = 7.2f;
+    shot(app, directory, "24a_abyssal_map");
+    app.overlay_ = Overlay::None;
     app.abyssalPending_ = false;
 
     // Special-attack showcase. These shots drive the real enemy turns, so the

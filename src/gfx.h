@@ -14,6 +14,8 @@ enum class ButtonStyle : int { Primary, Ghost, Menu, Small, Danger };
 // The Abyssal event's tile art set («Мёртвая равнина») is appended after the
 // campaign biome sets — this is its index in the texture table.
 constexpr int ABYSSAL_ART_INDEX = 9;  // == biomeDefs().size()
+// «Перелом ковчегов»: the second appended set, used by seed-ark tiles (TF_ARK).
+constexpr int ARK_ART_INDEX = 10;     // == biomeDefs().size() + 1
 enum class TileKind : int {
     Floor0 = 0,
     Floor1 = 1,
@@ -113,6 +115,10 @@ public:
     SDL_Texture* stationBg() const { return stationBg_; }
     SDL_Texture* transportBg() const { return transportBg_; }
     SDL_Texture* lavaBg() const { return lavaBg_; }
+    SDL_Texture* abyssalBg() const { return abyssalBg_; }
+    SDL_Texture* abyssalCave() const { return abyssalCave_; }
+    SDL_Texture* abyssalArk() const { return abyssalArk_; }
+    SDL_Texture* abyssalSchool() const { return abyssalSchool_; }
 
     // Text.
     int text(FontId font, int size, float x, float y, Color color, const std::string& s,
@@ -201,6 +207,10 @@ private:
     SDL_Texture* stationBg_ = nullptr;
     SDL_Texture* transportBg_ = nullptr;
     SDL_Texture* lavaBg_ = nullptr;
+    SDL_Texture* abyssalBg_ = nullptr;
+    SDL_Texture* abyssalCave_ = nullptr;
+    SDL_Texture* abyssalArk_ = nullptr;
+    SDL_Texture* abyssalSchool_ = nullptr;
     std::vector<Rect> clipStack_;
     std::vector<float> alphaStack_;
     std::vector<SDL_Texture*> cursorIconCache_;

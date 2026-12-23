@@ -1,6 +1,7 @@
 #pragma once
 
 #include "abyssal.h"
+#include "artifacts.h"
 #include "core.h"
 #include "data.h"
 #include "level.h"
@@ -160,6 +161,19 @@ public:
     std::deque<LogEntry> logs;
     // The persistent abyssal map (owned by the App; null in every other mode).
     AbyssalWorld* world = nullptr;
+    // Equipment effects of the three ancient artifacts plugged into this
+    // shuttle. Recomputed once at the start of every dive.
+    ArtifactEffect artifactFx;
+    // Artifacts found during the current dive. They only move into the profile
+    // collection after a successful extraction; death discards them.
+    std::array<bool, ARTIFACT_COUNT> artifactsFound{};
+    // Abyssal dives: stable keys of every spawn already created in this dive,
+    // so a shifted scroll window never resurrects a dead boss or doubles a
+    // shoal, and landmark regions already announced by the log.
+    std::unordered_set<uint64_t> abyssalSpawned_;
+    std::unordered_set<uint64_t> abyssalVisited_;
+    // Incremented when the maw howls; the app layer turns it into audio.
+    int mawHowlEvents = 0;
 
     int sector = 1;
     int turn = 0;
@@ -258,6 +272,8 @@ public:
     int abilityEnergyCost() const;
     int abilityCooldownMax() const;
     int ultimateEnergyCost() const;
+    int sonarCooldownMax() const;
+    int shockCooldownMax() const;
     int aimRange() const;
     bool canDashTo(int x, int y) const;
     float threatLevel() const;
@@ -319,6 +335,8 @@ private:
     void shiftAbyssalWindow();
     void spawnAbyssalSpawns(const std::vector<AbyssalSpawn>& spawns, int landingLx, int landingLy);
     void enemyActMaw(int idx);
+    bool mawPlacementSafe(int x, int y) const;
+    bool relocateMaw(Enemy& maw);
     void laserSteamAlong(float x1, float y1, float x2, float y2);
     bool mawBlocks(int x, int y) const;
     int minnowAllies(int idx) const;
@@ -357,6 +375,7 @@ private:
     void executeSignatureAbility();
     bool executeUltimateAbility();
     void addUltCharge(int amount);
+    int applyTritiumBonus(int amount) const;
     void applyShield(int amount, int turns);
     void breakStealth();
     void knockbackEnemy(int idx, int dx, int dy, int steps);

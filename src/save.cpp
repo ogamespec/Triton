@@ -123,6 +123,21 @@ bool loadProfile(Profile& profile, const std::string& path) {
             for (int v : parseIntList(val)) {
                 if (v >= 0 && v < E_COUNT) profile.bestiary[static_cast<size_t>(v)] = true;
             }
+        } else if (key == "artifacts") {
+            profile.artifacts.fill(false);
+            for (int v : parseIntList(val)) {
+                if (v >= 0 && v < ARTIFACT_COUNT) profile.artifacts[static_cast<size_t>(v)] = true;
+            }
+        } else if (key == "artifactSlots") {
+            auto v = parseIntList(val);
+            for (auto& row : profile.artifactSlots) row.fill(0);
+            for (int sh = 0; sh < SHUTTLE_COUNT; ++sh) {
+                for (int slot = 0; slot < ARTIFACT_SLOTS; ++slot) {
+                    const size_t pos = static_cast<size_t>(sh * ARTIFACT_SLOTS + slot);
+                    if (pos >= v.size()) continue;
+                    profile.artifactSlots[static_cast<size_t>(sh)][static_cast<size_t>(slot)] = std::max(0, v[pos]);
+                }
+            }
         } else if (key == "runs") profile.runs = std::max(0, parseInt(val, 0));
         else if (key == "deaths") profile.deaths = std::max(0, parseInt(val, 0));
         else if (key == "wins") profile.wins = std::max(0, parseInt(val, 0));
@@ -148,13 +163,14 @@ bool loadProfile(Profile& profile, const std::string& path) {
             }
         } else if (key == "language") profile.language = val;
     }
+    sanitizeArtifactLoadout(profile);
     return true;
 }
 
 bool saveProfile(const Profile& profile, const std::string& path) {
     std::ofstream out(path, std::ios::trunc);
     if (!out) return false;
-    out << "# TRITON profile v3\n";
+    out << "# TRITON profile v4\n";
     out << "bank=" << profile.bank << "\n";
     out << "station=" << profile.stationIntegrity << "\n";
     out << "upgrades=";
@@ -193,6 +209,25 @@ bool saveProfile(const Profile& profile, const std::string& path) {
         if (!first) out << ',';
         first = false;
         out << i;
+    }
+    out << "\n";
+    out << "artifacts=";
+    first = true;
+    for (int i = 0; i < ARTIFACT_COUNT; ++i) {
+        if (!profile.artifacts[static_cast<size_t>(i)]) continue;
+        if (!first) out << ',';
+        first = false;
+        out << i;
+    }
+    out << "\n";
+    out << "artifactSlots=";
+    first = true;
+    for (int sh = 0; sh < SHUTTLE_COUNT; ++sh) {
+        for (int slot = 0; slot < ARTIFACT_SLOTS; ++slot) {
+            if (!first) out << ',';
+            first = false;
+            out << profile.artifactSlots[static_cast<size_t>(sh)][static_cast<size_t>(slot)];
+        }
     }
     out << "\n";
     out << "runs=" << profile.runs << "\n";

@@ -209,6 +209,7 @@ const char* screenDebugName(Screen s) {
         case Screen::Contracts: return "Contracts";
         case Screen::Abyssal: return "Abyssal";
         case Screen::Armory: return "Armory";
+        case Screen::Artifacts: return "Artifacts";
     }
     return "?";
 }

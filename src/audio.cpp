@@ -168,6 +168,17 @@ void Audio::play(Sfx sfx, float gain) {
             add(1, 0.0f, 0.0f, 1.6f, 0.03f);
             break;
         }
+        case Sfx::MawHowl: {
+            // A long infra-sound wail: a descending growl, a second voice a
+            // fifth above it and a breathy noise bed. The type-3 voice adds a
+            // slow vibrato so it reads as a living howl, not a synth sweep.
+            add(3, 118.0f, 54.0f, 2.6f, 0.16f);
+            add(3, 176.0f, 82.0f, 2.1f, 0.085f, 0.18f, -0.25f);
+            add(3, 74.0f, 41.0f, 3.0f, 0.11f, 0.35f, 0.2f);
+            add(1, 0.0f, 0.0f, 2.4f, 0.05f, 0.05f);
+            add(2, 57.0f, 31.0f, 2.8f, 0.055f, 0.1f);
+            break;
+        }
     }
     if (voices_.size() > 40) voices_.erase(voices_.begin(), voices_.begin() + (voices_.size() - 40));
 }
@@ -192,12 +203,22 @@ void Audio::renderChunk(float* out, int frames) {
             float u = v.t / v.dur;
             float env = std::min(1.0f, u / 0.02f) * std::pow(1.0f - u, 1.7f);
             float freq = v.f0 * std::pow(v.f1 / std::max(1.0f, v.f0), u);
+            if (v.type == 3) {
+                const float t = v.t;
+                freq *= 1.0f + 0.055f * std::sin(static_cast<float>(2.0 * kPi * 3.1) * t) +
+                        0.02f * std::sin(static_cast<float>(2.0 * kPi * 7.3) * t);
+                env = std::min(1.0f, u / 0.12f) * std::pow(1.0f - u, 1.35f);
+            }
             v.phase += freq * dt;
             float s = 0.0f;
             if (v.type == 0) {
                 s = std::sin(static_cast<float>(2.0 * kPi * v.phase));
             } else if (v.type == 1) {
                 s = noise() * 0.8f + std::sin(static_cast<float>(2.0 * kPi * v.phase)) * 0.2f;
+            } else if (v.type == 3) {
+                const float ph = static_cast<float>(2.0 * kPi * v.phase);
+                s = std::sin(ph) * 0.62f + std::sin(ph * 2.0f + 0.5f) * 0.22f +
+                    std::sin(ph * 3.0f) * 0.08f + noise() * 0.18f;
             } else {
                 s = std::tanh(3.0f * std::sin(static_cast<float>(2.0 * kPi * v.phase)));
             }

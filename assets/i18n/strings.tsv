@@ -1,4 +1,4 @@
-# TRITON localization catalog. Columns: ru (source/key) <TAB> en <TAB> de <TAB> kk <TAB> zh
+﻿# TRITON localization catalog. Columns: ru (source/key) <TAB> en <TAB> de <TAB> kk <TAB> zh
 # Escapes: \n newline, \t tab, \\ backslash. Do not edit the Russian key column.
 %s закрыт: %s.	%s locked: %s.	%s gesperrt: %s.	%s жабық: %s.	%s 未解锁：%s。
 Контракт недоступен.	Contract unavailable.	Vertrag nicht verfügbar.	Келісімшарт қолжетімсіз.	合同不可用。
@@ -499,8 +499,6 @@
 Воздушный карман: +%d кислорода (%d / %d), вдохов осталось: %d.	Air pocket: +%d oxygen (%d / %d), breaths remaining: %d.	Lufttasche: +%d Sauerstoff (%d / %d), verbleibende Atemzüge: %d.	Ауа қалтасы: +%d оттегі (%d / %d), дем алу қалды: %d.	气穴：+%d 氧气（%d / %d），剩余呼吸次数：%d。
 Воздушный карман иссяк.	Air pocket depleted.	Die Lufttasche ist erschöpft.	Ауа қалтасы сарқылды.	气穴已耗尽。
 Терминал активирован. Расшифрован фрагмент: «%s».	Terminal activated. Fragment decrypted: “%s”.	Terminal aktiviert. Fragment entschlüsselt: „%s“.	Терминал іске қосылды. Фрагмент шифрдан шығарылды: «%s».	终端已激活。已解密片段：“%s”。
-Терминал пуст, но ядро данных сохранило 4 единицы трития.	The terminal is empty, but its data core preserved 4 units of tritium.	Terminal leer, aber der Datenkern hat 4 Einheiten Tritium gespeichert.	Терминал бос, бірақ деректер ядросы 4 бірлік тритий сақтап қалды.	终端为空，但数据核心保留了 4 单位氚。
-+4 трития	+4 tritium	+4 Tritium	+4 тритий	+4 氚
 %s атакует	%s attacks	%s greift an	%s шабуылдайды	%s 攻击
 %s гасит свет: обзор снижен на 2.	%s snuffs out the light: vision reduced by 2.	%s löscht das Licht: Sicht um 2 verringert.	%s жарықты сөндіреді: шолу 2-ге төмендеді.	%s 熄灭光源：视野降低 2。
 Токсин мимика отравляет корпус (3 хода).	Mimic toxin poisons the hull (3 turns).	Mimik-Toxin vergiftet die Hülle (3 Züge).	Мимиктің токсині корпусты уландырады (3 жүріс).	拟态奇美拉的毒素使船体中毒（3 回合）。
@@ -743,7 +741,6 @@ F10 — ЗВУК · F11 — ПОЛНЫЙ ЭКРАН	F10 — SOUND · F11 — FUL
 УМЕНИЯ ЧЕЛНОКА	SHUTTLE ABILITIES	SHUTTLE-FÄHIGKEITEN	ШАТТЛ ҚАБІЛЕТТЕРІ	潜航器技能
 УР. %d / 3	LV. %d / 3	STUFE %d / 3	ДЕҢГЕЙ %d / 3	等级 %d / 3
 НОВОЕ ПОГРУЖЕНИЕ [Enter]	NEW DIVE [Enter]	NEUER TAUCHGANG [Enter]	ЖАҢА СҮҢГУ [Enter]	新的下潜 [Enter]
-АРХИВ [A]	ARCHIVE [A]	ARCHIV [A]	МҰРАҒАТ [A]	档案 [A]
 В МЕНЮ [Esc]	TO MENU [Esc]	ZUM MENÜ [Esc]	МӘЗІРГЕ [Esc]	返回菜单 [Esc]
 СОВЕТ	TIP	TIPP	КЕҢЕС	提示
 СЛЕДУЮЩЕЕ ПРИБЫТИЕ ЧЕРЕЗ %s	NEXT ARRIVAL IN %s	NÄCHSTE ANKUNFT IN %s	КЕЛЕСІ КЕЛУ %s КЕЙІН	下次抵达：%s 后
@@ -910,10 +907,7 @@ HP %d / %d · броня %d\n%s\n%s	HP %d / %d · armor %d\n%s\n%s	HP %d / %d ·
 Проходима. Челнок не теряет скорость.	Passable. The shuttle does not lose speed.	Passierbar. Das Shuttle verliert keine Geschwindigkeit.	Өтпелі. Шаттл жылдамдығын жоғалтпайды.	可通行。潜航器不会减速。
 М	M	M	М	米
 %s. Высадка в случайной точке равнины. Ресурсы здесь не восстанавливаются.	%s. Landing at a random point of the plain. Its resources never replenish.	%s. Landung an einer zufälligen Stelle der Ebene. Die Ressourcen hier erholen sich nie.	%s. Жазықтың кездейсоқ нүктесіне отырғызу. Мұндағы ресурстар қалпына келмейді.	%s。在平原随机位置着陆。这里的资源不会恢复。
-%s: %s — %s, ~%d клеток. Отмечено на карте [M].	%s: %s — %s, ~%d tiles. Marked on the map [M].	%s: %s — %s, ~%d Kacheln. Auf der Karte markiert [M].	%s: %s — %s, ~%d ұяшық. Картаға белгіленді [M].	%s：%s — %s，约%d格。已标记在地图上 [M]。
-8×8 КЛЕТОК · ЗАРЫВАЕТСЯ И ВЫНЫРИВАЕТ · ЗОВЁТ СТАИ	8×8 TILES · BURROWS AND SURFACES · CALLS THE SCHOOLS	8×8 KACHELN · GRÄBT SICH EIN UND AUS · RUFT DIE SCHWÄRME	8×8 ҰЯШЫҚ · ҚАЗЫЛЫП, ШЫҒАДЫ · ТОПТАРДЫ ШАҚЫРАДЫ	8×8 格 · 潜地而出 · 召唤鱼群
 АБИССАЛЬ	ABYSSAL	ABYSSAL	АБИССАЛЬ	深渊
-АБИССАЛЬНЫЙ ЧЕРВЬ	ABYSSAL MAW	ABYSSAL-MAW	АБИССАЛДЫҚ ҚҰРТ	深渊巨虫
 АБИССАЛЬНЫЙ ЧЕРВЬ ВЫРЫВАЕТСЯ ИЗ ИЛА!	THE ABYSSAL MAW BURSTS FROM THE SILT!	DER ABYSSAL-MAW BRICHT AUS DEM SCHLAMM HERVOR!	АБИССАЛДЫҚ ҚҰРТ БАЛШЫҚТАН ШЫҒА ДА!	深渊巨虫破淤而出！
 АПЕКС-ХИЩНИК · Абиссаль	APEX PREDATOR · Abyssal	APEX-RÄUBER · Abyssal	АПЕКС ЖЫРТҚЫШ · Абиссаль	顶级掠食者 · 深渊
 Абиссаль	Abyssal	Abyssal	Абиссаль	深渊
@@ -937,7 +931,6 @@ HP %d / %d · броня %d\n%s\n%s	HP %d / %d · armor %d\n%s\n%s	HP %d / %d ·
 ЗАПЛЫВ ПРЕРВАН	DIVE INTERRUPTED	TAUCHGANG ABGEBROCHEN	СҰҢҒЫРУ ҮЗІЛДІ	下潜中断
 ЗАПЛЫВОВ: %d // ЛУЧШИЙ ТРОФЕЙ: %d ТРИТИЯ	DIVES: %d // BEST HAUL: %d TRITIUM	TAUCHGÄNGE: %d // BESTER FANG: %d TRITIUM	СҰҢҒЫРУЛАР: %d // ЕҢ ЖАҚСЫ ОЛЖА: %d ТРИТИЙ	下潜次数：%d // 最佳收获：%d氚
 ЗОВ БЕЗДНЫ! Рёв червя собирает стаи зубаток!	CALL OF THE ABYSS! The worm's roar gathers fangfish schools from all over the plain!	RUF DES ABYSS! Das Brüllen des Wurms ruft Zahnfisch-Schwärme herbei!	БЕЗДЕНІҢ ШАҚЫРЫҒЫ! Құрттың айқайы азу балық топтарын жинайды!	深渊之啸！巨虫的吼声召来了成群牙鱼！
-За границами карт «Каллисто-II» лежит мёртвая равнина: открытый ил, пещеры в базальте и разбитые ковчеги-семена И'Тарров с боссами-внутри. Высадка каждый раз в случайной точке; открытые области сохраняются между заплывами, а ресурсы не восстанавливаются. На равнине ходят огромные стаи зубаток и то, что крупнее челнока.	Beyond the edge of the Callisto-II charts lies a dead plain: open silt, caves in the basalt and broken seed-arcs of the I'Tarr with bosses inside. Every dive lands at a random point; revealed areas persist between dives, and resources never come back. Huge fangfish schools roam the plain — and something bigger than a shuttle.	Hinter dem Rand der Karten der «Callisto-II» liegt eine tote Ebene: offener Schlamm, Höhlen im Basalt und zerbrochene Samen-Archen der I'Tarr mit Bossen im Inneren. Jeder Tauchgang landet an einer zufälligen Stelle; entdeckte Gebiete bleiben zwischen den Tauchgängen bestehen, Ressourcen kehren nie zurück. Riesige Zahnfisch-Schwärme ziehen über die Ebene — und etwas, das größer ist als ein Shuttle.	«Каллисто-II» карталарының шегінен тыс өлі жазық жатыр: ашық балшық, базальттағы үңгірлер және ішінде бастықтары бар И'Таррдың сынық тұқым-архалары. Әр түсу кездейсоқ нүктеге болады; ашылған аймақтар сұңғырулар арасында сақталады, ал ресурстар қалпына келмейді. Жазық бойымен алып азу балық топтары жүреді — және шаттлдан да ірі бірдеңе.	在「卡里斯托-II」海图边缘之外横亘着死寂平原：开阔的淤泥、玄武岩中的洞穴，以及内部盘踞头目的伊塔尔破碎种子方舟。每次都在随机地点着陆；已探索区域会在下潜之间保留，而资源永不恢复。平原上徘徊着庞大的牙鱼群——以及比穿梭艇更庞大的东西。
 За границами карт «Каллисто-II» лежит мёртвая равнина: тысячи клеток открытого ила, пещеры в базальтовых массивах и разбитые ковчеги-семена И'Тарров. Ресурсы равнины не восстанавливаются, а по илу ходит то, что крупнее челнока. После каждого заплыва лебёдке станции нужна перенастройка.	Beyond the edge of the Callisto-II charts lies a dead plain: thousands of tiles of open silt, caves in basalt massifs and broken seed-arcs of the I'Tarr. The plain's resources never replenish, and across the silt walks something bigger than a shuttle. After every dive the station winch needs reconfiguring.	Hinter dem Rand der Karten der «Callisto-II» liegt eine tote Ebene: tausende Kacheln offenen Schlamms, Höhlen in Basaltmassiven und zerbrochene Samen-Archen der I'Tarr. Die Ressourcen der Ebene erholen sich nie, und über den Schlamm wandert etwas, das größer ist als ein Shuttle. Nach jedem Tauchgang braucht die Winde der Station eine Neukonfiguration.	«Каллисто-II» карталарының шегінен тыс өлі жазық жатыр: ашық балшықтың мыңдаған ұяшығы, базальт массивтеріндегі үңгірлер және И'Таррдың сынық тұқым-архалары. Жазықтың ресурстары қалпына келмейді, ал балшық бойымен шаттлдан да ірі нәрсе жүреді. Әр сұңғырудан кейін станция шығырын қайта теңдеу керек.	在「卡里斯托-II」海图边缘之外横亘着死寂平原：数千格开阔的淤泥、玄武岩体中的洞穴，以及破碎的伊塔尔种子方舟。平原的资源永不恢复，而淤泥之上行走着比穿梭艇更庞大的存在。每次下潜后，站点绞盘需要重新调校。
 Зарывание и прорыв	Burrowing and breaching	Graben und Durchbruch	Қазу және бұғу	潜地与突袭
 Ил движется. Что-то огромное смещается в вашу сторону.	The silt is moving. Something enormous is drifting your way.	Der Schlamm bewegt sich. Etwas Gewaltiges kommt auf euch zu.	Балшық қозғалады. Бірдеңе алып сізге қарай жылжиды.	淤泥在流动。某种庞然大物正朝你而来。
@@ -952,7 +945,6 @@ HP %d / %d · броня %d\n%s\n%s	HP %d / %d · armor %d\n%s\n%s	HP %d / %d ·
 МЁРТВАЯ РАВНИНА	THE DEAD PLAIN	TOTE EBENE	ӨЛІ ЖАЗЫҚ	死寂平原
 МЁРТВАЯ РАВНИНА · %s · РАЗВЕДАНО %d%%	THE DEAD PLAIN · %s · EXPLORED %d%%	TOTE EBENE · %s · ERFORSCHT %d%%	ӨЛІ ЖАЗЫҚ · %s · ЗЕРТТЕЛГЕН %d%%	死寂平原 · %s · 已探索%d%%
 Мёртвая	Dead	Tote	Өлі	死寂
-Обследуйте равнину, ищите ковчеги. Всплытие — меню паузы [Esc], сохраняется 70% груза.	Survey the plain, hunt for the arks. Ascent — pause menu [Esc]; 70% of the cargo is kept.	Erkundet die Ebene, sucht die Archen. Auftauchen — Pausenmenü [Esc]; 70% der Ladung bleiben.	Жазықты зерттеңдер, архаларды іздендер. Жоғарыға — пауза мәзірі [Esc], 70% жүк сақталады.	勘察平原，寻找方舟。上浮——暂停菜单 [Esc]，保留70%货物。
 ПЕРЕЗАРЯДКА %s	COOLDOWN %s	ABKLINGZEIT %s	ҚАЙТА ЖҮКТЕУ %s	冷却 %s
 ПЕРЕЗАРЯДКА...	COOLDOWN...	ABKLINGZEIT...	ҚАЙТА ЖҮКТЕУ...	冷却中…
 ПОГРУЗИТЬСЯ [Enter]	DIVE [Enter]	TAUCHEN [Enter]	СҰҢҒЫРУ [Enter]	下潜 [Enter]
@@ -969,7 +961,6 @@ HP %d / %d · броня %d\n%s\n%s	HP %d / %d · armor %d\n%s\n%s	HP %d / %d ·
 СОНАР ЛОВИТ ЭХО	SONAR CATCHES AN ECHO	SONAR FÄNGT EIN ECHO	СОНАР ЖАҢҒЫРЫҚТЫ БАЙҚАДЫ	声呐捕获回声
 СТАЯ +%d	SCHOOL +%d	SCHWARM +%d	ТОП +%d	鱼群 +%d
 Слушайте эхо: оно указывает путь к ковчегам и пещерам. Всплытие — через меню паузы (Esc).	Listen for the echoes: they point the way to arks and caves. Ascent — via the pause menu (Esc).	Achtet auf die Echos: Sie weisen den Weg zu Archen und Höhlen. Auftauchen — über das Pausenmenü (Esc).	Жаңғырықты тыңдаңдар: олар арха мен үңгірге жол көрсетеді. Жоғарыға — пауза мәзірі арқылы (Esc).	倾听回声：它指引方舟与洞穴的方向。上浮——通过暂停菜单 (Esc)。
-Сонар [G] и время от времени само гидроэхо подсказывают направление к ковчегам и пещерам. Кислород — таймер заплыва: ищите баллоны и воздушные карманы. Всплытие — через меню паузы [Esc], сохраняется 70% трития. Червь слышит вас всегда.	The sonar [G] and, now and then, the hydro-echo itself hint the direction of arks and caves. Oxygen is the dive's timer: look for canisters and air pockets. Ascent — via the pause menu [Esc]; 70% of the tritium is kept. The maw always hears you.	Das Sonar [G] und ab und zu das Wasser-Echo selbst verraten die Richtung zu Archen und Höhlen. Sauerstoff ist der Timer des Tauchgangs: sucht nach Flaschen und Lufttaschen. Auftauchen — über das Pausenmenü [Esc]; 70% des Tritiums bleiben. Der Wurm hört euch immer.	Сонар [G] және кейде гидро-жаңғырықтың өзі арха мен үңгірге бағытты білдіреді. Оттегі — сұңғырудың таймері: баллон мен ауа қалтасын іздендер. Жоғарыға — пауза мәзірі [Esc] арқылы, 70% тритий сақталады. Құрт сізді әрқашан естиді.	声呐 [G] 以及不时自发的水声回声会提示方舟与洞穴的方向。氧气是下潜的计时器：寻找气瓶与空气袋。上浮——通过暂停菜单 [Esc]，保留70%氚。巨虫始终听得见你。
 Стая зубаток атакует разом: +%d к урону.	The fangfish school strikes as one: +%d damage.	Der Zahnfisch-Schwarm schlägt gleichzeitig zu: +%d Schaden.	Азу балықтобы бірігіп соғады: +%d зақым.	牙鱼群一齐出击：伤害+%d。
 Тяжёлая	Heavy	Schwere	Ауыр	沉重
 ХОДОВ: %d · СЕКТОР %d : %d	TURNS: %d · SECTOR %d : %d	ZÜGE: %d · SEKTOR %d : %d	ЖҮРІС: %d · СЕКТОР %d : %d	回合：%d · 区域 %d : %d
@@ -983,10 +974,8 @@ HP %d / %d · броня %d\n%s\n%s	HP %d / %d · armor %d\n%s\n%s	HP %d / %d ·
 Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d. Лучший трофей: %d трития.	Emergency ascent: carried out %d%%. Lost in the climb: %d. Best haul: %d tritium.	Notauftauchen: %d%% herausgeholt. Beim Aufstieg verloren: %d. Bester Fang: %d Tritium.	Жедел көтерілу: %d%% шығарылды. Көтерілісте жоғалды: %d. Ең жақсы олжа: %d тритий.	紧急上浮：带出%d%%。上浮损失：%d。最佳收获：%d氚。
 восток	east	Osten	шығыс	东
 впадина	Basin	Senke	Тама	洼地
-гул металла (ковчег-семя)	a hum of metal (seed-ark)	ein Summen von Metall (Samen-Arche)	металл дыбысы (тұқым-арха)	金属嗡鸣（种子方舟）
 запад	west	Westen	батыс	西
 отмель	Shallows	Untiefe	Саяз	浅滩
-плеск в пустоте (пещера)	a splash in the void (cave)	ein Platschen in der Leere (Höhle)	бостықтағы шапалақ (үңгір)	虚空中的水花（洞穴）
 пустошь	Waste	Ödland	Шөл	荒地
 равнина	Plain	Ebene	Жазық	平原
 север	north	Norden	солтүстік	北
@@ -1032,9 +1021,157 @@ HP %d / %d · броня %d\n%s\n%s	HP %d / %d · armor %d\n%s\n%s	HP %d / %d ·
 ремкомплект / энергоячейка / антидот / кислородный баллон	repair kit / energy cell / antidote / oxygen canister	Reparaturset / Energiezelle / Gegengift / Sauerstoffflasche	жөндеу жинағы / энергия ұяшығы / антидот / оттегі баллоны	维修包 / 能量电池 / 解毒剂 / 氧气瓶
 Кислород — таймер погружения: −1 каждый ход и ещё −2 за умение [Q] или [X]. Ниже 25% — гипоксия (обзор −1), на нуле удушье отнимает корпус каждый ход. Кислородный баллон подбирается в отсек (до 3 шт.) и по клавише [4] даёт +35; воздушный карман (E) — +20 за вдох. В новом секторе резервуар снова полон.	Oxygen is the dive timer: −1 each turn and −2 more per [Q] or [X]. Below 25% hypoxia narrows vision (−1), at zero suffocation eats the hull every turn. An oxygen canister is picked into the bay (up to 3) and gives +35 via key [4]; an air pocket (E) — +20 per breath. A new sector refills the tank.	Sauerstoff ist der Tauch-Timer: −1 pro Zug und −2 zusätzlich pro [Q] oder [X]. Unter 25 % verengt Hypoxie den Blick (−1), bei null würgt Erstickung den Rumpf jede Runde. Eine Sauerstoffflasche wird ins Fach eingelegt (bis zu 3) und gibt per Taste [4] +35; eine Lufttasche (E) — +20 pro Atemzug. In einem neuen Sektor ist der Tank wieder voll.	Оттегі — суңғық таймері: әр ходта −1 және [Q] немесе [X] үшін тағы −2. 25%-тан төмен гипоксия көріністі тарылтады (−1), нөлде тұншығу әр ходта корпус жейді. Оттегі баллоны бөлмге алынады (3 дейін) және [4] пернесімен +35 береді; ауа қалтасы (E) — әр дем алғанда +20. Жаңа секторда бак қайта толады.	氧气是潜水计时器：每回合 −1，使用 [Q] 或 [X] 再 −2。低于 25% 时缺氧使视野变窄（−1），归零时窒息每回合损伤船体。氧气瓶拾取入舱（最多 3 个），按 [4] 补充 +35；空气袋（E）每次呼吸 +20。进入新区段时气罐重新充满。
 Склад снаряжения (клавиша I в доке): за тритий покупаются ремкомплекты, ячейки, антидоты и кислородные баллоны — без ограничений, отдельно для каждого челнока. В погружении [1–4] тратят найденные модули, а когда они кончаются — доставляют со склада. Неизрасходованный запас не пропадает.	Supply stock (key I in the dock): tritium buys repair kits, cells, antidotes and oxygen canisters — unlimited, separately for each shuttle. During a dive keys [1–4] spend the modules found in the level, and once they run out the items are delivered from the stock. Unused stock is never lost.	Vorratslager (Taste I im Dock): Tritium kauft Reparatursätze, Zellen, Gegengifte und Sauerstoffflaschen — unbegrenzt, separat für jeden Shuttle. Im Tauchgang geben die Tasten [1–4] die gefundenen Module aus, und sind sie aufgebraucht, werden die Artikel aus dem Lager geliefert. Unverbrauchter Vorrat geht nie verloren.	Жабдық қоры (доктағы I пернесі): тритийге жөндеу жинақтары, ұяшықтар, антидоттар және оттегі баллондары сатып алынады — шексіз, әр шаттлға бөлек. Суңғық кезінде [1–4] пернелері табылған модульдерді жұмсайды, олар таусылғанда заттар қордан жеткізіледі. Жұмсаған қор ешқашан жоғалмайды.	物资仓库（船坞中按 I）：用氚购买修理包、电池、解毒剂和氧气瓶——数量不限，按穿梭机分开存放。潜水中按 [1–4] 消耗关卡中找到的模块，用完后自动从仓库补给。未用完的库存不会丢失。
-1–7 — ПОКУПКА · I — СКЛАД · R — РЕМОНТ · ←→ — ЧЕЛНОК	1–7 — BUY · I — STOCK · R — REPAIR · ←→ — SHUTTLE	1–7 — KAUFEN · I — LAGER · R — REPARATUR · ←→ — SHUTTLE	1–7 — САТЫП АЛУ · I — ҚОР · R — ЖӨНДЕУ · ←→ — ШАТТЛ	1–7 — 购买 · I — 仓库 · R — 维修 · ←→ — 穿梭机
 СКЛАД [I]	STOCK [I]	LAGER [I]	ҚОР [I]	仓库 [I]
-Улучшения и запас модулей покупаются отдельно для каждого челнока. Клавиша [I] открывает склад снаряжения.	Upgrades and the module stock are bought separately for each shuttle. Key [I] opens the supply stock.	Upgrades und der Modulvorrat werden separat für jeden Shuttle gekauft. Taste [I] öffnet das Vorratslager.	Жаңартулар мен модуль қоры әр шаттлға бөлек сатып алынады. [I] пернесі жабдық қорын ашады.	升级和模块库存按穿梭机单独购买。按 [I] 打开物资仓库。
 В отсеке: %d (лимит %d)\nСо склада дока: %d\n[%d] — использовать.	In the bay: %d (limit %d)\nDock stock: %d\n[%d] — use.	Im Fach: %d (Limit %d)\nDocklager: %d\n[%d] — benutzen.	Бөлмде: %d (шектеу %d)\nДок қоры: %d\n[%d] — қолдану.	舱内：%d（上限 %d）\n船坞仓库：%d\n[%d] — 使用。
 E — ДЕЙСТВИЕ · 1–4 — МОДУЛИ · SPACE — ЖДАТЬ	E — INTERACT · 1–4 — MODULES · SPACE — WAIT	E — INTERAGIEREN · 1–4 — MODULE · LEERTASTE — WARTEN	E — ӘРЕКЕТ · 1–4 — МОДУЛЬДЕР · SPACE — КҮТУ	E — 互动 · 1–4 — 模块 · SPACE — 等待
 Ступите на клетку, чтобы забрать баллон в отсек (не более %d шт.). Клавиша 4 пополняет %d кислорода.	Step onto the tile to take the canister into the bay (no more than %d). Key 4 restores %d oxygen.	Betreten Sie das Feld, um die Flasche ins Fach zu nehmen (höchstens %d). Taste 4 stellt %d Sauerstoff wieder her.	Қананы басып өтіңіз, баллонды бөлмге алу үшін (%d аспайды). 4-перне %d оттегі толықтырады.	走上该格将气瓶收入舱内（至多 %d 个）。按 4 补充 %d 点氧气。
+Кристальный грот	Crystal Grotto	Kristallgrotte	Кристалды грота	水晶石窟
+Затопленный водонос	Flooded Aquifer	Überfluteter Aquifer	Су басқан сулы қабат	淹没含水层
+Реликварий	Reliquary	Reliquienschrein	Реликварий	圣物匣
+Гнездовье зубаток	Toothfish Nursery	Zahnfisch-Brutstätte	Тісті балық ұясы	牙鱼巢穴
+Термальная кузня	Thermal Forge	Thermische Schmiede	Термальды ұстахана	热力锻炉
+Пещера	Cave	Höhle	Үңгір	洞穴
+Осколки И'Тарров: каждый усиливает гарпун.	I'Tarr shards: each one strengthens the harpoon.	I'Tarr-Splitter: jeder verstärkt die Harpune.	И'Тарр сынықтары: әрқайсысы гарпунды күшейтеді.	伊塔尔碎片：每一片都能强化鱼叉。
+Кислород, воздушные карманы и затопленные ходы.	Oxygen, air pockets and flooded passages.	Sauerstoff, Luftkammern und überflutete Gänge.	Оттегі, ауа қалтасы және су басқан өткелдер.	氧气、气囊和淹没的通道。
+Терминал с хроникой и редкие осколки.	A terminal with a chronicle and rare shards.	Ein Terminal mit Chronik und seltene Splitter.	Шежіре бар терминал және сирек сынықтар.	带有编年史的终端和稀有碎片。
+Гнездовье зубаток и богатая тритиевая жила.	A toothfish nursery and a rich tritium vein.	Eine Zahnfisch-Brutstätte und eine reiche Tritiumader.	Тісті балық ұясы және бай тритий желісі.	牙鱼巢穴和富饶的氚矿脉。
+Ремкомплекты, ячейки и термальные жерла.	Repair kits, cells and thermal vents.	Reparatursets, Zellen und Thermalquellen.	Жөндеу жиынтықтары, ұяшықтар және термальды тесіктер.	维修包、电池和热泉喷口。
+Убежище от Червя.	A refuge from the Maw.	Ein Zufluchtsort vor dem Schlund.	Құрттан баспана.	躲避巨虫的避难所。
+Архив И'Тарров	I'Tarr Archive	I'Tarr-Archiv	И'Тарр мұрағаты	伊塔尔档案馆
+Оружейный отсек	Armory Compartment	Waffenabteil	Қару бөлімі	军械舱
+Инкубатор	Incubator	Inkubator	Инкубатор	孵化室
+Реакторный отсек	Reactor Compartment	Reaktorabteil	Реактор бөлімі	反应堆舱
+Ковчег-семя	Seed-Ark	Samen-Arche	Тұқым кемесі	种子方舟
+Терминал с хроникой, осколки и энергоячейки.	A chronicle terminal, shards and power cells.	Ein Chronik-Terminal, Splitter und Energiezellen.	Шежіре терминалы, сынықтар және қуат ұяшықтары.	编年史终端、碎片和能量电池。
+Ремкомплекты, осколки усиления и энергоячейки.	Repair kits, enhancement shards and power cells.	Reparatursets, Verstärkungssplitter und Energiezellen.	Жөндеу жиынтықтары, күшейту сынықтары және қуат ұяшықтары.	维修包、强化碎片和能量电池。
+Запас кислорода, аптечки и воздушные карманы.	Oxygen reserves, medkits and air pockets.	Sauerstoffvorräte, Medikits und Luftkammern.	Оттегі қоры, дәрі-дәрмектер және ауа қалталары.	氧气储备、药剂和空气囊。
+Богатая тритиевая жила и энергоячейки.	A rich tritium vein and power cells.	Eine reiche Tritiumader und Energiezellen.	Бай тритий желісі және қуат ұяшықтары.	富饶的氚矿脉和能量电池。
+Разбитый ковчег с варденами внутри.	A wrecked ark with vardens inside.	Eine zerstörte Arche mit Wächtern im Inneren.	Ішінде вардендері бар қираған кеме.	内部有守卫的破损方舟。
+Мёртвая равнина	Dead Plain	Tote Ebene	Өлі жазық	死亡平原
+Открытый ил без ориентиров.	Open silt without landmarks.	Offener Schlick ohne Orientierungspunkte.	Бағдарсыз ашық лай.	没有地标的开阔淤泥。
+Этот артефакт ещё не найден.	This artifact has not been found yet.	Dieses Artefakt wurde noch nicht gefunden.	Бұл артефакт әлі табылған жоқ.	尚未找到此神器。
+%s снят с «%s».	%s removed from %s.	%s wurde von %s entfernt.	%s %s кемесінен шешілді.	%s已从%s卸下。
+%s экипирован на «%s» (слот %d).	%s equipped on %s (slot %d).	%s auf %s ausgerüstet (Slot %d).	%s %s кемесіне орнатылды (слот %d).	%s已装备到%s（槽位%d）。
+Все три слота заняты — снимите один артефакт.	All three slots are occupied — remove one artifact.	Alle drei Slots sind belegt — entfernen Sie ein Artefakt.	Үш слот та толы — бір артефактты шешіңіз.	三个槽位都已占用——请卸下一个神器。
+Слот %d освобождён.	Slot %d is now free.	Slot %d ist jetzt frei.	%d слот босатылды.	槽位%d已空出。
+Сердце И'Тарра	Heart of I'Tarr	Herz von I'Tarr	И'Тарр жүрегі	伊塔尔之心
+Древняя живая ткань. Максимальная прочность корпуса +30.	Ancient living tissue. Maximum hull integrity +30.	Uraltes lebendes Gewebe. Maximale Rumpfstabilität +30.	Ежелгі тірі ұлпа. Корпустың ең жоғары беріктігі +30.	古老活体组织。最大船体完整度+30。
+Лёгкие бездны	Lungs of the Abyss	Lungen der Tiefe	Тұңғиық өкпесі	深渊之肺
+Симбиотические жабры. Запас кислорода +30.	Symbiotic gills. Oxygen capacity +30.	Symbiotische Kiemen. Sauerstoffvorrat +30.	Симбиозды желбезектер. Оттегі қоры +30.	共生鳃。氧气容量+30。
+Реакторный осколок	Reactor Shard	Reaktorsplitter	Реактор сынығы	反应堆碎片
+Кристалл-накопитель. Максимум энергии +3.	Energy-storage crystal. Maximum energy +3.	Energiespeicherkristall. Maximale Energie +3.	Қуат жинақтағыш кристал. Ең жоғары қуат +3.	储能晶体。最大能量+3。
+Зуб титана	Titan's Tooth	Titanenzahn	Титан тісі	泰坦之牙
+Обломок клыка левиафана. Урон +2.	A shard of leviathan fang. Damage +2.	Splitter eines Leviathanzahns. Schaden +2.	Левиафан азуының сынығы. Зақым +2.	利维坦獠牙碎片。伤害+2。
+Панцирь левиафана	Leviathan Carapace	Leviathanpanzer	Левиафан қабыршағы	利维坦甲壳
+Броневые пластины. Входящий урон −2.	Armor plates. Incoming damage −2.	Panzerplatten. Eingehender Schaden −2.	Бронь тақталары. Келетін зақым −2.	装甲板。受到的伤害−2。
+Глаз бездны	Eye of the Abyss	Auge der Tiefe	Тұңғиық көзі	深渊之眼
+Око, видящее сквозь тьму. Обзор +1.	An eye that sees through darkness. Vision +1.	Ein Auge, das durch die Dunkelheit sieht. Sicht +1.	Қараңғылықты көретін көз. Көріну +1.	能看穿黑暗的眼睛。视野+1。
+Эхолот предтеч	Forerunner Echo Sounder	Echospürer der Vorläufer	Арғы бабалар эхолоты	先驱回声测深仪
+Резонатор сонара. Радиус сонара +3.	Sonar resonator. Sonar radius +3.	Sonarresonator. Sonarradius +3.	Сонар резонаторы. Сонар радиусы +3.	声呐谐振器。声呐半径+3。
+Резонатор эха	Echo Resonator	Echoresonator	Эхо резонаторы	回声谐振器
+Сонар стоит на 1 энергию меньше.	Sonar costs 1 energy less.	Sonar kostet 1 Energie weniger.	Сонар 1 қуат аз тұрады.	声呐消耗减少1点能量。
+Пульс глубин	Pulse of the Depths	Pulsschlag der Tiefe	Тереңдік пульсі	深处脉动
+Перезарядка сонара −1 ход.	Sonar cooldown −1 turn.	Sonar-Abklingzeit −1 Zug.	Сонардың қайта зарядталуы −1 жүріс.	声呐冷却−1回合。
+Громовержец	Thunderbringer	Donnerbringer	Күн күркіретуші	雷神
+Электрический конденсатор. Урон разряда +4.	Electric capacitor. Discharge damage +4.	Elektrischer Kondensator. Entladungsschaden +4.	Электр конденсаторы. Разряд зақымы +4.	电容器。放电伤害+4。
+Клетка Фарадея	Faraday Cage	Faradayscher Käfig	Фарадей торы	法拉第笼
+Перезарядка разряда −1 ход.	Discharge cooldown −1 turn.	Entladungs-Abklingzeit −1 Zug.	Разрядтың қайта зарядталуы −1 жүріс.	放电冷却−1回合。
+Источник искр	Source of Sparks	Funkenquelle	Ұшқын көзі	火花之源
+Микрогенератор. Заряд ультимативного умения +2 за ход.	Micro-generator. Ultimate charge +2 per turn.	Mikrogenerator. Ultimative Ladung +2 pro Zug.	Микрогенератор. Ультимативті заряд +2 жүріске.	微型发电机。每回合终极技能充能+2。
+Жатва эха	Harvest of Echoes	Erntejagd der Echos	Эхо орағы	回声收割
+Заряд ультимативного умения +4 за убийство.	Ultimate charge +4 per kill.	Ultimative Ladung +4 pro Abschuss.	Ультимативті заряд +4 өлтірген сайын.	每次击杀获得终极充能+4。
+Тлеющее сердце	Smoldering Heart	Glimmendes Herz	Қыза беретін жүрек	余烬之心
+При погружении даёт щит 20 на 6 ходов.	Grants a 20-point shield for 6 turns at dive start.	Gewährt zu Beginn des Tauchgangs einen Schild von 20 für 6 Züge.	Сүңгу басталғанда 6 жүріске 20 қалқан береді.	下潜时获得20点护盾，持续6回合。
+Кристалл регенерации	Crystal of Regeneration	Regenerationskristall	Қалпына келтіру кристалы	再生水晶
+Корпус восстанавливает 1 прочность каждые 5 ходов.	Restores 1 hull integrity every 5 turns.	Stellt alle 5 Züge 1 Rumpfstabilität wieder her.	Әр 5 жүрісте 1 корпус беріктігін қалпына келтіреді.	每5回合恢复1点船体完整度。
+Фантомный контур	Phantom Circuit	Phantomkreis	Фантом контуры	幻影回路
+Теневой покров Наутилуса длится +2 хода.	Nautilus shadow cloak lasts +2 turns.	Der Schattenmantel des Nautilus hält +2 Züge länger.	Наутилустың көлеңке жамылғысы +2 жүріске созылады.	鹦鹉螺的暗影隐形持续+2回合。
+Титановый контур	Titanium Circuit	Titankreis	Титан контуры	钛合金回路
+Щит Батискафа прочнее на 5.	Bathyscaphe shield +5.	Bathyscaphe-Schild +5.	Батискаф қалқаны +5.	深海潜艇护盾+5。
+Симбиотический узел	Symbiotic Node	Symbiotischer Knoten	Симбиозды түйін	共生节点
+Сила умений +4: щит, лечение и урон.	Ability power +4: shields, healing and damage.	Fähigkeitsstärke +4: Schild, Heilung und Schaden.	Қабілет күші +4: қалқан, емдеу және зақым.	技能威力+4：护盾、治疗和伤害。
+Венец шторма	Crown of the Storm	Krone des Sturms	Дауыл тәжі	风暴之冠
+Ультимативные умения мощнее на 6.	Ultimate abilities are 6 points stronger.	Ultimative Fähigkeiten sind 6 Punkte stärker.	Ультимативті қабілеттер 6 бірлікке күштірек.	终极技能威力+6。
+Звук бездны	Sound of the Abyss	Klang der Tiefe	Тұңғиық дыбысы	深渊之声
+Радиус ультимативных умений +1.	Ultimate ability radius +1.	Radius ultimativer Fähigkeiten +1.	Ультимативті қабілеттер радиусы +1.	终极技能半径+1。
+Энергоёмкий контур	Power Reservoir Circuit	Energiespeicherkreis	Қуат сыйымдылық контуры	储能回路
+Стоимость ультимативного умения −3 энергии.	Ultimate energy cost −3.	Energiekosten der ultimativen Fähigkeit −3.	Ультимативті қабілет құны −3 қуат.	终极技能能量消耗−3。
+Карбюратор	Carburetor	Vergaser	Карбюратор	化油器
+Стоимость умения −1 энергии.	Ability energy cost −1.	Energiekosten der Fähigkeit −1.	Қабілет құны −1 қуат.	技能能量消耗−1。
+Ускоритель цикла	Cycle Accelerator	Zyklusbeschleuniger	Цикл үдеткіші	循环加速器
+Перезарядка умения −1 ход.	Ability cooldown −1 turn.	Fähigkeits-Abklingzeit −1 Zug.	Қабілеттің қайта зарядталуы −1 жүріс.	技能冷却−1回合。
+Алчный глаз	Greedy Eye	Habsüchtiges Auge	Ашкөз көз	贪婪之眼
+Добыча трития +15%.	Tritium yield +15%.	Tritiumausbeute +15%.	Тритий өндіру +15%.	氚产出+15%。
+Кровавый осколок	Blood Shard	Blutsplitter	Қан сынығы	鲜血碎片
+Шанс критического удара +10%.	Critical hit chance +10%.	Kritische Trefferchance +10%.	Сыни соққы мүмкіндігі +10%.	暴击几率+10%。
+Дар глубин	Gift of the Depths	Gabe der Tiefe	Тереңдік сыйы	深渊馈赠
+Шанс редкой добычи с врагов +15%.	Chance of rare loot from enemies +15%.	Chance auf seltene Beute von Feinden +15%.	Жаулардан сирек олжа түсу мүмкіндігі +15%.	敌人掉落稀有战利品的几率+15%。
+Кислотостойкая мембрана	Acidproof Membrane	Säurefeste Membran	Қышқылға төзімді мембрана	耐酸膜
+Сопротивление кислоте +2.	Acid resistance +2.	Säureresistenz +2.	Қышқылға қарсылық +2.	抗酸性+2。
+Барометр глубин	Depth Barometer	Tiefenbarometer	Тереңдік барометрі	深度气压计
+Баллоны и воздушные карманы дают +10 кислорода.	Canisters and air pockets give +10 oxygen.	Flaschen und Luftkammern geben +10 Sauerstoff.	Баллондар мен ауа қалталары +10 оттегі береді.	氧气瓶和空气囊提供+10氧气。
+Дальний гарпун	Long-Range Harpoon	Fernharpune	Алыс гарпун	远距鱼叉
+Дальность гарпуна +2.	Harpoon range +2.	Harpunenreichweite +2.	Гарпун қашықтығы +2.	鱼叉射程+2。
+Клинок глубин	Blade of the Depths	Klinge der Tiefe	Тереңдік жүзі	深渊之刃
+Урон ближнего боя +2.	Melee damage +2.	Nahkampfschaden +2.	Жақын шайқас зақымы +2.	近战伤害+2。
+Острие во тьме	Edge in the Dark	Klinge im Dunkeln	Қараңғыдағы өткір ұш	黑暗之锋
+Урон гарпуна +2.	Harpoon damage +2.	Harpunenschaden +2.	Гарпун зақымы +2.	鱼叉伤害+2。
+Искра творения	Spark of Creation	Funke der Schöpfung	Жаратылыс ұшқыны	创世火花
+Погружение начинается с зарядом ультимативного умения +30%.	Dive starts with +30% ultimate charge.	Der Tauchgang beginnt mit +30% ultimativer Ladung.	Сүңгу +30% ультимативті зарядпен басталады.	下潜时初始终极充能+30%。
+АРТЕФАКТ	ARTIFACT	ARTEFAKT	АРТЕФАКТ	神器
+Коллекция артефактов полна: %d трития.	Artifact collection complete: %d tritium.	Artefaktsammlung vollständig: %d Tritium.	Артефакттар коллекциясы толы: %d тритий.	神器收藏已满：%d氚。
+Терминал пуст, но ядро данных сохранило %d единиц трития.	The terminal is empty, but the data core kept %d units of tritium.	Das Terminal ist leer, aber der Datenkern hat %d Einheiten Tritium gespeichert.	Терминал бос, бірақ деректер ядросы %d бірлік тритий сақтап қалды.	终端已空，但数据核心保留了%d单位氚。
+Вы внутри: %s. %s	You are inside: %s. %s	Sie befinden sich in: %s. %s	Сіз ішіндесіз: %s. %s	你已进入：%s。%s
+ковчег-семя	seed-ark	Samen-Arche	тұқым кемесі	种子方舟
+пещера	cave	Höhle	үңгір	洞穴
+%s: %s «%s» — %s, ~%d клеток. Отмечено на карте [M].	%s: %s "%s" — %s, ~%d tiles away. Marked on the map [M].	%s: %s „%s“ — %s, ~%d Felder entfernt. Auf der Karte [M] markiert.	%s: %s «%s» — %s, ~%d ұяшық. Картада [M] белгіленді.	%s：%s“%s”——%s，约%d格。已在地图[M]上标记。
+АРТЕФАКТЫ ДРЕВНИХ	ANCIENT ARTIFACTS	ARTEFAKTE DER ALTEN	ЕЖЕЛГІ АРТЕФАКТТАР	远古神器
+КОЛЛЕКЦИЯ И СНАРЯЖЕНИЕ // ТРИ СЛОТА НА КАЖДЫЙ ЧЕЛНОК	COLLECTION AND LOADOUT // THREE SLOTS PER SHUTTLE	SAMMLUNG UND AUSRÜSTUNG // DREI SLOTS PRO SHUTTLE	КОЛЛЕКЦИЯ ЖӘНЕ ЖАБДЫҚ // ӘР КЕМЕГЕ ҮШ СЛОТ	收藏与装备 // 每艘潜艇三个槽位
+СЛОТЫ	SLOTS	SLOTS	СЛОТТАР	槽位
+СОБРАНО	COLLECTED	GESAMMELT	ЖИНАЛҒАН	已收集
+ДОБЫВАЕТСЯ С БОССОВ И ЭЛИТНОЙ ФАУНЫ	DROPS FROM BOSSES AND ELITE FAUNA	DROPS VON BOSSEN UND ELITÄRER FAUNA	БОССТАР МЕН ЭЛИТАЛЫҚ ФАУНАДАН ТҮСЕДІ	由首领和精英生物掉落
+СНАРЯЖЕНИЕ	LOADOUT	AUSRÜSTUNG	ЖАБДЫҚ	装备
+%s «%s» // ЛКМ ПО СЛОТУ — СНЯТЬ	%s "%s" // LMB ON A SLOT — UNEQUIP	%s „%s“ // LMB AUF EINEN SLOT — ABLEGEN	%s «%s» // СЛОТҚА ЛКМ — ШЕШУ	%s“%s”// 鼠标左键点击槽位——卸下
+СЛОТ	SLOT	SLOT	СЛОТ	槽位
+ЛКМ — СНЯТЬ	LMB — UNEQUIP	LMB — ABLEGEN	ЛКМ — ШЕШУ	左键——卸下
+ПУСТО	EMPTY	LEER	БОС	空
+НЕ НАЙДЕН	NOT FOUND	NICHT GEFUNDEN	ТАБЫЛМАДЫ	未找到
+ЛКМ — НАДЕТЬ	LMB — EQUIP	LMB — AUSRÜSTEN	ЛКМ — КИЮ	左键——装备
+Артефакт ещё не найден. Боссы и элитная фауна иногда оставляют их после себя.	Artifact not found yet. Bosses and elite fauna sometimes leave them behind.	Artefakt noch nicht gefunden. Bosse und elitäre Fauna lassen sie manchmal zurück.	Артефакт әлі табылған жоқ. Босстар мен элиталық фауна кейде оларды қалдырып кетеді.	尚未找到此神器。首领和精英生物有时会将其留下。
+ЛКМ по найденному артефакту — экипировать или снять его. На каждый челнок можно надеть три артефакта; эффекты складываются. Добываются с боссов и элитной фауны.	LMB on a found artifact equips or removes it. Each shuttle can wear three artifacts; their effects stack. Dropped by bosses and elite fauna.	LMB auf ein gefundenes Artefakt rüstet es aus oder legt es ab. Jeder Shuttle kann drei Artefakte tragen; die Effekte summieren sich. Drops von Bossen und elitärer Fauna.	Табылған артефактқа ЛКМ — оны кию немесе шешу. Әр кемеге үш артефакт киюге болады; әсерлер қосылады. Босстар мен элиталық фаунадан түседі.	鼠标左键点击已找到的神器即可装备或卸下。每艘潜艇可装备三个神器；效果叠加。由首领和精英生物掉落。
+ПЕЩЕРЫ И КОВЧЕГИ-СЕМЕНА	CAVES AND SEED-ARKS	HÖHLEN UND SAMEN-ARCHEN	ҮҢГІРЛЕР МЕН ТҰҚЫМ КЕМЕЛЕРІ	洞穴与种子方舟
+5 ТИПОВ · У КАЖДОЙ ПЕЩЕРЫ СВОЯ ДОБЫЧА	5 TYPES · EACH CAVE HAS ITS OWN LOOT	5 TYPEN · JEDE HÖHLE HAT EIGENE BEUTE	5 ТҮР · ӘР ҮҢГІРДІҢ ӨЗ ОЛЖАСЫ БАР	5种类型 · 每个洞穴都有独特战利品
+4 ТИПА · АРХИВЫ, АРСЕНАЛЫ, ИНКУБАТОРЫ, РЕАКТОРЫ	4 TYPES · ARCHIVES, ARMORIES, INCUBATORS, REACTORS	4 TYPEN · ARCHIVE, WAFFENKAMMERN, INKUBATOREN, REAKTOREN	4 ТҮР · МҰРАҒАТТАР, ҚАРУХАНАЛАР, ИНКУБАТОРЛАР, РЕАКТОРЛАР	4种类型 · 档案馆、军械库、孵化室、反应堆
+За границами карт «Каллисто-II» лежит мёртвая равнина: открытый ил, пещеры в базальте и разбитые ковчеги-семена И'Тарров с боссами внутри. У каждой пещеры и каждого ковчега своя специализация: кристальные гроты, затопленные водоносы, реликварии, гнёздовья и термальные кузни; ковчеги — архивы, арсеналы, инкубаторы и реакторы. Внутри — редкие осколки, терминалы, кислород и тритий. С боссов и элитной фауны падают древние артефакты: до трёх можно экипировать в доке [T]. Эхо назовёт ориентир, а карта [M] покажет его тип и расстояние.	Beyond the Calisto-II charts lies the dead plain: open silt, caves in basalt and wrecked I'Tarr seed-arks with bosses inside. Every cave and ark has its own specialisation: crystal grottoes, flooded aquifers, reliquaries, nurseries and thermal forges; arks are archives, armories, incubators and reactors. Inside are rare shards, terminals, oxygen and tritium. Bosses and elite fauna drop ancient artifacts: up to three can be equipped at the dock [T]. The echo will name a landmark, and the map [M] will show its type and distance.	Jenseits der Karten von Calisto-II liegt die tote Ebene: offener Schlick, Höhlen im Basalt und zerstörte I'Tarr-Samen-Archen mit Bossen im Inneren. Jede Höhle und jede Arche hat ihre eigene Spezialisierung: Kristallgrotten, überflutete Aquifere, Reliquienschreine, Brutstätten und thermische Schmieden; Archen sind Archive, Waffenkammern, Inkubatoren und Reaktoren. Drinnen warten seltene Splitter, Terminals, Sauerstoff und Tritium. Bosse und elitäre Fauna lassen antike Artefakte fallen: Bis zu drei lassen sich im Dock ausrüsten [T]. Das Echo nennt einen Orientierungspunkt, und die Karte [M] zeigt Typ und Entfernung.	«Каллисто-II» карталарынан тыс өлі жазық жатыр: ашық лай, базальттағы үңгірлер және ішінде босстары бар қираған И'Тарр тұқым кемелері. Әр үңгір мен әр кеменің өз мамандануы бар: кристалды гроталар, су басқан сулы қабаттар, реликварийлер, ұялар және термальды ұстаханалар; кемелер — мұрағаттар, қаруханалар, инкубаторлар және реакторлар. Ішінде сирек сынықтар, терминалдар, оттегі және тритий бар. Босстар мен элиталық фауна ежелгі артефакттарды тастайды: докта үшеуін жабдықтауға болады [T]. Эхо бағдарды атайды, ал карта [M] оның түрі мен қашықтығын көрсетеді.	在“卡利斯托-II”地图之外是死亡平原：开阔的淤泥、玄武岩洞穴和内部有首领的破损伊塔尔种子方舟。每个洞穴和方舟都有自己的专长：水晶石窟、淹没含水层、圣物匣、巢穴和热力锻炉；方舟则是档案馆、军械库、孵化室和反应堆。里面有稀有碎片、终端、氧气和氚。首领和精英生物会掉落远古神器：可在船坞[T]装备最多三件。回声会说出地标，地图[M]会显示其类型和距离。
+Сонар [G] и время от времени само гидроэхо подсказывают направление к ковчегам и пещерам. Кислород — таймер заплыва: ищите баллоны и воздушные карманы. Всплытие — через меню паузы [Esc], сохраняется 70% трития. Червь не любит тесноту: пещеры и ковчеги — убежище.	Sonar [G] and the occasional hydro-echo point the way to arks and caves. Oxygen is the dive timer: look for canisters and air pockets. Surfacing is through the pause menu [Esc]; 70% of tritium is kept. The Maw dislikes tight spaces: caves and arks are shelter.	Sonar [G] und gelegentliche Hydro-Echos weisen den Weg zu Archen und Höhlen. Sauerstoff ist der Tauch-Timer: Suchen Sie Flaschen und Luftkammern. Auftauchen über das Pausenmenü [Esc]; 70% des Tritiums bleiben erhalten. Der Schlund meidet Enge: Höhlen und Archen sind Zuflucht.	Сонар [G] және кейде гидроэхо кемелер мен үңгірлерге бағытты көрсетеді. Оттегі — сүңгу таймері: баллондар мен ауа қалтасын іздеңіз. Пауза мәзірі [Esc] арқылы жоғары көтерілу; тритийдің 70%-ы сақталады. Құрт тарлықты ұнатпайды: үңгірлер мен кемелер — баспана.	声呐[G]和偶尔出现的水声回声会指出通往方舟和洞穴的方向。氧气是下潜计时器：寻找氧气瓶和气囊。通过暂停菜单[Esc]上浮，可保留70%的氚。巨虫不喜欢狭窄：洞穴和方舟是避难所。
+С	N	N	С	北
+Ю	S	S	О	南
+З	W	W	Б	西
+В	E	O	Ш	东
+ОТМЕНА	CANCEL	ABBRUCH	БОЛДЫРМАУ	取消
+РАЗРЯД	DISCHARGE	ENTLADUNG	РАЗРЯД	放电
+УМЕНИЕ	ABILITY	FÄHIGKEIT	ҚАБІЛЕТ	技能
+УЛЬТИМ	ULTIMATE	ULTIMATIV	УЛЬТИМАТИВ	终极
+ВДОХ	BREATHE	ATMEN	ТЫНЫС АЛУ	吸气
+ЖДАТЬ	WAIT	WARTEN	КҮТУ	等待
+ТУР %d	TURRET %d	GESCHÜTZ %d	МҰНАРА %d	炮塔%d
+О2	O2	O2	O2	O2
+ЯЧ	CELL	ZELLE	ҰЯ	电池
+АНТ	ANT	ANT	АНТ	药剂
+РЕМ	REP	REP	ЖӨН	维修
+КАРТА	MAP	KARTE	КАРТА	地图
+1–7 — ПОКУПКА · I — СКЛАД · T — АРТЕФАКТЫ · R — РЕМОНТ · ←→ — ЧЕЛНОК	1–7 — BUY · I — STOCK · T — ARTIFACTS · R — REPAIR · ←→ — SHUTTLE	1–7 — KAUFEN · I — LAGER · T — ARTEFAKTE · R — REPARATUR · ←→ — SHUTTLE	1–7 — САТЫП АЛУ · I — ҚОЙМА · T — АРТЕФАКТТАР · R — ЖӨНДЕУ · ←→ — КЕМЕ	1–7 — 购买 · I — 仓库 · T — 神器 · R — 维修 · ←→ — 潜艇
+АРТЕФАКТЫ [T]	ARTIFACTS [T]	ARTEFAKTE [T]	АРТЕФАКТТАР [T]	神器 [T]
+Улучшения и запас модулей покупаются отдельно для каждого челнока. Клавиша [I] открывает склад снаряжения, [T] — коллекцию древних артефактов.	Upgrades and module stock are bought separately for each shuttle. [I] opens the equipment stock, [T] opens the ancient artifact collection.	Upgrades und Modulvorrat werden für jeden Shuttle separat gekauft. [I] öffnet das Ausrüstungslager, [T] die Sammlung alter Artefakte.	Жаңартулар мен модуль қоры әр кемеге бөлек сатып алынады. [I] жабдық қоймасын, [T] ежелгі артефакттар коллекциясын ашады.	升级和模组库存按每艘潜艇单独购买。[I]打开装备仓库，[T]打开远古神器收藏。
+ОРИЕНТИРЫ: %d	LANDMARKS: %d	ORIENTIERUNGSPUNKTE: %d	БАҒДАРЛАР: %d	地标：%d
+БЛИЖАЙШИЕ К ВАМ	NEAREST TO YOU	NÄCHSTE ZU IHNEN	СІЗГЕ ЕҢ ЖАҚЫНДАРЫ	离你最近
+Эхо ещё не нашло ориентиров. Слушайте сонар [G] и гидроэхо — они назовут ближайшую пещеру или ковчег и его тайну.	The echo has not found any landmarks yet. Listen to sonar [G] and the hydro-echo — they will name the nearest cave or ark and its secret.	Das Echo hat noch keine Orientierungspunkte gefunden. Hören Sie auf Sonar [G] und Hydro-Echo — sie nennen die nächste Höhle oder Arche und ihr Geheimnis.	Эхо әлі бағдар тапқан жоқ. Сонар [G] мен гидроэхони тыңдаңыз — олар ең жақын үңгір немесе кемені және оның құпиясын атайды.	回声尚未发现任何地标。聆听声呐[G]和水声回声——它们会说出最近的洞穴或方舟及其秘密。
+%d кл.	%d tiles	%d Felder	%d ұяшық	%d格
+И ЕЩЁ %d	AND %d MORE	UND %d WEITERE	ЖӘНЕ %d ТАҒЫ	还有%d个
+ПЕЩЕРА	CAVE	HÖHLE	ҮҢГІР	洞穴
+ЗАЧИЩЕН	CLEARED	GESÄUBERT	ТАЗАРТЫЛҒАН	已清理
+Пещеры и ковчеги хранят разную добычу. Боссы роняют артефакты. Всплытие — [Esc].	Caves and arks hold different loot. Bosses drop artifacts. Surfacing — [Esc].	Höhlen und Archen bergen unterschiedliche Beute. Bosse lassen Artefakte fallen. Auftauchen — [Esc].	Үңгірлер мен кемелерде түрлі олжа бар. Босстар артефакттар тастайды. Жоғары көтерілу — [Esc].	洞穴和方舟藏有不同的战利品。首领掉落神器。上浮——[Esc]。
+ Артефакты в коллекцию: %d.	 Artifacts added to collection: %d.	 Artefakte in die Sammlung: %d.	 Артефакттар коллекцияға: %d.	 神器已入收藏：%d。
+ Найденные артефакты потеряны: %d.	 Found artifacts lost: %d.	 Gefundene Artefakte verloren: %d.	 Табылған артефакттар жоғалды: %d.	 已找到的神器丢失：%d。
+Артефакт древних: %s. Вынесите его наверх, чтобы сохранить.	Ancient artifact: %s. Surface to keep it.	Artefakt der Alten: %s. Tauchen Sie auf, um es zu behalten.	Ежелгі артефакт: %s. Сақтау үшін жоғары көтеріліңіз.	远古神器：%s。上浮后才能保留。
+Найден древний артефакт: %s. Он попадёт в коллекцию после успешного всплытия.	Ancient artifact found: %s. It will join the collection after a successful extraction.	Uraltes Artefakt gefunden: %s. Es kommt nach erfolgreichem Auftauchen in die Sammlung.	Ежелгі артефакт табылды: %s. Ол сәтті жоғары көтерілгеннен кейін коллекцияға қосылады.	发现远古神器：%s。成功上浮后才会加入收藏。
