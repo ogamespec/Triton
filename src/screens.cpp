@@ -354,7 +354,7 @@ void App::drawMenu() {
     gfx_.text(FontId::Pixel, 19, 56, 24, pal::Cyan,
               "СИСТЕМА НЕКРОПОЛИС // ПЛАНЕТА ТРИТОН // ПОЛЕВОЙ КОДЕКС 01", TextAlign::Left);
     gfx_.text(FontId::Pixel, 19, 1104, 24, pal::TextDim,
-              "ГЛУБИННЫЙ СРЕЗ: 11 480 М // ДАВЛЕНИЕ: 114.6 МРА", TextAlign::Right);
+              "ГЛУБИННЫЙ СРЕЗ: 11 480 М // ДАВЛЕНИЕ: 114.6 МПА", TextAlign::Right);
     gfx_.fillRect(Rect{56, 52, 1168, 1}, withAlpha(pal::Border, 190));
 
     // Expedition reticle.

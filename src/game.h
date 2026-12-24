@@ -64,7 +64,7 @@ struct Enemy {
     int homeRegion = -1;          // ark region (rx << 8 | ry) for «зачищен»
 };
 
-// Pack hunter rule: a lone toothfish is harmless, a school bites harder.
+// Pack hunter rule: a lone fangfish is harmless, a school bites harder.
 inline int minnowPackBonus(int allies) { return std::min(3, allies / 3); }
 
 struct PlayerState {

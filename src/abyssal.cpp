@@ -821,7 +821,7 @@ void AbyssalWorld::regionFauna(int rx, int ry, const Rect& windowWorld, std::vec
         return Vec2i{-1, -1};
     };
     if (kind == RegionKind::Plain) {
-        // Toothfish shoals roam the open silt; the plain is their sea. A real
+        // Fangfish shoals roam the open silt; the plain is their sea. A real
         // shoal is a wall of forty-odd bodies, not a trio.
         for (int s = 0, n = rng.range(1, 3); s < n; ++s) {
             const Vec2i anchor = findFloor();

@@ -3075,7 +3075,7 @@ void Game::eruptVents() {
                     Enemy& e = enemies[i];
                     if (e.hp <= 0 || cheb(e.x, e.y, x, y) > 1) continue;
                     if (e.type == E_ABYSSMAW) continue;  // the apex predator shrugs off vent blasts
-                    if (e.disguised) revealEnemy(e, "Термальный жерл срывает маскировку:");
+                    if (e.disguised) revealEnemy(e, "Термальное жерло срывает маскировку:");
                     e.hp -= dmg;
                     e.aggroed = true;
                     e.hitFlash = 0.2f;

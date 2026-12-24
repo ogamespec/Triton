@@ -970,7 +970,7 @@ void App::drawPlayMap(float camX, float camY, float shakeX, float shakeY) {
                         hoverY_ = mouseY_;
                     } else if (t.type == TileType::Vent) {
                         hoverActive_ = true;
-                        hoverTitle_ = "Термальный жерл";
+                        hoverTitle_ = "Термальное жерло";
                         std::string when = game.ventCountdown <= 1
                                                ? tr("Выброс в этом ходу.")
                                                : fmt("До выброса ходов: %d.", game.ventCountdown);
