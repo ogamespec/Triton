@@ -6,6 +6,7 @@
 import { q, one, j, pj } from './db.js';
 import { ACHIEVEMENTS, LORE, SHUTTLES } from './data.js';
 import { profileOf } from './economy.js';
+import { artifactLoadout, ARTIFACT_COUNT, ARTIFACT_SLOTS } from './artifacts.js';
 
 const conditions = {
   first_dive:   (s) => (s.dives_done || 0) >= 1,
@@ -25,6 +26,11 @@ const conditions = {
   lore_8:       (s) => (s.lore || []).length >= 8,
   lore_all:     (s) => (s.lore || []).length >= LORE.length,
   all_shuttles: (s, k, unlocked) => unlocked.length >= SHUTTLES.length,
+  artifact_first: (s, k, u, a) => a.owned >= 1,
+  artifacts_8:    (s, k, u, a) => a.owned >= 8,
+  artifacts_16:   (s, k, u, a) => a.owned >= 16,
+  artifacts_all:  (s, k, u, a) => a.owned >= ARTIFACT_COUNT,
+  artifact_triad: (s, k, u, a) => a.maxEquipped >= ARTIFACT_SLOTS,
 };
 
 // module-local so station_full can read it without extra plumbing
@@ -46,6 +52,11 @@ export function checkAchievements(userId) {
             COALESCE(SUM(CASE WHEN species = 'abyssmaw' THEN kills END), 0) AS abyssmaw
      FROM user_kills WHERE user_id = ?`, userId);
   const unlockedShuttles = pj(p.unlocked, [0]);
+  const loadout = artifactLoadout(p);
+  const artifactStats = {
+    owned: loadout.owned.length,
+    maxEquipped: Math.max(0, ...loadout.slots.map((row) => row.filter((v) => v > 0).length)),
+  };
 
   const have = pj(p.achievements, {});
   const newly = [];
@@ -54,7 +65,7 @@ export function checkAchievements(userId) {
     const fn = conditions[a.id];
     if (!fn) continue;
     let ok = false;
-    try { ok = !!fn(stats, killsRows, unlockedShuttles); } catch { ok = false; }
+    try { ok = !!fn(stats, killsRows, unlockedShuttles, artifactStats); } catch { ok = false; }
     if (ok) { have[a.id] = Date.now(); newly.push(a.id); }
   }
   const score = ACHIEVEMENTS.reduce((sum, a) => sum + (have[a.id] ? a.score : 0), 0);

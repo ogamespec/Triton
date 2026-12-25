@@ -303,7 +303,11 @@ route('POST', '/api/artifact/equip', (ctx) => {
     slots[slot] = stored;
     saveArtifactLoadout(ctx.user.id, loadout);
   }
-  json(ctx.res, 200, { ok: true, equipped: true, slot, slots, artifact: artifactId, shuttle: shuttleId });
+  const ach = checkAchievements(ctx.user.id);
+  json(ctx.res, 200, {
+    ok: true, equipped: true, slot, slots, artifact: artifactId, shuttle: shuttleId,
+    achievements: ach.newly,
+  });
 });
 
 route('POST', '/api/artifact/unequip', (ctx) => {
@@ -330,7 +334,11 @@ route('POST', '/api/artifact/unequip', (ctx) => {
   const artifactId = slots[slot] - 1;
   slots[slot] = 0;
   saveArtifactLoadout(ctx.user.id, loadout);
-  json(ctx.res, 200, { ok: true, equipped: false, slot, slots, artifact: artifactId, shuttle: shuttleId });
+  const ach = checkAchievements(ctx.user.id);
+  json(ctx.res, 200, {
+    ok: true, equipped: false, slot, slots, artifact: artifactId, shuttle: shuttleId,
+    achievements: ach.newly,
+  });
 });
 
 route('POST', '/api/item/buy', (ctx) => {

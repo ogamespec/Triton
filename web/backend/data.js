@@ -338,4 +338,9 @@ export const ACHIEVEMENTS = [
   { id: 'lore_8',       name: 'Архивариус',            desc: 'Открыть 8 хроник И’Тарров',                     score: 15 },
   { id: 'lore_all',     name: 'Вся правда',            desc: 'Открыть все 16 хроник И’Тарров',                score: 30 },
   { id: 'all_shuttles', name: 'Коллекционер корпусов', desc: 'Открыть все пять челноков',                     score: 25 },
+  { id: 'artifact_first', name: 'Эхо Древних',         desc: 'Найти первый древний артефакт',                 score: 10 },
+  { id: 'artifacts_8',   name: 'Собиратель реликвий',  desc: 'Собрать 8 древних артефактов',                  score: 15 },
+  { id: 'artifacts_16',  name: 'Хранитель наследия',   desc: 'Собрать 16 древних артефактов',                 score: 25 },
+  { id: 'artifacts_all', name: 'Наследие И’Тарров',    desc: 'Собрать все 32 древних артефакта',              score: 50 },
+  { id: 'artifact_triad', name: 'Три в контуре',       desc: 'Экипировать три артефакта на один челнок',      score: 15 },
 ];

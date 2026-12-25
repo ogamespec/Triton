@@ -467,6 +467,10 @@ async function artifactAction(path, body) {
     const sh = app.state.shuttles[r.shuttle];
     await refreshState();
     renderFrame(true);
+    for (const id of r.achievements || []) {
+      const a = app.meta.achievements.find((x) => x.id === id);
+      if (a) toast('ДОСТИЖЕНИЕ', `${a.name} — ${a.desc} (+${a.score})`);
+    }
     if (r.equipped) toast('АРТЕФАКТ', `${def?.name || 'Артефакт'} экипирован на «${sh?.name || 'челнок'}» (слот ${r.slot + 1}).`);
     else if (def) toast('АРТЕФАКТ', `${def.name} снят с «${sh?.name || 'челнок'}».`);
   } catch (err) {
