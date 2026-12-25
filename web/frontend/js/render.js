@@ -5,12 +5,16 @@
 'use strict';
 
 import { SPRITE_ART } from './sprites-data.js';
+import { ARTIFACT_ART } from './artifact-sprites-data.js';
 
 // ---------------------------------------------------------------------------
 // sprite atlas: the same procedural pixel art as the SDL version, exported
 // from src/sprites.cpp into sprites-data.js (base64 RGBA, nearest-neighbor).
 // ---------------------------------------------------------------------------
 export const SPRITES = SPRITE_ART;
+// The 32 ancient-artifact sprites live in their own generated module; expose
+// them under the same keys the regular pixel-art canvas cache uses.
+for (let i = 0; i < ARTIFACT_ART.length; i++) SPRITES[`artifact${i}`] = ARTIFACT_ART[i];
 
 // Soft halo colours used by the SDL renderer around each sprite. The sprites
 // themselves already carry their baked-in glow; this adds the ambient pulse.

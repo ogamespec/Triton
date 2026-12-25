@@ -8,7 +8,7 @@ import * as auth from './auth.js';
 import * as chat from './chat.js';
 import {
   ENEMIES, BIOMES, SHUTTLES, UPGRADES, BUILDINGS, ITEMS, LORE, ACHIEVEMENTS,
-  upgradeCost, buildingCost, warehouseCap, ENEMY_BY_ID,
+  ARTIFACTS, upgradeCost, buildingCost, warehouseCap, ENEMY_BY_ID,
 } from './data.js';
 import {
   tickProfile, profileOf, buildings, shuttleLevels, stationTier,
@@ -17,6 +17,9 @@ import {
 } from './economy.js';
 import { buildSim, activeDive, recallDive, progressOf } from './sim.js';
 import { checkAchievements } from './achievements.js';
+import {
+  ARTIFACT_COUNT, ARTIFACT_SLOTS, artifactLoadout, artifactEffectsForShuttle, saveArtifactLoadout,
+} from './artifacts.js';
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -63,6 +66,8 @@ function publicMeta() {
     items: ITEMS,
     lore: LORE.map(([title, source], i) => ({ id: i, title, source })),
     achievements: ACHIEVEMENTS,
+    artifacts: ARTIFACTS.map((a) => ({ id: a.id, name: a.name, desc: a.desc, color: a.color, effect: a.effect })),
+    artifactSlots: ARTIFACT_SLOTS,
     abyssalCooldownSec: config.abyssalCooldownSec,
     timeScale: config.timeScale,
     convoy: { hour: config.convoyHour, minute: config.convoyMinute, minutes: config.convoyMinutes },
@@ -78,6 +83,7 @@ function statePayload(user) {
   const lv = shuttleLevels(p);
   const stats = pj(p.stats, {});
   const unlocked = pj(p.unlocked, [0]);
+  const art = artifactLoadout(p);
   const tier = stationTier(p.station_integrity);
   const extractor = BUILDINGS.find((x) => x.id === 'extractor');
   const cap = warehouseCap(b.warehouse || 0);
@@ -109,23 +115,34 @@ function statePayload(user) {
     }),
     shuttles: SHUTTLES.map((sh) => {
       const l = lv[sh.id];
+      const fx = artifactEffectsForShuttle(p, sh.id);
       return {
         id: sh.id, name: sh.name, role: sh.role, desc: sh.desc, bonuses: sh.bonuses,
         unlocked: unlocked.includes(sh.id), unlockDesc: sh.unlockDesc, accent: sh.accent,
         levels: l,
         costs: Object.fromEntries(UPGRADES.map((u) => [u.id, l[u.id] >= u.max ? null : upgradeCost(u, l[u.id])])),
+        artifactSlots: art.slots[sh.id],
+        artifactEffects: fx,
         preview: {
-          hullMax: 60 + 12 * l.hull + sh.hp,
-          harpoon: 4 + l.harpoon + sh.dmg,
-          oxygenMax: 100 + 6 * b.refinery + sh.oxygen + stationOxygenDelta(p.station_integrity),
+          hullMax: Math.max(25, 60 + 12 * l.hull + sh.hp + fx.hullMax),
+          harpoon: Math.max(2, 4 + l.harpoon + sh.dmg + fx.harpoon),
+          oxygenMax: Math.max(40, 100 + 6 * b.refinery + sh.oxygen +
+            stationOxygenDelta(p.station_integrity) + fx.oxygenMax),
           salvagePct: Math.min(85, 25 + 10 * l.salvage + (sh.salvage || 0)),
+          durationMult: Math.max(0.5, 1 + fx.durationPct),
         },
       };
     }),
     consumables: pj(p.consumables, [0, 0, 0, 0]),
+    artifacts: art.owned,
+    artifactSlots: art.slots,
+    artifactCount: art.owned.length,
+    artifactTotal: ARTIFACT_COUNT,
     stats: {
       ...stats,
       loreCount: (stats.lore || []).length,
+      artifactCount: art.owned.length,
+      artifactTotal: ARTIFACT_COUNT,
       achScore: one('SELECT ach_score AS v FROM users WHERE id = ?', user.id).v,
     },
     achievements: pj(p.achievements, {}),
@@ -256,6 +273,64 @@ route('POST', '/api/shuttle/upgrade', (ctx) => {
   q('UPDATE profiles SET tritium = tritium - ?, shuttle_levels = ? WHERE user_id = ?',
     cost, j(lv), ctx.user.id);
   json(ctx.res, 200, { ok: true, levels: l });
+});
+
+// ---- ancient artifacts: collection loadout (three slots per shuttle) ---------
+route('POST', '/api/artifact/equip', (ctx) => {
+  const p = tickProfile(ctx.user.id);
+  const shuttleId = Number(ctx.body.shuttle);
+  const sh = SHUTTLES.find((s) => s.id === shuttleId);
+  if (!sh) return json(ctx.res, 400, { error: 'Нет такого корпуса.' });
+  if (!pj(p.unlocked, [0]).includes(shuttleId)) {
+    return json(ctx.res, 400, { error: `Корпус «${sh.name}» ещё не открыт: ${sh.unlockDesc}.` });
+  }
+  const artifactId = Number(ctx.body.artifact);
+  if (!Number.isInteger(artifactId) || artifactId < 0 || artifactId >= ARTIFACT_COUNT) {
+    return json(ctx.res, 400, { error: 'Нет такого артефакта.' });
+  }
+  const loadout = artifactLoadout(p);
+  if (!loadout.owned.includes(artifactId)) {
+    return json(ctx.res, 400, { error: 'Этот артефакт ещё не найден.' });
+  }
+  const slots = loadout.slots[shuttleId];
+  const stored = artifactId + 1;
+  let slot = slots.indexOf(stored);
+  if (slot < 0) {
+    slot = slots.indexOf(0);
+    if (slot < 0) {
+      return json(ctx.res, 400, { error: 'Все три слота заняты — снимите один артефакт.' });
+    }
+    slots[slot] = stored;
+    saveArtifactLoadout(ctx.user.id, loadout);
+  }
+  json(ctx.res, 200, { ok: true, equipped: true, slot, slots, artifact: artifactId, shuttle: shuttleId });
+});
+
+route('POST', '/api/artifact/unequip', (ctx) => {
+  const p = tickProfile(ctx.user.id);
+  const shuttleId = Number(ctx.body.shuttle);
+  const sh = SHUTTLES.find((s) => s.id === shuttleId);
+  if (!sh) return json(ctx.res, 400, { error: 'Нет такого корпуса.' });
+  const loadout = artifactLoadout(p);
+  const slots = loadout.slots[shuttleId];
+  let slot = -1;
+  if (ctx.body.slot !== undefined) {
+    slot = Number(ctx.body.slot);
+    if (!Number.isInteger(slot) || slot < 0 || slot >= ARTIFACT_SLOTS) {
+      return json(ctx.res, 400, { error: 'Нет такого слота артефакта.' });
+    }
+    if (slots[slot] <= 0) return json(ctx.res, 400, { error: 'Слот уже пуст.' });
+  } else if (ctx.body.artifact !== undefined) {
+    const artifactId = Number(ctx.body.artifact);
+    slot = Number.isInteger(artifactId) ? slots.indexOf(artifactId + 1) : -1;
+    if (slot < 0) return json(ctx.res, 400, { error: 'Этот артефакт не экипирован на выбранном челноке.' });
+  } else {
+    return json(ctx.res, 400, { error: 'Укажите слот или артефакт.' });
+  }
+  const artifactId = slots[slot] - 1;
+  slots[slot] = 0;
+  saveArtifactLoadout(ctx.user.id, loadout);
+  json(ctx.res, 200, { ok: true, equipped: false, slot, slots, artifact: artifactId, shuttle: shuttleId });
 });
 
 route('POST', '/api/item/buy', (ctx) => {

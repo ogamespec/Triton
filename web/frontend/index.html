@@ -90,6 +90,15 @@
           <div id="shuttle-info" class="dim small"></div>
           <div id="shuttle-upgrades"></div>
         </div>
+        <div class="panel" id="artifacts-panel">
+          <h3>АРТЕФАКТЫ ДРЕВНИХ <span id="artifact-progress" class="dim small"></span></h3>
+          <div class="small dim">Коллекция общая для профиля, три слота — у каждого челнока.
+            Артефакты находят в пещерах и ковчегах, они гарантированно выпадают с боссов и с шансом — с элитной фауны.
+            Найденное попадает в коллекцию после успешного всплытия (или аварийного возврата); при гибели — теряется.</div>
+          <div id="artifact-current" class="small mt"></div>
+          <div id="artifact-slots" class="artifact-slots"></div>
+          <div id="artifact-grid" class="artifact-grid"></div>
+        </div>
         <div class="panel">
           <h3>СКЛАД СНАРЯЖЕНИЯ</h3>
           <div id="armory"></div>
@@ -208,6 +217,6 @@
     addEventListener('error', (e) => { window.__errs.push(String(e.message) + ' @ ' + String(e.filename || '?') + ':' + e.lineno); });
     addEventListener('unhandledrejection', (e) => { window.__errs.push('promise: ' + String(e.reason)); });
   </script>
-  <script type="module" src="js/app.js?v=1.0.1"></script>
+  <script type="module" src="js/app.js?v=1.1.0"></script>
 </body>
 </html>

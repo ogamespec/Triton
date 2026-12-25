@@ -8,12 +8,15 @@
 
 import { config } from './config.js';
 import { q, one, j, pj } from './db.js';
-import { ENEMY_BY_ID, biomeFor, LORE, SHUTTLES } from './data.js';
+import { ENEMY_BY_ID, biomeFor, LORE, SHUTTLES, ARTIFACTS } from './data.js';
 import {
   profileOf, buildings, shuttleLevels, stationOxygenDelta, wearStation,
   addTritium, stormWindow, evaluateUnlocks, loreDiscovered, maxTargetSector,
 } from './economy.js';
 import { checkAchievements } from './achievements.js';
+import {
+  artifactLoadout, artifactEffectsForShuttle, grantRandomUnownedArtifact, commitArtifacts,
+} from './artifacts.js';
 
 // Deterministic PRNG (mulberry32) so a dive log can be trusted and replayed.
 function mulberry32(seed) {
@@ -39,6 +42,10 @@ const BOSS_GATE = {
   abyssmaw: { need: 10, dmg: 30 },
 };
 
+// Same two elite species as `.elite = true` in src/data.cpp. Bosses are
+// handled separately by the BOSS_GATE branches.
+const ELITE_SPECIES = new Set(['scorpion', 'weaver']);
+
 export const diveMinutes = (target, mode, speedMult = 1) => {
   const base = mode === 'abyssal' ? 60 : 20 + 12 * target;
   return base * speedMult;
@@ -59,16 +66,28 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
   const rng = mulberry32(seed);
   const biome = biomeFor(target);
   const isAbyssal = mode === 'abyssal';
+  const artifactFx = artifactEffectsForShuttle(p, shuttleId);
+  const fx = (key) => Number(artifactFx[key]) || 0;
+  const ownedArtifacts = new Set(artifactLoadout(p).owned);
+  const pendingArtifacts = new Set();
 
   // --- shuttle/kit parameters -------------------------------------------------
-  const hullMax = 60 + 12 * (lv.hull || 0) + (sh.hp || 0);
-  const harpoon = 4 + (lv.harpoon || 0) + (sh.dmg || 0);
-  const oxygenMax = Math.max(40, 100 + 6 * (b.refinery || 0) + (sh.oxygen || 0) + stationOxygenDelta(p.station_integrity));
-  const armorFlat = Math.max(0, -(sh.armorTaken || 0));
-  const scannerMult = Math.pow(0.94, (lv.scanner || 0));
+  const hullMax = Math.max(25, 60 + 12 * (lv.hull || 0) + (sh.hp || 0) + fx('hullMax'));
+  let harpoon = Math.max(2, 4 + (lv.harpoon || 0) + (sh.dmg || 0) + fx('harpoon'));
+  const harpoonStart = harpoon;
+  const oxygenMax = Math.max(40, 100 + 6 * (b.refinery || 0) + (sh.oxygen || 0) +
+    stationOxygenDelta(p.station_integrity) + fx('oxygenMax'));
+  const armorFlat = Math.max(0, -(sh.armorTaken || 0)) + fx('armor');
+  const scannerMult = Math.pow(0.94, (lv.scanner || 0) + fx('scannerLevels'));
+  const damageScale = Math.max(0.25, 1 + fx('damageTakenPct'));
   const stealthMult = sh.stealth || 1;
   const aggroMult = sh.aggro || 1;
   const speedMult = sh.speed || 1;
+  const durationFactor = Math.max(0.5, 1 + fx('durationPct'));
+  const tritiumBonus = (amount) => Math.max(1, Math.round(amount * (1 + fx('tritiumPct'))));
+  const critChance = Math.min(0.95, Math.max(0, 0.12 + fx('critChance')));
+  const critEvery = Math.max(0, Math.trunc(fx('critEvery')));
+  const eliteArtifactChance = Math.min(1, 0.30 + fx('itemDropChance'));
   const loaded = {
     repair: Math.min(6, stock[0] || 0),
     cell: Math.min(6, stock[1] || 0),
@@ -80,7 +99,7 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
   const use = (item) => { if (kit[item] > 0) { kit[item]--; used[item]++; return true; } return false; };
 
   // --- timeline ----------------------------------------------------------------
-  const minutes = diveMinutes(target, mode, speedMult);
+  const minutes = diveMinutes(target, mode, speedMult) * durationFactor;
   const durationMs = Math.round(minutes * 60000 / config.timeScale);
   const T = (frac) => Math.round(durationMs * frac);
 
@@ -101,7 +120,7 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
     return arr.sort((x, y) => x - y);
   };
 
-  const scanDmg = (v) => Math.max(0, Math.round(v * scannerMult) - armorFlat);
+  const scanDmg = (v) => Math.max(0, Math.round(v * scannerMult * damageScale) - armorFlat);
 
   for (const f of times(Math.round((4 + target * 1.2) * aggroMult), 0.05, 0.95)) actions.push({ f, kind: 'fight' });
   for (const f of times(Math.max(3, Math.round(biome.nodes * 0.6)), 0.04, 0.96)) actions.push({ f, kind: 'node' });
@@ -111,6 +130,13 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
   const known = new Set(loreDiscovered(stats));
   const unknownLore = LORE.map((_, i) => i).filter((i) => !known.has(i));
   if (unknownLore.length && rng() < 0.6) actions.push({ f: 0.6 + rng() * 0.2, kind: 'lore', li: pick(rng, unknownLore) });
+  // Relic shards in caves/arks: the idle analogue of SDL's ObjType::Artifact.
+  // They always temper the harpoon (+1 for the rest of this dive) and, if the
+  // collection has room, carry a random unowned artifact home.
+  const relicChance = isAbyssal ? 0.65 : target >= 9 ? 0.30 : 0.40;
+  for (let i = 0, n = isAbyssal ? 2 : 1; i < n; i++) {
+    if (rng() < relicChance) actions.push({ f: range(rng, 0.27, 0.88), kind: 'relic' });
+  }
   for (const f of times(kit.repair, 0.3, 0.95)) actions.push({ f, kind: 'repair' });
   for (const f of times(6, 0.1, 0.9)) actions.push({ f, kind: 'o2check' });
   actions.sort((a, b2) => a.f - b2.f);
@@ -125,82 +151,177 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
     events.push({ t, k, tx, d: Math.round(depthAt(t)), h: Math.round(hull), o: Math.round(o2), tr: Math.round(tritium), ...extra });
   };
 
+  // Artifact damage absorption. The shield eats damage until its points or
+  // its dangerous-event budget run out (whichever comes first).
+  let shield = Math.max(0, Math.round(fx('startShield')));
+  let shieldEvents = shield > 0 ? Math.max(0, Math.round(fx('startShieldEvents'))) : 0;
+  if (shield > 0 && shieldEvents === 0) shieldEvents = 999;
+  const absorbDamage = (incoming) => {
+    let dmg = Math.max(0, incoming);
+    let absorbed = 0;
+    if (dmg > 0 && shield > 0 && shieldEvents > 0) {
+      absorbed = Math.min(shield, dmg);
+      shield -= absorbed;
+      dmg -= absorbed;
+      shieldEvents--;
+    }
+    return { dmg, absorbed };
+  };
+  const healHull = (amount) => {
+    if (amount <= 0 || hull <= 0) return 0;
+    const before = hull;
+    hull = Math.min(hullMax, hull + amount);
+    return Math.round(hull - before);
+  };
+  let fightNo = 0;
+  const rollCrit = () => {
+    fightNo++;
+    const forced = critEvery > 0 && fightNo % critEvery === 0;
+    return forced || rng() < critChance;
+  };
+
   push(0, 'log', isAbyssal ? biome.enterLog : `${biome.sector} — ${biome.chapter}. ${biome.enterLog}`);
 
+  let actionNo = 0;
   for (const act of actions) {
     if (dead) break;
     const f = act.f;
+    actionNo++;
 
     if (act.kind === 'fight') {
       const e = ENEMY_BY_ID[pick(rng, biome.pool)];
       const eDmg = Math.max(1, Math.round(e.dmg * (1 + 0.12 * (target - 1)) * range(rng, 0.85, 1.15)));
-      const gain = Math.max(1, Math.round(e.tritium * (1 + 0.15 * (target - 1)) * range(rng, 0.8, 1.3)));
+      const gain = tritiumBonus(Math.max(1, Math.round(e.tritium * (1 + 0.15 * (target - 1)) * range(rng, 0.8, 1.3))));
       if (e.dmg === 0 || e.aggro === 0) {
         tritium += gain; mined += gain;
         kills[e.id] = (kills[e.id] || 0) + 1;
         push(f, 'tritium', `${e.name}: собран тритий из пульсирующего купола (+${gain}).`);
-        continue;
+        const harvested = healHull(fx('healOnKill'));
+        if (harvested > 0) push(f, 'item', `Жатва эха: корпус +${harvested}.`);
+      } else {
+        const crit = rollCrit();
+        let note = '';
+        const power = Math.max(1, harpoon) * (crit ? 1.5 : 1);
+        let dmgTaken = Math.round((Math.max(1, Math.ceil(e.hp / Math.max(1, power))) - 1) * eDmg * stealthMult * aggroMult);
+        if (e.poison && kit.antidote > 0 && use('antidote')) { dmgTaken = Math.round(dmgTaken * 0.4); note += 'Психический укол снят антидотом. '; }
+        if (eDmg >= 6 && kit.cell > 0 && use('cell')) { dmgTaken = 0; note += 'Разряд энергоячейки оглушил хищника. '; }
+        dmgTaken = scanDmg(dmgTaken);
+        const hit = absorbDamage(dmgTaken);
+        hull -= hit.dmg;
+        o2 = Math.max(0, o2 - 5);
+        tritium += gain; mined += gain;
+        kills[e.id] = (kills[e.id] || 0) + 1;
+        const body = hit.dmg > 0 ? `Урон: −${hit.dmg}.` : 'Без повреждений.';
+        const critNote = crit ? ' Критический удар!' : '';
+        const shieldNote = hit.absorbed > 0 ? ` Щит поглотил ${hit.absorbed}.` : '';
+        const harvested = healHull(fx('healOnKill'));
+        const harvestNote = harvested > 0 ? ` Жатва: корпус +${harvested}.` : '';
+        const extra = { sp: e.id };
+        if (crit) extra.crit = 1;
+        push(f, hit.dmg > 0 ? 'enemy' : 'kill',
+          `${e.name} уничтожен гарпуном.${critNote} ${note}${body}${shieldNote} Тритий: +${gain}.${harvestNote}`, extra);
+
+        // Artifacts are the prize of elite fauna (30% + the «Дар глубин» bonus).
+        if (ELITE_SPECIES.has(e.id) && rng() < eliteArtifactChance) {
+          const aid = grantRandomUnownedArtifact(ownedArtifacts, pendingArtifacts, rng);
+          if (aid >= 0) {
+            push(f, 'artifact', `Артефакт древних: ${ARTIFACTS[aid].name}. Вынесите его наверх, чтобы сохранить.`,
+              { aid, source: 'elite' });
+          } else {
+            const bonus = tritiumBonus(6);
+            tritium += bonus; mined += bonus;
+            push(f, 'tritium', `Коллекция артефактов полна: +${bonus} трития.`, { collectionFull: 1 });
+          }
+        }
       }
-      let note = '';
-      let dmgTaken = Math.round((Math.max(1, Math.ceil(e.hp / Math.max(1, harpoon))) - 1) * eDmg * stealthMult * aggroMult);
-      if (e.poison && kit.antidote > 0 && use('antidote')) { dmgTaken = Math.round(dmgTaken * 0.4); note = 'Психический укол снят антидотом. '; }
-      if (eDmg >= 6 && kit.cell > 0 && use('cell')) { dmgTaken = 0; note = 'Разряд энергоячейки оглушил хищника. '; }
-      dmgTaken = scanDmg(dmgTaken);
-      hull -= dmgTaken;
-      o2 = Math.max(0, o2 - 5);
-      tritium += gain; mined += gain;
-      kills[e.id] = (kills[e.id] || 0) + 1;
-      const body = dmgTaken > 0 ? `Урон: −${dmgTaken}.` : 'Без повреждений.';
-      push(f, dmgTaken > 0 ? 'enemy' : 'kill', `${e.name} уничтожен гарпуном. ${note}${body} Тритий: +${gain}.`, { sp: e.id });
     } else if (act.kind === 'node') {
       let amount = (3 + 2 * target) * biome.tritiumYield * range(rng, 0.8, 1.3) * (1 + 0.25 * (lv.reactor || 0));
+      amount += fx('nodeFlat');
       const tAbs = startedAt + T(f);
       if (stormWindow(tAbs).active) amount *= 1.25; // tritium storm bonus
-      amount = Math.max(1, Math.round(amount));
+      amount = tritiumBonus(Math.max(1, Math.round(amount)));
       tritium += amount; mined += amount;
       push(f, 'tritium', `Залежь трития изъята буровым снарядом (+${amount}).`);
     } else if (act.kind === 'hazard') {
       const roll = rng();
       if (roll < 0.45) {
-        const dmg = scanDmg(irange(rng, 4, 9 + target));
-        hull -= dmg;
-        push(f, 'hazard', `Кислотный карман: коррозия обшивки (−${dmg}).`);
+        const raw = Math.max(0, irange(rng, 4, 9 + target) - fx('acidResist') - fx('hazardResist'));
+        const hit = absorbDamage(scanDmg(raw));
+        hull -= hit.dmg;
+        const shieldNote = hit.absorbed > 0 ? ` Щит поглотил ${hit.absorbed}.` : '';
+        const damageNote = hit.dmg > 0 ? `(−${hit.dmg})` : '(броня выдержала)';
+        push(f, 'hazard', `Кислотный карман: коррозия обшивки ${damageNote}.${shieldNote}`);
       } else if (roll < 0.75) {
-        const dmg = scanDmg(irange(rng, 3, 7));
-        hull -= dmg;
-        push(f, 'hazard', `Термальное жерло выбросило пар (−${dmg}).`);
+        const raw = Math.max(0, irange(rng, 3, 7) - fx('hazardResist'));
+        const hit = absorbDamage(scanDmg(raw));
+        hull -= hit.dmg;
+        const shieldNote = hit.absorbed > 0 ? ` Щит поглотил ${hit.absorbed}.` : '';
+        const damageNote = hit.dmg > 0 ? `(−${hit.dmg})` : '(броня выдержала)';
+        push(f, 'hazard', `Термальное жерло выбросило пар ${damageNote}.${shieldNote}`);
       } else {
-        o2 = Math.max(0, o2 - irange(rng, 8, 16));
-        push(f, 'oxygen', 'Утечка кислородного контура. Аварийная заделка швов.');
+        const leak = Math.max(0, irange(rng, 8, 16) - fx('oxygenLeakResist'));
+        o2 = Math.max(0, o2 - leak);
+        push(f, 'oxygen', `Утечка кислородного контура (−${leak} O₂). Аварийная заделка швов.`);
       }
     } else if (act.kind === 'boss') {
       const e = ENEMY_BY_ID[act.sp];
       const gate = BOSS_GATE[act.sp];
       if (harpoon >= gate.need) {
-        const dmg = scanDmg(gate.dmg);
-        hull -= dmg;
+        const crit = rollCrit();
+        const hit = absorbDamage(scanDmg(Math.round(gate.dmg * (crit ? 0.75 : 1))));
+        hull -= hit.dmg;
         o2 = Math.max(0, o2 - 8);
-        const gain = Math.round(e.tritium * (1 + 0.1 * target) * range(rng, 0.9, 1.2));
+        const gain = tritiumBonus(Math.round(e.tritium * (1 + 0.1 * target) * range(rng, 0.9, 1.2)));
         tritium += gain; mined += gain;
         kills[act.sp] = (kills[act.sp] || 0) + 1;
-        push(f, 'boss', `${e.name} повержен заряженным выстрелом! Урон: −${dmg}. Тритий: +${gain}.`, { sp: act.sp, boss: 1 });
+        const critNote = crit ? ' Критический удар!' : '';
+        const shieldNote = hit.absorbed > 0 ? ` Щит поглотил ${hit.absorbed}.` : '';
+        const damageNote = hit.dmg > 0 ? `Урон: −${hit.dmg}.` : 'Урон поглощён щитом.';
+        push(f, 'boss', `${e.name} повержен заряженным выстрелом!${critNote} ${damageNote}${shieldNote} Тритий: +${gain}.`,
+          { sp: act.sp, boss: 1, ...(crit ? { crit: 1 } : {}) });
+
+        // Bosses always leave an artifact while the collection has room.
+        const aid = grantRandomUnownedArtifact(ownedArtifacts, pendingArtifacts, rng);
+        if (aid >= 0) {
+          push(f, 'artifact', `Артефакт древних: ${ARTIFACTS[aid].name}. Вынесите его наверх, чтобы сохранить.`,
+            { aid, source: 'boss' });
+        } else {
+          const bonus = tritiumBonus(6);
+          tritium += bonus; mined += bonus;
+          push(f, 'tritium', `Коллекция артефактов полна: +${bonus} трития.`, { collectionFull: 1 });
+        }
       } else {
-        const dmg = scanDmg(Math.round(gate.dmg * 1.6));
-        hull -= dmg;
+        const hit = absorbDamage(scanDmg(Math.round(gate.dmg * 1.6)));
+        hull -= hit.dmg;
         o2 = Math.max(0, o2 - 8);
-        push(f, 'boss', `${e.name} оказался слишком силён (гарпун ${harpoon} из ${gate.need}). Челнок ушёл из зоны боя. Урон: −${dmg}.`, { sp: act.sp, boss: 1, fled: 1 });
+        const shieldNote = hit.absorbed > 0 ? ` Щит поглотил ${hit.absorbed}.` : '';
+        const damageNote = hit.dmg > 0 ? `Урон: −${hit.dmg}.` : 'Урон поглощён щитом.';
+        push(f, 'boss', `${e.name} оказался слишком силён (гарпун ${harpoon} из ${gate.need}). Челнок ушёл из зоны боя. ${damageNote}${shieldNote}`,
+          { sp: act.sp, boss: 1, fled: 1 });
       }
     } else if (act.kind === 'lore') {
       push(f, 'lore', `Терминал И’Тарров оживил хронику «${LORE[act.li][0]}» — запись занесена в архив.`, { li: act.li });
+    } else if (act.kind === 'relic') {
+      harpoon += 1;
+      const aid = grantRandomUnownedArtifact(ownedArtifacts, pendingArtifacts, rng);
+      if (aid >= 0) {
+        push(f, 'artifact',
+          `Осколок И’Тарров вживляется в гарпун: урон +1 до конца погружения. Найден древний артефакт: ${ARTIFACTS[aid].name}. Он попадёт в коллекцию после успешного всплытия.`,
+          { aid, source: 'relic', shard: 1 });
+      } else {
+        push(f, 'artifact', 'Осколок И’Тарров вживляется в гарпун: урон +1 до конца погружения.',
+          { source: 'relic', shard: 1 });
+      }
     } else if (act.kind === 'repair') {
       const before = hull;
-      hull = Math.min(hullMax, hull + 30);
+      hull = Math.min(hullMax, hull + 30 + fx('repairBonus'));
       if (hullMax - before > 5) push(f, 'item', `Ремкомплект задействован: корпус +${Math.round(hull - before)}.`);
       else hull = before; // no need to waste it (kit untouched)
     } else if (act.kind === 'o2check') {
       if (o2 < oxygenMax * 0.3 && kit.oxygen > 0 && use('oxygen')) {
-        o2 = Math.min(oxygenMax, o2 + 35);
-        push(f, 'item', 'Автоматический ввод кислородного баллона (+35 O₂).');
+        const before = o2;
+        o2 = Math.min(oxygenMax, o2 + 35 + fx('oxygenRefillBonus'));
+        push(f, 'item', `Автоматический ввод кислородного баллона (+${Math.round(o2 - before)} O₂).`);
       }
     }
 
@@ -210,7 +331,8 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
       push(f, 'status', 'ГИПОКСИЯ: баллоны пусты, корпус страдает от удушья.');
     }
     if (o2 <= 0) {
-      hull -= 4;
+      const hit = absorbDamage(scanDmg(4));
+      hull -= hit.dmg;
       if (hull <= 0) {
         const salvage = Math.min(85, Math.round(100 * (0.25 + 0.10 * (lv.salvage || 0) + (sh.salvage || 0) / 100)));
         dead = true; deathT = f;
@@ -222,6 +344,13 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
       dead = true; deathT = f;
       push(f, 'death', `КОРПУС РАЗРУШЕН на глубине ${Math.round(depthAt(T(f)))} м. Аварийный контейнер спас ${salvage}% груза.`);
       break;
+    }
+
+    // Кристалл регенерации: one hull point per N processed actions.
+    const regenEvery = Math.max(0, Math.trunc(fx('regenEvery')));
+    if (regenEvery > 0 && actionNo % regenEvery === 0) {
+      const healed = healHull(1);
+      if (healed > 0) push(f, 'item', `Кристалл регенерации: корпус +${healed}.`);
     }
   }
 
@@ -239,9 +368,11 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
     durationMs: endMs,
     events,
     meta: {
-      hullMax, oxygenMax, harpoon, depthMax, shuttle: shuttleId, target, mode,
+      hullMax, oxygenMax, harpoon: harpoonStart, depthMax, shuttle: shuttleId, target, mode,
+      durationFactor,
       biome: biome.id, outcomeHint,
       kit: loaded, kitUsed: used,
+      artifactFx,
     },
   };
 }
@@ -325,6 +456,7 @@ export function finalizeDive(userId, dive, atMs, overrideOutcome = null) {
   const kills = {};
   let killsTotal = 0;
   const newLoreIds = [];
+  const foundArtifacts = new Set();
   for (const ev of sim.events) {
     if (ev.t > cutT) break;
     if ((ev.k === 'enemy' || ev.k === 'kill' || ev.k === 'boss') && ev.sp) {
@@ -332,7 +464,13 @@ export function finalizeDive(userId, dive, atMs, overrideOutcome = null) {
       killsTotal++;
     }
     if (ev.k === 'lore' && typeof ev.li === 'number') newLoreIds.push(ev.li);
+    if (ev.k === 'artifact' && Number.isInteger(ev.aid)) foundArtifacts.add(ev.aid);
   }
+  const artifactsFound = [...foundArtifacts].sort((a, b) => a - b);
+  // Like the SDL profile save: only a successful extraction (or an emergency
+  // recall that brings the shuttle home) commits the finds. Death loses them.
+  const artifactsKept = outcome === 'death' ? [] : artifactsFound;
+  if (artifactsKept.length) commitArtifacts(userId, artifactsKept);
 
   // --- fold into profile --------------------------------------------------------
   addTritium(userId, kept);
@@ -378,7 +516,8 @@ export function finalizeDive(userId, dive, atMs, overrideOutcome = null) {
 
   q(`UPDATE dives SET status = 'done', result = ? WHERE id = ?`, j({
     outcome, mined: minedAtCut, kept, salvageMult, kills, killsTotal,
-    lore: newLoreIds, at: Math.round(atMs), target: dive.target, mode: dive.mode,
+    lore: newLoreIds, artifactsFound, artifactsKept,
+    at: Math.round(atMs), target: dive.target, mode: dive.mode,
   }), dive.id);
   q(`UPDATE profiles SET stats = ?, abyssal_ready_at = ? WHERE user_id = ?`,
     j(stats), abyssalReadyAt ?? p.abyssal_ready_at, userId);
@@ -397,7 +536,8 @@ export function finalizeDive(userId, dive, atMs, overrideOutcome = null) {
 
   return {
     diveId: dive.id, outcome, mined: minedAtCut, kept, salvageMult, kills, killsTotal,
-    lore: newLoreIds, unlocked: unlocks.newly, achievements: ach.newly,
+    lore: newLoreIds, artifactsFound, artifactsKept,
+    unlocked: unlocks.newly, achievements: ach.newly,
   };
 }
 

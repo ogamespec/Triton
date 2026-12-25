@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   consumables        TEXT NOT NULL DEFAULT '[0,0,0,0]', -- dock stock: repair, cell, antidote, oxygen
   stats              TEXT NOT NULL DEFAULT '{}',    -- mined_total, kills{sp}, lore[ids], ...
   achievements       TEXT NOT NULL DEFAULT '{}',    -- {"id": unlocked_at}
+  artifacts          TEXT NOT NULL DEFAULT '[]',    -- owned ancient artifact ids
+  artifact_slots     TEXT NOT NULL DEFAULT '[]',    -- 5 shuttles × 3 slots; 0 = empty, id+1 = equipped
   abyssal_ready_at   INTEGER NOT NULL DEFAULT 0,    -- abyssal cooldown marker
   last_tick          INTEGER NOT NULL               -- last economy tick (ms epoch)
 );
@@ -114,3 +116,13 @@ export const pj = (s, fallback) => {
     return fallback;
   }
 };
+
+// In-place migration for databases created before the artifacts were added
+// (the live volume is intentionally preserved between releases).
+const profileColumns = new Set(db.prepare('PRAGMA table_info(profiles)').all().map((c) => c.name));
+if (!profileColumns.has('artifacts')) {
+  db.exec("ALTER TABLE profiles ADD COLUMN artifacts TEXT NOT NULL DEFAULT '[]'");
+}
+if (!profileColumns.has('artifact_slots')) {
+  db.exec("ALTER TABLE profiles ADD COLUMN artifact_slots TEXT NOT NULL DEFAULT '[]'");
+}

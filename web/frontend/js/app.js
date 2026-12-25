@@ -204,7 +204,7 @@ function renderFrame(force = false) {
   renderTopbar(s);
   if (s.dive) startDiveAnim(); else stopDiveAnim();
   if (app.tab === 'lobby' && (force || needRender('lobby', [s.tritium, s.station, s.events, s.online, s.maxTarget, s.dive?.id || 0, s.lastResult?.diveId]))) renderLobby(s);
-  if (app.tab === 'dock' && (force || needRender('dock', [s.tritium, s.station, s.buildings, s.shuttles, s.consumables]))) renderDock(s);
+  if (app.tab === 'dock' && (force || needRender('dock', [s.tritium, s.station, s.buildings, s.shuttles, s.consumables, s.artifacts]))) renderDock(s);
   if (app.tab === 'dive') renderDiveTab(s);
 }
 
@@ -265,6 +265,7 @@ function renderLobby(s) {
     <div class="stat-line"><span>Фауны уничтожено</span><span class="v">${fmt(s.stats.kills_total)}</span></div>
     <div class="stat-line"><span>Лучший сектор</span><span class="v">${s.stats.best_sector ? `0${s.stats.best_sector}`.slice(-2) : '—'}</span></div>
     <div class="stat-line"><span>Хроники И’Тарров</span><span class="v">${s.stats.loreCount} / ${app.meta.lore.length}</span></div>
+    <div class="stat-line"><span>Артефакты Древних</span><span class="v">${(s.artifacts || []).length} / ${app.meta.artifacts?.length || 32}</span></div>
     <div class="stat-line"><span>Достижения</span><span class="v">${fmt(s.stats.achScore)} очков</span></div>`;
 
   $('#lobby-online-count').textContent = `· ${s.online.count} в сети`;
@@ -370,6 +371,107 @@ function renderDock(s) {
   $$('.upg-building').forEach((b) => b.addEventListener('click', () => act('/api/building/upgrade', { id: b.dataset.id }, 'МОДЕРНИЗАЦИЯ')));
   $$('.upg-shuttle').forEach((b) => b.addEventListener('click', () => act('/api/shuttle/upgrade', { shuttle: app.dockShuttle, upgrade: b.dataset.u }, 'МОДЕРНИЗАЦИЯ')));
   $$('.buy-item').forEach((b) => b.addEventListener('click', () => act('/api/item/buy', { id: Number(b.dataset.id), qty: Number(b.dataset.qty) }, 'СКЛАД')));
+  renderArtifacts(s);
+}
+
+// ---------------------------------------------------------------------------
+// dock: ancient artifacts collection and the per-shuttle 3-slot loadout
+// ---------------------------------------------------------------------------
+function artifactEffectSummary(fx) {
+  if (!fx) return '';
+  const parts = [];
+  const flat = (v, label) => { if (v) parts.push(`${v > 0 ? '+' : ''}${v} ${label}`); };
+  flat(fx.hullMax, 'корпус');
+  flat(fx.oxygenMax, 'O₂');
+  flat(fx.harpoon, 'гарпун');
+  flat(fx.armor, 'броня');
+  flat(fx.scannerLevels, 'сканер');
+  flat(fx.nodeFlat, 'к залежи');
+  flat(fx.repairBonus, 'ремонт');
+  flat(fx.healOnKill, 'за убийство');
+  flat(fx.oxygenRefillBonus, 'O₂ баллона');
+  flat(fx.hazardResist, 'защита от опасностей');
+  flat(fx.acidResist, 'защита от кислоты');
+  flat(fx.oxygenLeakResist, 'защита утечек');
+  if (fx.durationPct) parts.push(`цикл ${Math.round(fx.durationPct * 100)}%`);
+  if (fx.damageTakenPct) parts.push(`входящий урон ${Math.round(fx.damageTakenPct * 100)}%`);
+  if (fx.tritiumPct) parts.push(`тритий +${Math.round(fx.tritiumPct * 100)}%`);
+  if (fx.critChance) parts.push(`крит +${Math.round(fx.critChance * 100)}%`);
+  if (fx.critEvery) parts.push(`крит каждый ${fx.critEvery}-й бой`);
+  if (fx.itemDropChance) parts.push(`дроп элиты +${Math.round(fx.itemDropChance * 100)}%`);
+  if (fx.startShield) parts.push(`щит ${fx.startShield} на ${fx.startShieldEvents} соб.`);
+  if (fx.regenEvery) parts.push(`регенерация каждые ${fx.regenEvery} соб.`);
+  return parts.join(' · ');
+}
+
+function renderArtifacts(s) {
+  const defs = app.meta.artifacts || [];
+  const sh = s.shuttles[app.dockShuttle] || s.shuttles[0];
+  const owned = new Set(s.artifacts || []);
+  const slots = sh.artifactSlots || [0, 0, 0];
+  $('#artifact-progress').textContent = `· СОБРАНО ${owned.size} / ${defs.length}`;
+  const effectLine = artifactEffectSummary(sh.artifactEffects);
+  $('#artifact-current').innerHTML = `Челнок <b style="color:${sh.accent}">${esc(sh.name)}</b> ·
+    слотов занято ${slots.filter((v) => v > 0).length} / ${app.meta.artifactSlots || 3}
+    ${effectLine ? `<span class="dim"> · ${esc(effectLine)}</span>` : '<span class="dim"> · артефакты не экипированы</span>'}`;
+
+  const slotHtml = [0, 1, 2].map((slot) => {
+    const stored = slots[slot] || 0;
+    const def = stored > 0 ? defs[stored - 1] : null;
+    if (!def) {
+      return `<div class="artifact-slot empty"><span class="artifact-slot-num">СЛОТ ${slot + 1}</span>
+        <span class="dim">ПУСТО</span></div>`;
+    }
+    const spr = spriteCanvas(`artifact${def.id}`, 2);
+    return `<button class="artifact-slot filled" data-art-slot="${slot}" style="--art-color:${def.color}"
+      title="Снять артефакт">
+      <span class="artifact-slot-num">СЛОТ ${slot + 1}</span>
+      ${spr ? `<img class="artifact-sprite" src="${spr.toDataURL()}" alt="">` : ''}
+      <span class="artifact-slot-name">${esc(def.name)}</span>
+      <span class="artifact-slot-hint dim">нажмите, чтобы снять</span>
+    </button>`;
+  }).join('');
+  $('#artifact-slots').innerHTML = slotHtml;
+
+  $('#artifact-grid').innerHTML = defs.map((def) => {
+    const has = owned.has(def.id);
+    const slot = slots.indexOf(def.id + 1);
+    const equipped = slot >= 0;
+    const spr = spriteCanvas(`artifact${def.id}`, 2);
+    const img = spr ? `<img class="artifact-sprite" src="${spr.toDataURL()}" alt="">` : '';
+    return `<button class="artifact-card ${has ? 'owned' : 'locked'} ${equipped ? 'equipped' : ''}"
+      data-artifact="${def.id}" style="--art-color:${def.color}" ${has ? '' : 'disabled'}>
+      <span class="artifact-card-top">${img}
+        <span class="artifact-name">${has ? esc(def.name) : 'НЕ НАЙДЕН'}</span>
+      </span>
+      <span class="artifact-desc">${has ? esc(def.desc) : 'Боссы и элитная фауна иногда оставляют их после себя; осколки встречаются в пещерах и ковчегах.'}</span>
+      <span class="artifact-state">${equipped ? `СЛОТ ${slot + 1} · СНЯТЬ` : (has ? 'НАДЕТЬ' : '')}</span>
+    </button>`;
+  }).join('');
+
+  $$('#artifact-slots .artifact-slot.filled').forEach((el) => el.addEventListener('click', () => {
+    artifactAction('/api/artifact/unequip', { shuttle: app.dockShuttle, slot: Number(el.dataset.artSlot) });
+  }));
+  $$('#artifact-grid .artifact-card').forEach((el) => el.addEventListener('click', () => {
+    const id = Number(el.dataset.artifact);
+    const nowSlots = (s.shuttles[app.dockShuttle]?.artifactSlots) || [];
+    if (nowSlots.includes(id + 1)) artifactAction('/api/artifact/unequip', { shuttle: app.dockShuttle, artifact: id });
+    else artifactAction('/api/artifact/equip', { shuttle: app.dockShuttle, artifact: id });
+  }));
+}
+
+async function artifactAction(path, body) {
+  try {
+    const r = await api(path, body);
+    const def = app.meta.artifacts?.[r.artifact];
+    const sh = app.state.shuttles[r.shuttle];
+    await refreshState();
+    renderFrame(true);
+    if (r.equipped) toast('АРТЕФАКТ', `${def?.name || 'Артефакт'} экипирован на «${sh?.name || 'челнок'}» (слот ${r.slot + 1}).`);
+    else if (def) toast('АРТЕФАКТ', `${def.name} снят с «${sh?.name || 'челнок'}».`);
+  } catch (err) {
+    toast('АРТЕФАКТЫ ДРЕВНИХ', err.message);
+  }
 }
 
 async function act(path, body, head) {
@@ -452,7 +554,8 @@ function renderDiveTab(s, force = false) {
     const sh = s.shuttles[app.launcher.shuttle];
     const mode = app.launcher.abyssal ? 'АБИССАЛЬ' : `СЕКТОР ${String(app.launcher.target).padStart(2, '0')}`;
     const speed = sh?.unlocked ? (sh.id === 1 ? 0.9 : 1) : 1;
-    const minutes = (app.launcher.abyssal ? 60 : 20 + 12 * app.launcher.target) * speed / (app.meta.timeScale || 1);
+    const minutes = (app.launcher.abyssal ? 60 : 20 + 12 * app.launcher.target) * speed *
+      (sh?.preview?.durationMult || 1) / (app.meta.timeScale || 1);
     $('#launcher-summary').innerHTML = `Маршрут: <b>${mode}</b> на «${esc(sh?.name || '')}» · расчётное время: ~${hhmm(minutes * 60000)} ·
       исход (успех / аварийное всплытие / гибель) определится по ходу погружения.`;
     $('#btn-launch-go').disabled = !(sh?.unlocked);
@@ -551,7 +654,7 @@ function renderDiveActive(s) {
 }
 
 function logIcon(k) {
-  return { log: '…', tritium: '◆', enemy: '✖', kill: '†', boss: '☠', hazard: '⚠', oxygen: 'O₂', item: '✚', lore: '▣', status: '!', death: '☠', surface: '▲' }[k] || '·';
+  return { log: '…', tritium: '◆', enemy: '✖', kill: '†', boss: '☠', hazard: '⚠', oxygen: 'O₂', item: '✚', lore: '▣', artifact: '✦', status: '!', death: '☠', surface: '▲' }[k] || '·';
 }
 
 // ---------------------------------------------------------------------------
@@ -578,6 +681,14 @@ function showReport(r) {
     ? `Достижения: ${(r.achievements || []).map((id) => app.meta.achievements.find((a) => a.id === id)?.name || id).join(', ')}.`
     : '';
   const unlockHtml = (r.unlocked || []).length ? `Открыты корпуса: ${(r.unlocked || []).join(', ')}.` : '';
+  const artFound = r.artifactsFound || [];
+  const artKept = r.artifactsKept || [];
+  const artName = (id) => app.meta.artifacts?.[id]?.name || `артефакт #${id}`;
+  const artifactHtml = artFound.length
+    ? (artKept.length
+      ? `<div class="small mt" style="color:var(--amber)">Артефакты Древних в коллекцию: ${artFound.map(artName).map(esc).join(', ')}.</div>`
+      : `<div class="small mt" style="color:var(--crimson)">Найденные артефакты потеряны: ${artFound.map(artName).map(esc).join(', ')}.</div>`)
+    : '';
   showModal(`
     <div class="report-title" style="color:${style}">${title}</div>
     <div class="dim small mb">${r.mode === 'abyssal' ? 'АБИССАЛЬ' : 'СЕКТОР ' + String(r.target).padStart(2, '0')} // бортовой отчёт</div>
@@ -586,6 +697,7 @@ function showReport(r) {
     <div class="stat-line"><span>Фауна уничтожена</span><span class="v">${fmt(r.killsTotal)}</span></div>
     ${killsHtml}
     ${loreHtml ? `<div class="small mt" style="color:var(--magenta)">${loreHtml}</div>` : ''}
+    ${artifactHtml}
     ${achHtml ? `<div class="small mt" style="color:var(--amber)">${achHtml}</div>` : ''}
     ${unlockHtml ? `<div class="small mt" style="color:var(--green)">${unlockHtml}</div>` : ''}
     <div class="row gap mt"><button class="btn primary" onclick="document.getElementById('modal').classList.add('hidden')">ПРИНЯТЬ</button></div>
