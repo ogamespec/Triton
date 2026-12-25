@@ -1175,3 +1175,51 @@ E — ДЕЙСТВИЕ · 1–4 — МОДУЛИ · SPACE — ЖДАТЬ	E — I
  Найденные артефакты потеряны: %d.	 Found artifacts lost: %d.	 Gefundene Artefakte verloren: %d.	 Табылған артефакттар жоғалды: %d.	 已找到的神器丢失：%d。
 Артефакт древних: %s. Вынесите его наверх, чтобы сохранить.	Ancient artifact: %s. Surface to keep it.	Artefakt der Alten: %s. Tauchen Sie auf, um es zu behalten.	Ежелгі артефакт: %s. Сақтау үшін жоғары көтеріліңіз.	远古神器：%s。上浮后才能保留。
 Найден древний артефакт: %s. Он попадёт в коллекцию после успешного всплытия.	Ancient artifact found: %s. It will join the collection after a successful extraction.	Uraltes Artefakt gefunden: %s. Es kommt nach erfolgreichem Auftauchen in die Sammlung.	Ежелгі артефакт табылды: %s. Ол сәтті жоғары көтерілгеннен кейін коллекцияға қосылады.	发现远古神器：%s。成功上浮后才会加入收藏。
+Первый вдох	First Breath	Erster Atemzug	Алғашқы тыныс	第一次呼吸
+Завершить первый заплыв	Complete your first dive	Schließe deinen ersten Tauchgang ab	Алғашқы сүңгуді аяқтаңыз	完成第一次下潜
+Тритиевая лихорадка	Tritium Fever	Tritiumfieber	Тритий қызбасы	氚热
+Собрать 1 000 трития за всё время	Collect 1,000 tritium in total	Sammle insgesamt 1.000 Tritium	Барлық уақытта 1 000 тритий жинаңыз	累计收集 1,000 氚
+Промышленник	Industrialist	Industrieller	Өнеркәсіпші	实业家
+Собрать 25 000 трития за всё время	Collect 25,000 tritium in total	Sammle insgesamt 25.000 Tritium	Барлық уақытта 25 000 тритий жинаңыз	累计收集 25,000 氚
+Охотник	Hunter	Jäger	Аңшы	猎手
+Уничтожить 100 особей фауны	Destroy 100 fauna specimens	Zerstöre 100 Fauna-Exemplare	100 фауна дарасын жойыңыз	消灭 100 只生物
+Гроза глубин	Terror of the Deep	Schrecken der Tiefe	Тереңдік қаһарманы	深渊之怒
+Уничтожить 1 000 особей фауны	Destroy 1,000 fauna specimens	Zerstöre 1.000 Fauna-Exemplare	1 000 фауна дарасын жойыңыз	消灭 1,000 只生物
+Молчание шёпота	Silence of the Whisper	Flüstern verstummt	Сыбырдың үнсіздігі	低语沉寂
+Уничтожить Шепчущую скорпену	Destroy a Whispering Scorpionfish	Zerstöre einen Flüsternden Skorpionfisch	Сыбырлағыш скорпенаны жойыңыз	消灭一只低语鲉
+Страж пал	The Warden Falls	Der Wächter fällt	Қорғаушы құлады	守卫陨落
+Уничтожить Стража руин	Destroy a Ruin Warden	Zerstöre einen Ruinenwächter	Қиранды қорғаушысын жойыңыз	消灭一个遗迹守卫
+Взлом хранителя	Keeper Breach	Hüter geknackt	Сақтаушыны бұзу	看守破解
+Уничтожить Криптохранителя	Destroy a Cryptokeeper	Zerstöre einen Kryptohüter	Криптосақтаушыны жойыңыз	消灭一个密码看守者
+Уничтожить Пожирателя Глубин	Destroy the Abyss Devourer	Zerstöre den Tiefenverschlinger	Тұңғиық жұтқыншағын жойыңыз	消灭深渊吞噬者
+Хозяин равнины	Lord of the Plain	Herr der Ebene	Жазық иесі	平原之主
+Уничтожить Абиссального Червя	Destroy the Abyssal Maw	Zerstöre den Abyssal-Maw	Абиссалдық құртты жойыңыз	消灭深渊巨虫
+Успешно завершить заплыв в Сектор 09	Successfully complete a dive in Sector 09	Schließe einen Tauchgang in Sektor 09 erfolgreich ab	09-сектордағы сүңгуді сәтті аяқтаңыз	成功完成 09 扇区的下潜
+Из пустоши	Back from the Wastes	Zurück aus der Ödnis	Қаңырақтан оралу	自荒原归来
+Живым вернуться из Абиссали	Return alive from the Abyssal	Kehre lebend aus dem Abyssal zurück	Абиссальдан тірі оралыңыз	活着从深渊返回
+Каллисто-II держится	Callisto-II Holds	Callisto-II hält durch	Каллисто-II төтеп тұр	卡利斯托-II 屹立不倒
+Восстановить станцию до 100% целостности	Restore station integrity to 100%	Stelle die Stationsintegrität auf 100% wieder her	Станция тұтастығын 100%-ға дейін қалпына келтіріңіз	将空间站完整度恢复至 100%
+Архивариус	Archivist	Archivar	Мұрағатшы	档案管理员
+Открыть 8 хроник И’Тарров	Unlock 8 I'Tarr chronicles	Schalte 8 Chroniken der I'Tarr frei	И'Таррлардың 8 шежіресін ашыңыз	解锁 8 篇伊塔尔编年史
+Вся правда	The Whole Truth	Die ganze Wahrheit	Бүкіл шындық	全部真相
+Открыть все 16 хроник И’Тарров	Unlock all 16 I'Tarr chronicles	Schalte alle 16 Chroniken der I'Tarr frei	И'Таррлардың барлық 16 шежіресін ашыңыз	解锁全部 16 篇伊塔尔编年史
+Коллекционер корпусов	Hull Collector	Hüllensammler	Корпустар жинаушысы	机体收藏家
+Открыть все пять челноков	Unlock all five shuttles	Schalte alle fünf Shuttles frei	Барлық бес шаттлды ашыңыз	解锁全部五艘潜航器
+Эхо Древних	Echo of the Ancients	Echo der Alten	Ежелгілердің жаңғырығы	远古回声
+Найти первый древний артефакт	Find your first ancient artifact	Finde dein erstes uraltes Artefakt	Алғашқы ежелгі артефактіні табыңыз	找到第一件远古神器
+Собиратель реликвий	Relic Collector	Reliquiensammler	Жәдігерлер жинаушысы	圣物收藏家
+Собрать 8 древних артефактов	Collect 8 ancient artifacts	Sammle 8 uralte Artefakte	8 ежелгі артефакт жинаңыз	收集 8 件远古神器
+Хранитель наследия	Keeper of the Legacy	Hüter des Erbes	Мұра сақтаушысы	遗产守护者
+Собрать 16 древних артефактов	Collect 16 ancient artifacts	Sammle 16 uralte Artefakte	16 ежелгі артефакт жинаңыз	收集 16 件远古神器
+Наследие И’Тарров	Legacy of the I'Tarr	Erbe der I'Tarr	И'Таррлар мұрасы	伊塔尔遗产
+Собрать все 32 древних артефакта	Collect all 32 ancient artifacts	Sammle alle 32 uralten Artefakte	Барлық 32 ежелгі артефактіні жинаңыз	收集全部 32 件远古神器
+Три в контуре	Three in the Circuit	Drei im Kreislauf	Тізбектегі үшеу	三器回路
+Экипировать три артефакта на один челнок	Equip three artifacts on one shuttle	Rüste drei Artefakte an einem Shuttle aus	Бір шаттлға үш артефакт жабдықтаңыз	为一艘潜航器装备三件神器
+ДОСТИЖЕНИЯ  %d/%d	ACHIEVEMENTS  %d/%d	ERFOLGE  %d/%d	ЖЕТІСТІКТЕР  %d/%d	成就  %d/%d
+НАГРАДА: +%d ОЧКОВ	REWARD: +%d POINTS	BELOHNUNG: +%d PUNKTE	МАРАПАТ: +%d ҰПАЙ	奖励：+%d 分
+ДОСТИЖЕНИЕ ПОЛУЧЕНО	ACHIEVEMENT UNLOCKED	ERFOLG FREIGESCHALTET	ЖЕТІСТІК АШЫЛДЫ	成就已解锁
+ДОСТИЖЕНИЕ НЕ ПОЛУЧЕНО	ACHIEVEMENT LOCKED	ERFOLG GESPERRT	ЖЕТІСТІК АШЫЛМАҒАН	成就未解锁
+ОБЩИЙ ПРОГРЕСС	TOTAL PROGRESS	GESAMTFORTSCHRITT	ЖАЛПЫ ПРОГРЕСС	总进度
+%d / %d · %d ОЧКОВ	%d / %d · %d POINTS	%d / %d · %d PUNKTE	%d / %d · %d ҰПАЙ	%d / %d · %d 分
+ЗАПИСЬ ДОСТИЖЕНИЯ %02d / %d	ACHIEVEMENT ENTRY %02d / %d	ERFOLGSEINTRAG %02d / %d	ЖЕТІСТІК ЖАЗБАСЫ %02d / %d	成就记录 %02d / %d
+ДОСТИЖЕНИЕ: %s (+%d)	ACHIEVEMENT: %s (+%d)	ERFOLG: %s (+%d)	ЖЕТІСТІК: %s (+%d)	成就：%s（+%d）

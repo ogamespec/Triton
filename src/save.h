@@ -1,5 +1,6 @@
 #pragma once
 
+#include "achievements.h"
 #include "artifacts.h"
 #include "core.h"
 #include "data.h"
@@ -23,6 +24,12 @@ struct Profile {
     // per shuttle. Slot values are 0 (empty) or artifact id + 1.
     std::array<bool, ARTIFACT_COUNT> artifacts{};
     std::array<std::array<int, ARTIFACT_SLOTS>, SHUTTLE_COUNT> artifactSlots{};
+    // Archive achievements and the cumulative statistics behind them. Old
+    // profiles without these fields start with an empty achievement archive.
+    std::array<bool, ACH_COUNT> achievements{};
+    std::array<int, E_COUNT> speciesKills{};
+    int bestClearedSector = 0;
+    bool abyssalSurvived = false;
     int runs = 0;
     int deaths = 0;
     int wins = 0;

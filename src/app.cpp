@@ -52,6 +52,19 @@ int dirFromScancode(int sc, int& dx, int& dy) {
     }
 }
 
+bool screenShowsHubToast(Screen screen) {
+    switch (screen) {
+        case Screen::Shuttle:
+        case Screen::Hub:
+        case Screen::Armory:
+        case Screen::Artifacts:
+        case Screen::Contracts:
+            return true;
+        default:
+            return false;
+    }
+}
+
 }  // namespace
 
 App::App() = default;
@@ -160,6 +173,12 @@ bool App::init(int argc, char** argv) {
     if (options_.richProfile) {
         applyRichProfile();
         dbgLog(DebugLevel::Info, "profile: --rich demo progress applied");
+    }
+    {
+        // Backfill achievements for profiles created before the archive had
+        // this tab: conditions based on existing lore/stats unlock on first run.
+        const auto newly = updateAchievements(profile_);
+        if (!newly.empty() && !options_.noSave) saveProfile(profile_, savePath_);
     }
 
     if (options_.shots) {
@@ -667,10 +686,14 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
             break;
         }
         case Screen::Archive: {
-            int count = archiveTab_ == 0 ? static_cast<int>(loreDefs().size()) : static_cast<int>(enemyDefs().size());
+            const int count = archiveTab_ == 0 ? static_cast<int>(loreDefs().size())
+                             : archiveTab_ == 1 ? static_cast<int>(enemyDefs().size())
+                                                : ACH_COUNT;
             if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE) dispatchAction(ACT_ARCHIVE_BACK);
             else if (sc == SDL_SCANCODE_TAB)
-                dispatchAction(archiveTab_ == 0 ? ACT_ARCHIVE_TAB_BESTIARY : ACT_ARCHIVE_TAB_LORE);
+                dispatchAction(archiveTab_ == 0 ? ACT_ARCHIVE_TAB_BESTIARY
+                                                 : archiveTab_ == 1 ? ACT_ARCHIVE_TAB_ACHIEVEMENTS
+                                                                    : ACT_ARCHIVE_TAB_LORE);
             else if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) {
                 archiveSelected_ = (archiveSelected_ + count - 1) % count;
                 audio_.play(Sfx::UiMove);
@@ -685,6 +708,7 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
                 audio_.play(Sfx::UiMove);
             } else if (sc == SDL_SCANCODE_1) dispatchAction(ACT_ARCHIVE_TAB_LORE);
             else if (sc == SDL_SCANCODE_2) dispatchAction(ACT_ARCHIVE_TAB_BESTIARY);
+            else if (sc == SDL_SCANCODE_3) dispatchAction(ACT_ARCHIVE_TAB_ACHIEVEMENTS);
             break;
         }
         case Screen::Help: {
@@ -1083,6 +1107,21 @@ void App::setHubToast(const std::string& text, Color color) {
     hubToastTime_ = 2.6f;
 }
 
+void App::announceAchievements(const std::vector<int>& ids) {
+    const auto& defs = achievementDefs();
+    for (int id : ids) {
+        if (id < 0 || id >= static_cast<int>(defs.size())) continue;
+        const AchievementDef& def = defs[static_cast<size_t>(id)];
+        achievementToastQueue_.push_back(fmt("ДОСТИЖЕНИЕ: %s (+%d)", def.name.c_str(), def.score));
+    }
+}
+
+void App::showNextAchievementToast() {
+    if (achievementToastQueue_.empty() || !screenShowsHubToast(screen_)) return;
+    setHubToast(achievementToastQueue_.front(), pal::Green);
+    achievementToastQueue_.pop_front();
+}
+
 void App::applyLanguage(Lang lang, bool save) {
     int index = static_cast<int>(lang);
     if (index < 0 || index >= LANG_COUNT) lang = Lang::Russian;
@@ -1123,6 +1162,7 @@ void App::repairStation() {
     const int cost = points * STATION_REPAIR_COST;
     profile_.bank -= cost;
     profile_.stationIntegrity = integrity + points;
+    announceAchievements(updateAchievements(profile_));
     if (!options_.noSave) saveProfile(profile_, savePath_);
     audio_.play(Sfx::Confirm, 0.9f);
     setHubToast(fmt("Ремонт станции: +%d%% → %d%%, списано %d трития.", points, profile_.stationIntegrity, cost),
@@ -1221,6 +1261,11 @@ void App::openArchive(Screen from) {
     archiveTab_ = 0;
     archiveSelected_ = 0;
     setScreen(Screen::Archive);
+    const auto newly = updateAchievements(profile_);
+    if (!newly.empty()) {
+        announceAchievements(newly);
+        if (!options_.noSave) saveProfile(profile_, savePath_);
+    }
     updateAudioMode();
 }
 
@@ -1236,6 +1281,7 @@ void App::closeOverlay() {
 
 void App::applyRichProfile() {
     profile_ = Profile{};
+    achievementToastQueue_.clear();
     profile_.language = languageCode(language_);
     profile_.bank = 165;
     profile_.stationIntegrity = 43;
@@ -1255,6 +1301,7 @@ void App::applyRichProfile() {
     profile_.totalExtracted = 388;
     profile_.endingsMask = 1;
     profile_.lastShuttle = 0;
+    updateAchievements(profile_);
 }
 
 bool App::endingAvailable(int endingIdx) const {
@@ -1686,6 +1733,7 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
                       wear, STATION_REPAIR_COST);
         finishSfx = Sfx::Death;
         profile_ = Profile{};
+        achievementToastQueue_.clear();
         profile_.language = languageCode(language_);
         // The abyssal plain is part of the lost expedition's records: the map
         // burns with everything else.
@@ -1717,9 +1765,14 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
             // Only a successful extraction carries the run's artifacts home.
             commitPendingArtifacts(profile_, game.artifactsFound);
             if (foundArtifacts > 0) sd.note += fmt(" Артефакты в коллекцию: %d.", foundArtifacts);
+            if (game.isAbyssal()) profile_.abyssalSurvived = true;
         } else if (foundArtifacts > 0) {
             sd.note += fmt(" Найденные артефакты потеряны: %d.", foundArtifacts);
         }
+        if (game.mode == GameMode::Campaign && kind != SummaryKind::Death && kind != SummaryKind::Ascent) {
+            profile_.bestClearedSector = std::max(profile_.bestClearedSector, sd.sector);
+        }
+        announceAchievements(updateAchievements(profile_));
     }
     summary_ = sd;
     game.inRun = false;
@@ -1841,6 +1894,7 @@ void App::dispatchAction(int action) {
             if (slots[static_cast<size_t>(slot)] == stored) {
                 slots[static_cast<size_t>(slot)] = 0;
                 sanitizeArtifactLoadout(profile_);
+                announceAchievements(updateAchievements(profile_));
                 if (!options_.noSave) saveProfile(profile_, savePath_);
                 audio_.play(Sfx::UiClick, 0.7f);
                 setHubToast(fmt("%s снят с «%s».", artifactDefs()[static_cast<size_t>(id)].name.c_str(),
@@ -1852,6 +1906,7 @@ void App::dispatchAction(int action) {
         for (int slot = 0; slot < ARTIFACT_SLOTS; ++slot) {
             if (slots[static_cast<size_t>(slot)] == 0) {
                 slots[static_cast<size_t>(slot)] = stored;
+                announceAchievements(updateAchievements(profile_));
                 if (!options_.noSave) saveProfile(profile_, savePath_);
                 audio_.play(Sfx::Confirm, 0.9f);
                 setHubToast(fmt("%s экипирован на «%s» (слот %d).",
@@ -1874,6 +1929,7 @@ void App::dispatchAction(int action) {
         if (stored <= 0) return;
         stored = 0;
         sanitizeArtifactLoadout(profile_);
+        announceAchievements(updateAchievements(profile_));
         if (!options_.noSave) saveProfile(profile_, savePath_);
         audio_.play(Sfx::UiClick, 0.7f);
         setHubToast(fmt("Слот %d освобождён.", slot + 1), pal::Cyan);
@@ -1917,9 +1973,20 @@ void App::dispatchAction(int action) {
     // actions >= 80 (help, pause, map, choices, summary) must fall through to the switch below.
     if (action >= ACT_ARCHIVE_ENTRY && action < ACT_ARCHIVE_ENTRY + E_COUNT) {
         if (screen_ != Screen::Archive) return;
-        int count = archiveTab_ == 0 ? static_cast<int>(loreDefs().size()) : static_cast<int>(enemyDefs().size());
+        int count = archiveTab_ == 0 ? static_cast<int>(loreDefs().size())
+                  : archiveTab_ == 1 ? static_cast<int>(enemyDefs().size())
+                                     : 0;
         int idx = action - ACT_ARCHIVE_ENTRY;
         if (idx >= 0 && idx < count) {
+            archiveSelected_ = idx;
+            audio_.play(Sfx::UiMove);
+        }
+        return;
+    }
+    if (action >= ACT_ARCHIVE_ACHIEVEMENT && action < ACT_ARCHIVE_ACHIEVEMENT + ACH_COUNT) {
+        if (screen_ != Screen::Archive || archiveTab_ != 2) return;
+        const int idx = action - ACT_ARCHIVE_ACHIEVEMENT;
+        if (idx >= 0 && idx < ACH_COUNT) {
             archiveSelected_ = idx;
             audio_.play(Sfx::UiMove);
         }
@@ -2139,6 +2206,13 @@ void App::dispatchAction(int action) {
                 audio_.play(Sfx::UiClick, 0.7f);
             }
             break;
+        case ACT_ARCHIVE_TAB_ACHIEVEMENTS:
+            if (screen_ == Screen::Archive) {
+                archiveTab_ = 2;
+                archiveSelected_ = 0;
+                audio_.play(Sfx::UiClick, 0.7f);
+            }
+            break;
         case ACT_HELP_BACK:
             if (screen_ == Screen::Help) {
                 audio_.play(Sfx::UiClick);
@@ -2250,6 +2324,7 @@ void App::dispatchAction(int action) {
                 shuttleReturn_ = Screen::Hub;
                 turretPlacement_ = -1;
                 setScreen(summary_.kind == SummaryKind::StationLost ? Screen::Menu : Screen::Hub);
+                if (screen_ == Screen::Hub) showNextAchievementToast();
             }
             break;
         default:
@@ -2311,6 +2386,7 @@ void App::update() {
     time_ += dt;
     if (diveAnimActive_) updateDiveAnim(dt);
     if (hubToastTime_ > 0.0f) hubToastTime_ = std::max(0.0f, hubToastTime_ - dt);
+    if (hubToastTime_ <= 0.0f) showNextAchievementToast();
     if (screen_ == Screen::Play && game.level.w > 0) {
         game.update(dt);
         const uint64_t bannerKey =

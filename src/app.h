@@ -1,5 +1,6 @@
 #pragma once
 
+#include "achievements.h"
 #include "audio.h"
 #include "core.h"
 #include "data.h"
@@ -81,7 +82,9 @@ enum Action : int {
     ACT_ARCHIVE_BACK = 50,
     ACT_ARCHIVE_TAB_LORE,
     ACT_ARCHIVE_TAB_BESTIARY,
+    ACT_ARCHIVE_TAB_ACHIEVEMENTS,
     ACT_ARCHIVE_ENTRY = 60,  // + entry
+    ACT_ARCHIVE_ACHIEVEMENT = 170,  // + achievement index
 
     ACT_HELP_BACK = 80,
     ACT_PLAY_ABILITY = 84,
@@ -122,6 +125,8 @@ static_assert(ACT_HUB_SHUTTLE + SHUTTLE_COUNT <= ACT_HUB_UPGRADE, "Action range 
 static_assert(ACT_HUB_UPGRADE + U_COUNT <= ACT_ARCHIVE_BACK, "Action range collision: hub upgrade");
 static_assert(ACT_HUB_ARMORY < ACT_ARCHIVE_BACK, "Action range collision: hub armory");
 static_assert(ACT_ARCHIVE_ENTRY + E_COUNT <= ACT_HELP_BACK, "Action range collision: archive entries");
+static_assert(ACT_ARCHIVE_ACHIEVEMENT + ACH_COUNT <= ACT_CONTRACTS_PREV,
+              "Action range collision: archive achievements");
 static_assert(ACT_CHOICE + 3 <= ACT_CHOICE_CANCEL, "Action range collision: ending choice");
 static_assert(ACT_ARMORY_SHUTTLE + SHUTTLE_COUNT <= ACT_CONTRACTS_PREV, "Action range collision: armory shuttle");
 static_assert(ACT_ARMORY_BUY + ITEM_COUNT <= ACT_ARMORY_SHUTTLE, "Action range collision: armory buy");
@@ -224,6 +229,9 @@ public:
     float hubToastTime_ = 0.0f;
     std::string hubToast_;
     Color hubToastColor_ = pal::CyanBright;
+    // Unlock messages wait for the current dock toast to finish so they never
+    // hide a purchase/repair confirmation. update() advances the queue.
+    std::deque<std::string> achievementToastQueue_;
     float playBannerTime_ = 0.0f;
     std::string playBannerText_;
     Color playBannerColor_ = pal::CyanBright;
@@ -311,6 +319,8 @@ public:
     float clampedCameraX() const;
     float clampedCameraY() const;
     void setHubToast(const std::string& text, Color color = pal::CyanBright);
+    void announceAchievements(const std::vector<int>& ids);
+    void showNextAchievementToast();
     void repairStation();
     void openAbyssal(Screen from);  // «АБИССАЛЬ» briefing from the event board
     void doMove(int dx, int dy);

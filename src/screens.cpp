@@ -1449,33 +1449,57 @@ void App::drawArchive() {
 
     int loreCount = loreUnlockedCount(profile_);
     int bestCount = bestiaryCount(profile_);
+    int achCount = achievementUnlockedCount(profile_);
     gfx_.button(Rect{48, 134, 320, 38}, fmt("ХРОНИКИ И'ТАРРОВ  %d/16", loreCount), ACT_ARCHIVE_TAB_LORE,
                 ButtonStyle::Small, true, 22, archiveTab_ == 0);
     gfx_.button(Rect{380, 134, 300, 38}, fmt("БЕСТИАРИЙ  %d/%d", bestCount, E_COUNT), ACT_ARCHIVE_TAB_BESTIARY,
                 ButtonStyle::Small, true, 22, archiveTab_ == 1);
+    gfx_.button(Rect{692, 134, 410, 38}, fmt("ДОСТИЖЕНИЯ  %d/%d", achCount, ACH_COUNT),
+                ACT_ARCHIVE_TAB_ACHIEVEMENTS, ButtonStyle::Small, true, 22, archiveTab_ == 2);
     gfx_.button(Rect{1114, 134, 118, 38}, "НАЗАД", ACT_ARCHIVE_BACK, ButtonStyle::Ghost, true, 18);
 
-    const int count = archiveTab_ == 0 ? static_cast<int>(loreDefs().size()) : static_cast<int>(enemyDefs().size());
+    if (archiveTab_ < 0 || archiveTab_ > 2) archiveTab_ = 0;
+    const auto& adefs = achievementDefs();
+    const int count = archiveTab_ == 0 ? static_cast<int>(loreDefs().size())
+                      : archiveTab_ == 1 ? static_cast<int>(enemyDefs().size())
+                                         : static_cast<int>(adefs.size());
     archiveSelected_ = clampInt(archiveSelected_, 0, std::max(0, count - 1));
+    const bool compact = archiveTab_ == 2;
 
     Rect list{48, 184, 404, 502};
     gfx_.panel(list, rgba(4, 15, 23, 232), pal::Border, true);
+    const float rowTop = compact ? 190.0f : 196.0f;
+    const float rowStride = compact ? 22.0f : 26.0f;
+    const float rowHeight = compact ? 22.0f : 24.0f;
     for (int i = 0; i < count; ++i) {
-        Rect row{56, 196 + i * 26.0f, 388, 24};
+        Rect row{56, rowTop + i * rowStride, 388, rowHeight};
         bool sel = (i == archiveSelected_);
         bool hover = gfx_.mouseIn(row);
-        bool unlocked = archiveTab_ == 0 ? profile_.lore[static_cast<size_t>(i)]
-                                         : profile_.bestiary[static_cast<size_t>(i)];
+        bool unlocked = archiveTab_ == 0   ? profile_.lore[static_cast<size_t>(i)]
+                        : archiveTab_ == 1 ? profile_.bestiary[static_cast<size_t>(i)]
+                                           : profile_.achievements[static_cast<size_t>(i)];
         if (sel) gfx_.fillRect(row, rgba(17, 73, 82, 235));
         else if (hover) gfx_.fillRect(row, pal::PanelHi);
         if (sel) gfx_.fillRect(Rect{row.x, row.y, 3, row.h}, pal::CyanBright);
         Color col = !unlocked ? pal::TextMuted : (sel ? pal::White : (hover ? pal::CyanBright : pal::Text));
-        gfx_.text(FontId::Pixel, 19, row.x + 8, row.y + 2, sel ? pal::Cyan : pal::TextMuted, fmt("%02d", i + 1));
+        Color numCol = sel ? pal::Cyan : (archiveTab_ == 2 && unlocked ? pal::Green : pal::TextMuted);
+        gfx_.text(FontId::Pixel, compact ? 17 : 19, row.x + 8, row.y + (compact ? 3 : 2), numCol,
+                  fmt("%02d", i + 1));
         std::string label;
         if (archiveTab_ == 0) label = unlocked ? loreDefs()[static_cast<size_t>(i)].title : "ФРАГМЕНТ НЕ РАСШИФРОВАН";
-        else label = unlocked ? enemyDefs()[static_cast<size_t>(i)].name : "ОРГАНИЗМ НЕ ОБНАРУЖЕН";
-        gfx_.text(FontId::Pixel, 20, row.x + 40, row.y + 1, col, label);
-        gfx_.hitRegion(row, ACT_ARCHIVE_ENTRY + i, true);
+        else if (archiveTab_ == 1) label = unlocked ? enemyDefs()[static_cast<size_t>(i)].name : "ОРГАНИЗМ НЕ ОБНАРУЖЕН";
+        else label = adefs[static_cast<size_t>(i)].name;
+        if (compact) {
+            int fontSize = 18;
+            while (fontSize > 13 && gfx_.textWidth(FontId::Pixel, fontSize, label) > 278.0f) --fontSize;
+            gfx_.text(FontId::Pixel, fontSize, row.x + 40, row.y + 2, col, label);
+            gfx_.text(FontId::Pixel, 15, row.right() - 8, row.y + 3,
+                      unlocked ? pal::Amber : pal::TextMuted, fmt("+%d", adefs[static_cast<size_t>(i)].score),
+                      TextAlign::Right);
+        } else {
+            gfx_.text(FontId::Pixel, 20, row.x + 40, row.y + 1, col, label);
+        }
+        gfx_.hitRegion(row, compact ? ACT_ARCHIVE_ACHIEVEMENT + i : ACT_ARCHIVE_ENTRY + i, true);
     }
 
     Rect detail{464, 184, 768, 502};
@@ -1504,7 +1528,7 @@ void App::drawArchive() {
                              "секторов Тритона и активируйте его.",
                              6.0f, false, TextAlign::Center);
         }
-    } else {
+    } else if (archiveTab_ == 1) {
         const EnemyDef& ed = enemyDefs()[static_cast<size_t>(archiveSelected_)];
         if (profile_.bestiary[static_cast<size_t>(archiveSelected_)]) {
             gfx_.text(FontId::Bold, 32, dx, detail.y + 20, pal::CyanBright, ed.name, TextAlign::Left, true);
@@ -1536,6 +1560,53 @@ void App::drawArchive() {
                              "Встретьте это существо в глубинах Тритона, и бестиарий пополнится его досье.",
                              6.0f, false, TextAlign::Center);
         }
+    } else {
+        const AchievementDef& ad = adefs[static_cast<size_t>(archiveSelected_)];
+        const bool unlocked = profile_.achievements[static_cast<size_t>(archiveSelected_)];
+        const Color stateColor = unlocked ? pal::Green : pal::TextMuted;
+        const float titleW = dw - 188.0f;
+        int titleSize = 34;
+        while (titleSize > 22 && gfx_.textWidth(FontId::Bold, titleSize, ad.name) > titleW) --titleSize;
+        gfx_.text(FontId::Bold, titleSize, dx, detail.y + 20, unlocked ? pal::CyanBright : pal::TextDim, ad.name,
+                  TextAlign::Left, true);
+        gfx_.text(FontId::Pixel, 22, dx, detail.y + 66, pal::Amber,
+                  fmt("НАГРАДА: +%d ОЧКОВ", ad.score));
+        const std::string status = unlocked ? tr("ДОСТИЖЕНИЕ ПОЛУЧЕНО") : tr("ДОСТИЖЕНИЕ НЕ ПОЛУЧЕНО");
+        int statusSize = 20;
+        while (statusSize > 14 && gfx_.textWidth(FontId::Pixel, statusSize, status) > titleW) --statusSize;
+        gfx_.text(FontId::Pixel, statusSize, dx, detail.y + 102, stateColor, status);
+
+        Rect emblem{detail.right() - 178, detail.y + 20, 148, 122};
+        gfx_.fillRect(emblem, rgba(3, 11, 18, 235));
+        gfx_.rectOutline(emblem, withAlpha(stateColor, 150), 1.0f);
+        gfx_.glow(emblem.cx(), emblem.cy(), 74.0f,
+                  withAlpha(unlocked ? pal::Green : pal::Cyan, unlocked ? 64 : 24), 1.0f);
+        gfx_.spriteAnchored(unlocked ? SpriteId::IconCheck : SpriteId::IconLock, emblem.cx(),
+                            emblem.bottom() - 13.0f, 4.0f, unlocked ? pal::Green : pal::TextMuted);
+
+        gfx_.fillRect(Rect{dx, detail.y + 146, dw, 1}, withAlpha(pal::Border, 200));
+        gfx_.textWrapped(FontId::Regular, 23, dx, detail.y + 166, dw, unlocked ? pal::Text : pal::TextDim,
+                         ad.desc, 7.0f);
+
+        const float progressY = detail.bottom() - 112.0f;
+        gfx_.fillRect(Rect{dx, progressY, dw, 1}, withAlpha(pal::Border, 160));
+        gfx_.text(FontId::Pixel, 19, dx, progressY + 12, pal::TextMuted, "ОБЩИЙ ПРОГРЕСС");
+        const std::string progressText =
+            fmt("%d / %d · %d ОЧКОВ", achCount, ACH_COUNT, achievementScore(profile_));
+        int progressSize = 22;
+        while (progressSize > 14 && gfx_.textWidth(FontId::Pixel, progressSize, progressText) > 360.0f) {
+            --progressSize;
+        }
+        gfx_.text(FontId::Pixel, progressSize, dx + dw, progressY + 9, pal::CyanBright, progressText,
+                  TextAlign::Right);
+        Rect bar{dx, progressY + 42, dw, 10};
+        gfx_.fillRect(bar, rgba(8, 28, 38, 255));
+        gfx_.fillRect(Rect{bar.x, bar.y, bar.w * static_cast<float>(achCount) / static_cast<float>(ACH_COUNT),
+                           bar.h},
+                      pal::Green);
+        gfx_.rectOutline(bar, pal::Border, 1.0f);
+        gfx_.text(FontId::Pixel, 18, dx, detail.bottom() - 30, pal::TextMuted,
+                  fmt("ЗАПИСЬ ДОСТИЖЕНИЯ %02d / %d", archiveSelected_ + 1, ACH_COUNT));
     }
 
     gfx_.text(FontId::Pixel, 18, SCREEN_W * 0.5f, 694, pal::TextMuted,

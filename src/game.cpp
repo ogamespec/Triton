@@ -1137,6 +1137,9 @@ void Game::killEnemy(int idx) {
     e.countedDead = true;
     e.hp = 0;
     ++kills;
+    if (profile && e.type >= 0 && e.type < E_COUNT) {
+        ++profile->speciesKills[static_cast<size_t>(e.type)];
+    }
     addUltCharge(6 + shuttleUltRank() + artifactFx.ultChargeOnKill);
     if (e.boss) {
         ++bossKills;

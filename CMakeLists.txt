@@ -58,6 +58,7 @@ set(TRITON_SOURCES
     src/data.cpp
     src/abyssal.cpp
     src/artifacts.cpp
+    src/achievements.cpp
     src/artifact_sprites.cpp
     src/level.cpp
     src/game.cpp

@@ -1,5 +1,6 @@
 #include "selftest.h"
 
+#include "achievements.h"
 #include "app.h"
 #include "artifact_sprites.h"
 #include "artifacts.h"
@@ -357,6 +358,27 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(endingDefs()[static_cast<size_t>(i)].bankPercent >= 50 &&
                     endingDefs()[static_cast<size_t>(i)].bankPercent <= 100,
                 "Концовка " + std::to_string(i) + " имеет корректный процент выноса");
+    }
+    {
+        const auto& adefs = achievementDefs();
+        static const char* expectedIds[ACH_COUNT] = {
+            "first_dive",     "tritium_1k",     "tritium_25k",     "kills_100",      "kills_1000",
+            "kill_scorpion",  "kill_keeper",    "kill_crypto",     "kill_maw",       "kill_worm",
+            "sector9",        "abyssal_back",   "station_full",    "lore_8",         "lore_all",
+            "all_shuttles",   "artifact_first", "artifacts_8",     "artifacts_16",   "artifacts_all",
+            "artifact_triad",
+        };
+        bool idsOk = static_cast<int>(adefs.size()) == ACH_COUNT && ACH_COUNT == 21;
+        bool contentOk = true;
+        std::set<std::string> names;
+        for (int i = 0; i < static_cast<int>(adefs.size()) && i < ACH_COUNT; ++i) {
+            const AchievementDef& def = adefs[static_cast<size_t>(i)];
+            if (def.id != expectedIds[i] || def.name.empty() || def.desc.empty() || def.score <= 0) idsOk = false;
+            if (!names.insert(def.name).second) contentOk = false;
+        }
+        t.check(idsOk, "Достижения: 21 запись с веб-идентификаторами и без чат-достижения");
+        t.check(contentOk && names.size() == ACH_COUNT, "Достижения: у всех записей есть уникальное имя и описание");
+        t.check(achievementMaxScore() == 460, "Достижения: сумма очков совпадает с веб-версией (460)");
     }
 
     // --- Level generation --------------------------------------------------
@@ -2188,6 +2210,11 @@ int runSelfTestMode(const std::string& reportPath) {
         p.artifacts[0] = p.artifacts[1] = p.artifacts[2] = p.artifacts[5] = true;
         p.artifactSlots[SH_BATH] = {1, 2, 3};
         p.artifactSlots[SH_DRAGONFLY] = {6, 0, 0};
+        p.achievements[ACH_FIRST_DIVE] = p.achievements[ACH_LORE_8] = p.achievements[ACH_ARTIFACT_TRIAD] = true;
+        p.speciesKills[E_SCORPION] = 3;
+        p.speciesKills[E_ABYSSMAW] = 1;
+        p.bestClearedSector = 9;
+        p.abyssalSurvived = true;
         p.runs = 9;
         p.deaths = 4;
         p.wins = 2;
@@ -2213,6 +2240,9 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(q.lore == p.lore && q.bestiary == p.bestiary, "Архив и бестиарий восстановлены");
         t.check(q.artifacts == p.artifacts && q.artifactSlots == p.artifactSlots,
                 "Коллекция артефактов и слоты экипировки восстановлены");
+        t.check(q.achievements == p.achievements && q.speciesKills == p.speciesKills &&
+                    q.bestClearedSector == 9 && q.abyssalSurvived,
+                "Закрытые достижения и накопительная статистика восстановлены");
         t.check(q.runs == 9 && q.wins == 2 && q.bestDepth == 8 && q.endingsMask == 5 && q.lastShuttle == 3,
                 "Статистика и концовки восстановлены");
         t.check(q.abyssBest == 23 && q.abyssRuns == 4, "Рекорд и счётчик спусков Бездны восстановлены");
@@ -2241,6 +2271,10 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(oldStockEmpty, "Старый профиль получает пустой склад снаряжения");
         t.check(countOwnedArtifacts(old) == 0 && old.artifactSlots[SH_BATH][0] == 0,
                 "Старый профиль получает пустую коллекцию артефактов");
+        t.check(achievementUnlockedCount(old) == 0 && old.bestClearedSector == 0 && !old.abyssalSurvived &&
+                    std::all_of(old.speciesKills.begin(), old.speciesKills.end(),
+                                [](int kills) { return kills == 0; }),
+                "Старый профиль получает пустой архив достижений и нулевую статистику убийств");
         std::filesystem::remove(oldPath, ec);
 
         std::filesystem::path legacyUpgradesPath = std::filesystem::temp_directory_path() / "triton_selftest_legacy_upgrades.txt";
@@ -2350,6 +2384,16 @@ int runSelfTestMode(const std::string& reportPath) {
         app.archiveSelected_ = 0;
         app.dispatchAction(ACT_ARCHIVE_ENTRY + 5);
         t.check(app.archiveSelected_ == 5, "Архив: выбор строки работает");
+        app.dispatchAction(ACT_ARCHIVE_TAB_ACHIEVEMENTS);
+        t.check(app.archiveTab_ == 2 && app.archiveSelected_ == 0, "Архив: вкладка достижений открывается и сбрасывает выбор");
+        app.dispatchAction(ACT_ARCHIVE_ENTRY + 6);
+        t.check(app.archiveSelected_ == 0, "Архив: строки хроник не перехватывают вкладку достижений");
+        app.dispatchAction(ACT_ARCHIVE_ACHIEVEMENT + 12);
+        t.check(app.archiveSelected_ == 12, "Архив: выбор строки достижения работает");
+        app.handleKey(0, SDL_SCANCODE_TAB);
+        t.check(app.archiveTab_ == 0, "Архив: TAB из достижений возвращает к хроникам");
+        app.handleKey(0, SDL_SCANCODE_3);
+        t.check(app.archiveTab_ == 2, "Архив: клавиша 3 открывает достижения");
         app.dispatchAction(ACT_ARCHIVE_BACK);
         t.check(app.screen_ == Screen::Menu, "Архив: ACT_ARCHIVE_BACK возвращает в меню");
 
@@ -3262,8 +3306,243 @@ int runSelfTestMode(const std::string& reportPath) {
         artApp.dispatchAction(ACT_ARTIFACTS_EQUIP + 7);
         t.check(artApp.profile_.artifactSlots[SH_BATH][0] == 0 && !artApp.hubToast_.empty(),
                 "Артефакты: невыкупленный предмет нельзя экипировать");
+        artApp.profile_.artifacts[2] = true;
+        artApp.dispatchAction(ACT_ARTIFACTS_EQUIP + 0);
+        artApp.dispatchAction(ACT_ARTIFACTS_EQUIP + 1);
+        artApp.dispatchAction(ACT_ARTIFACTS_EQUIP + 2);
+        t.check(artApp.profile_.artifactSlots[SH_BATH] == std::array<int, ARTIFACT_SLOTS>{1, 2, 3} &&
+                    achievementUnlocked(artApp.profile_, ACH_ARTIFACT_TRIAD) &&
+                    !artApp.achievementToastQueue_.empty(),
+                "Достижения: экипировка третьего артефакта открывает «Три в контуре»");
         artApp.dispatchAction(ACT_ARTIFACTS_BACK);
         t.check(artApp.screen_ == Screen::Hub, "Экран артефактов возвращается в док");
+    }
+
+    // --- Achievements: backport of the browser archive ----------------------
+    t.report << "\n[11c] Достижения\n";
+    {
+        Profile fresh;
+        auto newly = updateAchievements(fresh);
+        t.check(newly.empty() && achievementUnlockedCount(fresh) == 0 && achievementScore(fresh) == 0,
+                "Достижения: чистый профиль не открывает ничего");
+
+        Profile first;
+        first.extractions = 1;
+        newly = updateAchievements(first);
+        t.check(newly.size() == 1 && newly[0] == ACH_FIRST_DIVE && achievementUnlocked(first, ACH_FIRST_DIVE) &&
+                    achievementUnlockedCount(first) == 1 && achievementScore(first) == 10,
+                "Достижения: первое успешное всплытие открывает «Первый вдох»");
+        t.check(updateAchievements(first).empty() && achievementUnlockedCount(first) == 1,
+                "Достижения: повторная проверка не открывает запись заново");
+
+        Profile trit;
+        trit.totalExtracted = 999;
+        t.check(updateAchievements(trit).empty(), "Достижения: 999 трития ещё не дают награды");
+        trit.totalExtracted = 1000;
+        newly = updateAchievements(trit);
+        t.check(newly.size() == 1 && newly[0] == ACH_TRITIUM_1K,
+                "Достижения: 1 000 вынесенного трития открывает порог");
+        trit.totalExtracted = 25000;
+        newly = updateAchievements(trit);
+        t.check(newly.size() == 1 && newly[0] == ACH_TRITIUM_25K && achievementScore(trit) == 35,
+                "Достижения: 25 000 вынесенного трития открывает второй порог");
+
+        Profile manyKills;
+        manyKills.speciesKills[E_MEDUSA] = 99;
+        t.check(updateAchievements(manyKills).empty(), "Достижения: 99 убийств ещё не дают награды");
+        manyKills.speciesKills[E_MEDUSA] = 100;
+        newly = updateAchievements(manyKills);
+        t.check(newly.size() == 1 && newly[0] == ACH_KILLS_100, "Достижения: сотня убийств открывает «Охотника»");
+        manyKills.speciesKills[E_MEDUSA] = 1000;
+        newly = updateAchievements(manyKills);
+        t.check(newly.size() == 1 && newly[0] == ACH_KILLS_1000,
+                "Достижения: тысяча убийств открывает «Грозу глубин»");
+
+        struct SpeciesAch {
+            int enemy;
+            int achievement;
+        };
+        static const SpeciesAch speciesAch[] = {
+            {E_SCORPION, ACH_KILL_SCORPION},
+            {E_KEEPER, ACH_KILL_KEEPER},
+            {E_CRYPTO, ACH_KILL_CRYPTO},
+            {E_MAW, ACH_KILL_MAW},
+            {E_ABYSSMAW, ACH_KILL_WORM},
+        };
+        for (const SpeciesAch& row : speciesAch) {
+            Profile killed;
+            killed.speciesKills[static_cast<size_t>(row.enemy)] = 1;
+            newly = updateAchievements(killed);
+            t.check(newly.size() == 1 && newly[0] == row.achievement &&
+                        achievementScore(killed) == achievementDefs()[static_cast<size_t>(row.achievement)].score,
+                    "Достижения: " + enemyDef(row.enemy).name + " открывает своё достижение");
+        }
+
+        Profile sector;
+        sector.bestClearedSector = 9;
+        newly = updateAchievements(sector);
+        t.check(newly.size() == 1 && newly[0] == ACH_SECTOR9 && achievementUnlocked(sector, ACH_SECTOR9),
+                "Достижения: завершённый Сектор 09 открывает «Сердце Тритона»");
+        Profile abyssal;
+        abyssal.abyssalSurvived = true;
+        newly = updateAchievements(abyssal);
+        t.check(newly.size() == 1 && newly[0] == ACH_ABYSSAL_BACK,
+                "Достижения: возвращение из Абиссали открывает «Из пустоши»");
+        Profile repaired;
+        repaired.stationIntegrity = STATION_MAX_INTEGRITY;
+        newly = updateAchievements(repaired);
+        t.check(newly.size() == 1 && newly[0] == ACH_STATION_FULL,
+                "Достижения: станция на 100% открывает «Каллисто-II держится»");
+
+        Profile lore;
+        for (int i = 0; i < 7; ++i) lore.lore[static_cast<size_t>(i)] = true;
+        t.check(updateAchievements(lore).empty(), "Достижения: семи хроник ещё недостаточно");
+        lore.lore[7] = true;
+        newly = updateAchievements(lore);
+        t.check(newly.size() == 1 && newly[0] == ACH_LORE_8, "Достижения: восемь хроник открывают «Архивариуса»");
+        for (int i = 8; i < 16; ++i) lore.lore[static_cast<size_t>(i)] = true;
+        newly = updateAchievements(lore);
+        t.check(newly.size() == 1 && newly[0] == ACH_LORE_ALL, "Достижения: все хроники открывают «Всю правду»");
+
+        Profile collect;
+        collect.artifacts[0] = true;
+        newly = updateAchievements(collect);
+        t.check(newly.size() == 1 && newly[0] == ACH_ARTIFACT_FIRST,
+                "Достижения: первый артефакт открывает «Эхо Древних»");
+        for (int i = 1; i < 8; ++i) collect.artifacts[static_cast<size_t>(i)] = true;
+        newly = updateAchievements(collect);
+        t.check(newly.size() == 1 && newly[0] == ACH_ARTIFACTS_8,
+                "Достижения: восемь артефактов открывают «Собирателя реликвий»");
+        for (int i = 8; i < 16; ++i) collect.artifacts[static_cast<size_t>(i)] = true;
+        newly = updateAchievements(collect);
+        t.check(newly.size() == 1 && newly[0] == ACH_ARTIFACTS_16,
+                "Достижения: шестнадцать артефактов открывают «Хранителя наследия»");
+        for (int i = 16; i < ARTIFACT_COUNT; ++i) collect.artifacts[static_cast<size_t>(i)] = true;
+        newly = updateAchievements(collect);
+        t.check(newly.size() == 1 && newly[0] == ACH_ARTIFACTS_ALL,
+                "Достижения: полная коллекция открывает «Наследие И’Тарров»");
+
+        Profile triad;
+        triad.artifacts[0] = triad.artifacts[1] = triad.artifacts[2] = true;
+        triad.artifactSlots[SH_BATH] = {1, 2, 3};
+        newly = updateAchievements(triad);
+        t.check(std::find(newly.begin(), newly.end(), ACH_ARTIFACT_TRIAD) != newly.end() &&
+                    achievementUnlocked(triad, ACH_ARTIFACT_TRIAD),
+                "Достижения: три экипированных артефакта открывают «Три в контуре»");
+
+        Profile fleet;
+        fleet.bestDepth = 3;
+        for (int i = 0; i < 4; ++i) fleet.lore[static_cast<size_t>(i)] = true;
+        fleet.extractions = 1;
+        fleet.endingsMask = 3;
+        newly = updateAchievements(fleet);
+        t.check(std::find(newly.begin(), newly.end(), ACH_ALL_SHUTTLES) != newly.end() &&
+                    achievementUnlocked(fleet, ACH_ALL_SHUTTLES) && shuttleUnlocked(fleet, SH_GEYSER),
+                "Достижения: открытие всех пяти челноков даёт «Коллекционера корпусов»");
+
+        Profile full;
+        full.extractions = 1;
+        full.totalExtracted = 25000;
+        full.bestClearedSector = 9;
+        full.abyssalSurvived = true;
+        full.stationIntegrity = STATION_MAX_INTEGRITY;
+        full.lore.fill(true);
+        full.bestDepth = 3;
+        full.endingsMask = 3;
+        full.artifacts.fill(true);
+        full.artifactSlots[SH_BATH] = {1, 2, 3};
+        full.speciesKills.fill(0);
+        full.speciesKills[E_MEDUSA] = 995;
+        full.speciesKills[E_SCORPION] = 1;
+        full.speciesKills[E_KEEPER] = 1;
+        full.speciesKills[E_CRYPTO] = 1;
+        full.speciesKills[E_MAW] = 1;
+        full.speciesKills[E_ABYSSMAW] = 1;
+        newly = updateAchievements(full);
+        t.check(newly.size() == ACH_COUNT && achievementUnlockedCount(full) == ACH_COUNT &&
+                    achievementScore(full) == achievementMaxScore() && achievementScore(full) == 460,
+                "Достижения: все 21 условие открываются, максимум 460 очков");
+        t.check(updateAchievements(full).empty(), "Достижения: полный архив больше не выдаёт наград");
+
+        Profile combat;
+        combat.speciesKills[E_SCORPION] = 7;
+        Game killGame;
+        killGame.newRun(combat, SH_BATH, 0xAC471EULL);
+        t.check(combat.speciesKills[E_SCORPION] == 7 && combat.speciesKills[E_KEEPER] == 0,
+                "Достижения: старт заплыва сохраняет накопленные убийства");
+        prepareOpenArena(killGame);
+        Enemy victim = makeTestEnemy(killGame.player.x + 1, killGame.player.y, 1);
+        victim.type = E_SCORPION;
+        victim.name = enemyDef(E_SCORPION).name;
+        killGame.enemies.push_back(victim);
+        killGame.tryMove(1, 0);
+        t.check(killGame.kills == 1 && combat.speciesKills[E_SCORPION] == 8 && combat.speciesKills[E_KEEPER] == 0,
+                "Достижения: убийство учитывается в статистике своего вида");
+
+        App achRun;
+        achRun.options_.noSave = true;
+        achRun.profile_ = Profile{};
+        achRun.shuttleSelected_ = SH_BATH;
+        achRun.screen_ = Screen::Shuttle;
+        achRun.startNewRun();
+        t.check(achRun.screen_ == Screen::Play && !achievementUnlocked(achRun.profile_, ACH_FIRST_DIVE),
+                "Достижения: старт заплыва сам по себе не открывает награду");
+        achRun.finishRun(SummaryKind::Ascent);
+        t.check(achievementUnlocked(achRun.profile_, ACH_FIRST_DIVE) && achRun.achievementToastQueue_.size() == 1 &&
+                    achRun.hubToast_.empty(),
+                "Достижения: успешное всплытие открывает награду и ставит тост в очередь");
+        achRun.dispatchAction(ACT_SUMMARY_CONTINUE);
+        t.check(achRun.screen_ == Screen::Hub &&
+                    achRun.hubToast_.find(achievementDefs()[ACH_FIRST_DIVE].name) != std::string::npos &&
+                    achRun.achievementToastQueue_.empty(),
+                "Достижения: после итогов разблокировка показывается тостом в доке");
+
+        App sectorRun;
+        sectorRun.options_.noSave = true;
+        sectorRun.profile_ = Profile{};
+        sectorRun.profile_.stationIntegrity = STATION_MAX_INTEGRITY;
+        sectorRun.screen_ = Screen::Play;
+        sectorRun.game.mode = GameMode::Campaign;
+        sectorRun.game.sector = 9;
+        sectorRun.finishRun(SummaryKind::EndingDestroy, 0);
+        t.check(sectorRun.profile_.bestClearedSector == 9 &&
+                    achievementUnlocked(sectorRun.profile_, ACH_SECTOR9) &&
+                    achievementUnlocked(sectorRun.profile_, ACH_FIRST_DIVE),
+                "Достижения: успешная концовка в Секторе 09 засчитывает сектор и заплыв");
+
+        App abyssalRun;
+        abyssalRun.options_.noSave = true;
+        abyssalRun.profile_ = Profile{};
+        abyssalRun.profile_.stationIntegrity = 60;
+        abyssalRun.screen_ = Screen::Play;
+        abyssalRun.game.mode = GameMode::Abyssal;
+        abyssalRun.game.sector = 5;
+        abyssalRun.finishRun(SummaryKind::Ascent);
+        t.check(abyssalRun.profile_.abyssalSurvived && achievementUnlocked(abyssalRun.profile_, ACH_ABYSSAL_BACK),
+                "Достижения: успешное возвращение из Абиссали открывает «Из пустоши»");
+
+        App toasts;
+        toasts.options_.noSave = true;
+        toasts.screen_ = Screen::Hub;
+        toasts.announceAchievements({ACH_FIRST_DIVE, ACH_LORE_8});
+        t.check(toasts.achievementToastQueue_.size() == 2 && toasts.hubToast_.empty(),
+                "Достижения: несколько наград становятся очередью тостов");
+        toasts.showNextAchievementToast();
+        t.check(toasts.hubToast_.find(achievementDefs()[ACH_FIRST_DIVE].name) != std::string::npos &&
+                    toasts.achievementToastQueue_.size() == 1,
+                "Достижения: первая награда показывается первой");
+        toasts.hubToastTime_ = 0.0f;
+        toasts.showNextAchievementToast();
+        t.check(toasts.hubToast_.find(achievementDefs()[ACH_LORE_8].name) != std::string::npos &&
+                    toasts.achievementToastQueue_.empty(),
+                "Достижения: следующая награда показывается после первой");
+
+        App archiveAch;
+        archiveAch.options_.noSave = true;
+        archiveAch.profile_.stationIntegrity = STATION_MAX_INTEGRITY;
+        archiveAch.openArchive(Screen::Hub);
+        t.check(archiveAch.screen_ == Screen::Archive && achievementUnlocked(archiveAch.profile_, ACH_STATION_FULL),
+                "Достижения: открытие архива перепроверяет уже выполненные условия");
     }
 
     // --- Station condition -------------------------------------------------
@@ -3310,6 +3589,9 @@ int runSelfTestMode(const std::string& reportPath) {
         repairApp.dispatchAction(ACT_HUB_REPAIR);
         t.check(repairApp.profile_.bank == 1 && repairApp.profile_.stationIntegrity == 100,
                 "Ремонт не превышает 100% и списывает только недостающее");
+        t.check(achievementUnlocked(repairApp.profile_, ACH_STATION_FULL) &&
+                    repairApp.achievementToastQueue_.size() == 1,
+                "Достижения: ремонт до 100% открывает награду и очередь тоста");
         repairApp.profile_.bank = 20;
         repairApp.dispatchAction(ACT_HUB_REPAIR);
         t.check(repairApp.profile_.bank == 20 && repairApp.profile_.stationIntegrity == 100,
@@ -3479,7 +3761,12 @@ int runSelfTestMode(const std::string& reportPath) {
         doomed.lavaRuns = 2;
         doomed.coreBest = 10;
         doomed.coreRuns = 1;
+        doomed.achievements.fill(true);
+        doomed.speciesKills.fill(7);
+        doomed.bestClearedSector = 9;
+        doomed.abyssalSurvived = true;
         lostApp.profile_ = doomed;
+        lostApp.achievementToastQueue_.push_back("stale toast");
         lostApp.game.sector = 1;
         lostApp.game.carriedTritium = 0;
         lostApp.screen_ = Screen::Play;
@@ -3498,7 +3785,13 @@ int runSelfTestMode(const std::string& reportPath) {
                      lostApp.profile_.lastShuttle == 0 && lostApp.profile_.abyssBest == 0 &&
                      lostApp.profile_.abyssRuns == 0 && lostApp.profile_.lavaBest == 0 &&
                      lostApp.profile_.lavaRuns == 0 && lostApp.profile_.coreBest == 0 &&
-                     lostApp.profile_.coreRuns == 0;
+                     lostApp.profile_.coreRuns == 0 &&
+                     std::all_of(lostApp.profile_.achievements.begin(), lostApp.profile_.achievements.end(),
+                                 [](bool unlocked) { return !unlocked; }) &&
+                     std::all_of(lostApp.profile_.speciesKills.begin(), lostApp.profile_.speciesKills.end(),
+                                 [](int kills) { return kills == 0; }) &&
+                     lostApp.profile_.bestClearedSector == 0 && !lostApp.profile_.abyssalSurvived &&
+                     lostApp.achievementToastQueue_.empty();
         t.check(wiped, "Гибель станции стирает банк, улучшения, архив, бестиарий, концовки, рекорды и контракты");
         lostApp.dispatchAction(ACT_SUMMARY_CONTINUE);
         t.check(lostApp.screen_ == Screen::Menu, "После полного Game Over кнопка возвращает в главное меню");
@@ -3639,6 +3932,10 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.archiveTab_ = 1;
     app.archiveSelected_ = 9;
     shot(app, directory, "05_archive_bestiary");
+
+    app.archiveTab_ = 2;
+    app.archiveSelected_ = ACH_LORE_8;
+    shot(app, directory, "05b_archive_achievements");
 
     app.helpReturn_ = Screen::Menu;
     app.setScreen(Screen::Help);

@@ -138,6 +138,21 @@ bool loadProfile(Profile& profile, const std::string& path) {
                     profile.artifactSlots[static_cast<size_t>(sh)][static_cast<size_t>(slot)] = std::max(0, v[pos]);
                 }
             }
+        } else if (key == "achievements") {
+            profile.achievements.fill(false);
+            for (int v : parseIntList(val)) {
+                if (v >= 0 && v < ACH_COUNT) profile.achievements[static_cast<size_t>(v)] = true;
+            }
+        } else if (key == "speciesKills") {
+            auto v = parseIntList(val);
+            profile.speciesKills.fill(0);
+            for (int i = 0; i < E_COUNT && i < static_cast<int>(v.size()); ++i) {
+                profile.speciesKills[static_cast<size_t>(i)] = std::max(0, v[static_cast<size_t>(i)]);
+            }
+        } else if (key == "bestClearedSector") {
+            profile.bestClearedSector = clampInt(parseInt(val, 0), 0, 9);
+        } else if (key == "abyssalSurvived") {
+            profile.abyssalSurvived = parseInt(val, 0) != 0;
         } else if (key == "runs") profile.runs = std::max(0, parseInt(val, 0));
         else if (key == "deaths") profile.deaths = std::max(0, parseInt(val, 0));
         else if (key == "wins") profile.wins = std::max(0, parseInt(val, 0));
@@ -170,7 +185,7 @@ bool loadProfile(Profile& profile, const std::string& path) {
 bool saveProfile(const Profile& profile, const std::string& path) {
     std::ofstream out(path, std::ios::trunc);
     if (!out) return false;
-    out << "# TRITON profile v4\n";
+    out << "# TRITON profile v5\n";
     out << "bank=" << profile.bank << "\n";
     out << "station=" << profile.stationIntegrity << "\n";
     out << "upgrades=";
@@ -230,6 +245,23 @@ bool saveProfile(const Profile& profile, const std::string& path) {
         }
     }
     out << "\n";
+    out << "achievements=";
+    first = true;
+    for (int i = 0; i < ACH_COUNT; ++i) {
+        if (!profile.achievements[static_cast<size_t>(i)]) continue;
+        if (!first) out << ',';
+        first = false;
+        out << i;
+    }
+    out << "\n";
+    out << "speciesKills=";
+    for (int i = 0; i < E_COUNT; ++i) {
+        if (i > 0) out << ',';
+        out << profile.speciesKills[static_cast<size_t>(i)];
+    }
+    out << "\n";
+    out << "bestClearedSector=" << profile.bestClearedSector << "\n";
+    out << "abyssalSurvived=" << (profile.abyssalSurvived ? 1 : 0) << "\n";
     out << "runs=" << profile.runs << "\n";
     out << "deaths=" << profile.deaths << "\n";
     out << "wins=" << profile.wins << "\n";
