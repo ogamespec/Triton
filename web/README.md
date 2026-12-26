@@ -104,6 +104,9 @@ web/
 │  ├─ js/artifact-sprites-data.js  спрайты 32 артефактов (из src/artifact_sprites.cpp)
 │  └─ js/app.js        экраны: лобби, станция/док, заплыв, бар, рейтинги, архив
 ├─ loadtest/           нагрузочный тест (Python 3, stdlib)
+├─ tools/mock_api.py   dev-заглушка REST API + статика (Python 3, stdlib):
+│                      запуск без Node/Docker — `python -I tools/mock_api.py`,
+│                      станция на http://127.0.0.1:8123
 ├─ Dockerfile          node:24-alpine, без npm install
 └─ docker-compose.yml  сервис + том triton-data
 ```

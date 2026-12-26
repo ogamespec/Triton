@@ -80,17 +80,23 @@
 
       <!-- СТАНЦИЯ / ДОК -->
       <section id="tab-dock" class="tab-page hidden">
-        <div class="panel">
+        <div class="row" id="dock-tabs">
+          <button class="btn tab-btn active" data-sub="systems">СИСТЕМЫ</button>
+          <button class="btn tab-btn" data-sub="shuttles">ЧЕЛНОКИ</button>
+          <button class="btn tab-btn" data-sub="artifacts">АРТЕФАКТЫ</button>
+          <button class="btn tab-btn" data-sub="armory">СКЛАД</button>
+        </div>
+        <div id="dock-systems" class="panel">
           <h3>СИСТЕМЫ СТАНЦИИ <span id="station-line" class="dim small"></span></h3>
           <div id="station-box"></div>
         </div>
-        <div class="panel">
+        <div id="dock-shuttles" class="panel hidden">
           <h3>МОДЕРНИЗАЦИЯ ЧЕЛНОКОВ</h3>
           <div id="shuttle-tabs" class="shuttle-tabs"></div>
           <div id="shuttle-info" class="dim small"></div>
           <div id="shuttle-upgrades"></div>
         </div>
-        <div class="panel" id="artifacts-panel">
+        <div id="dock-artifacts" class="panel hidden">
           <h3>АРТЕФАКТЫ ДРЕВНИХ <span id="artifact-progress" class="dim small"></span></h3>
           <div class="small dim">Коллекция общая для профиля, три слота — у каждого челнока.
             Артефакты находят в пещерах и ковчегах, они гарантированно выпадают с боссов и с шансом — с элитной фауны.
@@ -99,7 +105,7 @@
           <div id="artifact-slots" class="artifact-slots"></div>
           <div id="artifact-grid" class="artifact-grid"></div>
         </div>
-        <div class="panel">
+        <div id="dock-armory" class="panel hidden">
           <h3>СКЛАД СНАРЯЖЕНИЯ</h3>
           <div id="armory"></div>
         </div>
@@ -217,6 +223,6 @@
     addEventListener('error', (e) => { window.__errs.push(String(e.message) + ' @ ' + String(e.filename || '?') + ':' + e.lineno); });
     addEventListener('unhandledrejection', (e) => { window.__errs.push('promise: ' + String(e.reason)); });
   </script>
-  <script type="module" src="js/app.js?v=1.2.0"></script>
+  <script type="module" src="js/app.js?v=1.3.0"></script>
 </body>
 </html>

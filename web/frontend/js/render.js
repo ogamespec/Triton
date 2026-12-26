@@ -61,12 +61,18 @@ export function drawSpriteGlow(ctx, key, x, y, scale = 3, glowAlpha = 0.35) {
   if (!spr) return;
   const glow = SPRITE_GLOW[key];
   if (glow) {
-    const r = spr.width * 0.9;
-    const g = ctx.createRadialGradient(x + spr.width / 2, y + spr.height / 2, 2, x + spr.width / 2, y + spr.height / 2, r);
+    const cx = x + spr.width / 2, cy = y + spr.height / 2;
+    const r = Math.max(spr.width, spr.height) * 0.9;
+    // Quadratic falloff mirroring the SDL makeGlowArt() texture: k = (1-d)^2.
+    // The fill rect must share the gradient's center, otherwise its edges cut
+    // the halo while alpha is still visible (the old "square glow" bug).
+    const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, r);
     g.addColorStop(0, hexA(glow, glowAlpha));
+    g.addColorStop(0.5, hexA(glow, glowAlpha * 0.25));
+    g.addColorStop(0.75, hexA(glow, glowAlpha * 0.06));
     g.addColorStop(1, hexA(glow, 0));
     ctx.fillStyle = g;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
   }
   ctx.drawImage(spr, x, y);
 }
@@ -202,14 +208,17 @@ let sceneState = null;
 export function updateDiveScene(state) {
   sceneState = state; // { progress, shuttleKey, palette }
   if (state?.progress) {
-    const known = new Set(state.progress.events.map((e) => e.t));
     for (const ev of state.progress.events) {
       if (fauna.some((f) => f.t === ev.t)) continue;
       const key = ev.sp || (ev.k === 'tritium' ? 'crystal' : null);
       if (!key) continue;
+      // enter from either side of the 360px canvas; keep velocity direction
+      // consistent with the entry side or the glyph never becomes visible
+      const fromRight = Math.random() > 0.5;
+      const speed = (Math.random() * 0.4 + 0.25) * (ev.sp && ev.boss ? 0.6 : 1.4);
       fauna.push({
-        t: ev.t, key, x: Math.random() > 0.5 ? -20 : 380, y: 40 + Math.random() * 420,
-        vx: (Math.random() * 0.4 + 0.25) * (ev.sp && ev.boss ? 0.6 : 1.4),
+        t: ev.t, key, x: fromRight ? 380 : -20, y: 40 + Math.random() * 420,
+        vx: fromRight ? -speed : speed,
         born: performance.now(), kind: ev.k,
       });
     }
@@ -279,10 +288,10 @@ export function paintDiveScene(canvas, dtMs) {
     drawSpriteGlow(ctx, f.key, f.x, f.y, scale, 0.3);
   }
 
-  // shuttle at current depth
+  // shuttle at current depth (relative to the biome's maximum depth)
   const now = performance.now();
   const shuttleKey = sceneState?.shuttleKey || 'bath';
-  const depthFrac = prog ? Math.min(1, prog.depth / (prog.depthLabel ? 12500 : 12500)) : 0;
+  const depthFrac = prog ? Math.min(1, prog.depth / depthMax) : 0;
   const easeY = 30 + depthFrac * (H - 110);
   const bob = Math.sin(now / 700) * 3;
   const shuttleSpr = spriteCanvas(shuttleKey, 3);

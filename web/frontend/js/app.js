@@ -37,8 +37,29 @@ const app = {
   dockShuttle: 0,
   board: 'tritium',
   sub: 'lore',
+  dockSub: 'systems',
   lastHash: {},
 };
+
+// the last chosen shuttle (and route) survives page reloads — a stale default
+// must not send the player into a dive on the wrong hull
+function restoreSelection() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('triton_launcher') || 'null');
+    if (saved) {
+      if (Number.isInteger(saved.shuttle)) app.launcher.shuttle = saved.shuttle;
+      if (Number.isInteger(saved.target)) app.launcher.target = saved.target;
+      app.launcher.abyssal = !!saved.abyssal;
+    }
+    const dock = Number(localStorage.getItem('triton_dock_shuttle'));
+    if (Number.isInteger(dock)) app.dockShuttle = dock;
+  } catch { /* повреждённый localStorage — стартуем с дефолтов */ }
+}
+function saveSelection() {
+  localStorage.setItem('triton_launcher', JSON.stringify(app.launcher));
+  localStorage.setItem('triton_dock_shuttle', String(app.dockShuttle));
+}
+restoreSelection();
 
 async function api(path, body, method = body ? 'POST' : 'GET') {
   const res = await fetch(path, {
@@ -334,6 +355,7 @@ function renderDock(s) {
     const sh = s.shuttles[Number(b.dataset.id)];
     if (!sh.unlocked) { toast('КОРПУС ЗАКРЫТ', sh.unlockDesc); return; }
     app.dockShuttle = Number(b.dataset.id);
+    saveSelection();
     renderDock(app.state);
   }));
 
@@ -518,6 +540,11 @@ function renderDiveTab(s, force = false) {
   // launcher
   if (force || needRender('launcher', [s.shuttles, s.maxTarget, s.abyssalReadyAt, s.station, s.tritium])) {
     const abReady = Date.now() + app.skew >= s.abyssalReadyAt;
+    // восстановленный из localStorage выбор мог устареть (корпус закрыт,
+    // сектор не открыт, абиссаль на кулдауне) — тихо откатываем к доступному
+    if (!s.shuttles[app.launcher.shuttle]?.unlocked) app.launcher.shuttle = 0;
+    if (app.launcher.abyssal && !abReady) app.launcher.abyssal = false;
+    if (app.launcher.target > s.maxTarget) app.launcher.target = s.maxTarget;
     $('#launcher-shuttles').innerHTML = s.shuttles.map((sh) => {
       const spr = spriteCanvas(sh.key, 3);
       const img = spr ? `<img class="sprite" src="${spr.toDataURL()}" alt="">` : '';
@@ -533,6 +560,7 @@ function renderDiveTab(s, force = false) {
       const sh = s.shuttles[Number(card.dataset.id)];
       if (!sh.unlocked) { toast('КОРПУС ЗАКРЫТ', sh.unlockDesc); return; }
       app.launcher.shuttle = Number(card.dataset.id);
+      saveSelection();
       renderDiveTab(app.state, true);
     }));
 
@@ -552,6 +580,7 @@ function renderDiveTab(s, force = false) {
       if (t !== 10 && t > s.maxTarget) { toast('ГЛУБИНА ЗАКРЫТА', `Сначала завершите заплыв до сектора ${s.maxTarget}.`); return; }
       app.launcher.abyssal = t === 10;
       if (t !== 10) app.launcher.target = t;
+      saveSelection();
       renderDiveTab(app.state, true);
     }));
 
@@ -621,9 +650,10 @@ function renderDiveActive(s) {
   const now = Date.now();
   const remain = p.endsAt - now - app.skew;
   const phaseName = { descent: 'ПОГРУЖЕНИЕ', bottom: 'РАБОТА НА ГРУНТЕ', ascent: 'ПОДЪЁМ' }[p.phase] || '';
+  const placeName = p.target === 10 ? 'АБИССАЛЬ // МЁРТВАЯ РАВНИНА' : (biome.sector || `СЕКТОР ${String(p.target).padStart(2, '0')}`);
 
   $('#dive-headline').innerHTML =
-    `<span>${p.target === 10 ? 'АБИССАЛЬ // МЁРТВАЯ РАВНИНА' : esc(biome.sectorLine)}</span>
+    `<span>${esc(placeName)}</span>
      <span style="color:var(--amber)">${phaseName} · ${mmss(remain)}</span>`;
 
   const hullPct = Math.max(0, (p.hull / p.hullMax) * 100);
@@ -769,6 +799,18 @@ $('#chat-form').addEventListener('submit', async (e) => {
     $('#chat-error').textContent = err.message;
   }
 });
+
+// ---------------------------------------------------------------------------
+// station (dock) subpages — same pattern as the ratings/archive tabs
+// ---------------------------------------------------------------------------
+const DOCK_SUBS = ['systems', 'shuttles', 'artifacts', 'armory'];
+
+$$('#dock-tabs .tab-btn').forEach((b) => b.addEventListener('click', () => {
+  app.dockSub = b.dataset.sub;
+  $$('#dock-tabs .tab-btn').forEach((x) => x.classList.toggle('active', x === b));
+  DOCK_SUBS.forEach((k) => $(`#dock-${k}`).classList.toggle('hidden', k !== app.dockSub));
+  renderFrame(true); // перерисовать видимую секцию по свежему состоянию
+}));
 
 // ---------------------------------------------------------------------------
 // ratings
