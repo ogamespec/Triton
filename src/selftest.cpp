@@ -2228,6 +2228,10 @@ int runSelfTestMode(const std::string& reportPath) {
         p.lore[0] = p.lore[2] = p.lore[5] = true;
         p.bestiary[E_MEDUSA] = p.bestiary[E_MAW] = true;
         p.artifacts[0] = p.artifacts[1] = p.artifacts[2] = p.artifacts[5] = true;
+        p.artifactLevels[0] = 2;
+        p.artifactLevels[1] = 1;
+        p.artifactLevels[2] = 1;
+        p.artifactLevels[5] = 3;
         p.artifactSlots[SH_BATH] = {1, 2, 3};
         p.artifactSlots[SH_DRAGONFLY] = {6, 0, 0};
         p.achievements[ACH_FIRST_DIVE] = p.achievements[ACH_LORE_8] = p.achievements[ACH_ARTIFACT_TRIAD] = true;
@@ -2258,8 +2262,9 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(q.items == p.items, "Запас расходников каждого челнока восстановлен");
         t.check(q.stationIntegrity == 43, "Целостность станции восстановлена из профиля");
         t.check(q.lore == p.lore && q.bestiary == p.bestiary, "Архив и бестиарий восстановлены");
-        t.check(q.artifacts == p.artifacts && q.artifactSlots == p.artifactSlots,
-                "Коллекция артефактов и слоты экипировки восстановлены");
+        t.check(q.artifacts == p.artifacts && q.artifactLevels == p.artifactLevels &&
+                    q.artifactSlots == p.artifactSlots,
+                "Коллекция артефактов, их уровни и слоты экипировки восстановлены");
         t.check(q.achievements == p.achievements && q.speciesKills == p.speciesKills &&
                     q.bestClearedSector == 9 && q.abyssalSurvived,
                 "Закрытые достижения и накопительная статистика восстановлены");
@@ -3616,30 +3621,157 @@ int runSelfTestMode(const std::string& reportPath) {
 
         Profile p;
         RNG arng(0xA27FULL);
-        const int firstArt = grantRandomUnownedArtifact(p, arng);
-        t.check(firstArt >= 0 && p.artifacts[static_cast<size_t>(firstArt)] && countOwnedArtifacts(p) == 1,
-                "Артефакты: находка открывает новый предмет в коллекции");
-        for (int i = 0; i < ARTIFACT_COUNT; ++i) grantRandomUnownedArtifact(p, arng);
-        t.check(countOwnedArtifacts(p) == ARTIFACT_COUNT, "Артефакты: коллекция собирается целиком");
-        t.check(grantRandomUnownedArtifact(p, arng) == -1,
+        const ArtifactDrop firstDrop = rollArtifactDrop(p, arng);
+        t.check(firstDrop.granted && firstDrop.artifactId >= 0 && firstDrop.artifactId < ARTIFACT_COUNT,
+                "Артефакты: дроп выпадает из полного пула из 32 предметов");
+        if (firstDrop.artifactId >= 0) p.artifacts[static_cast<size_t>(firstDrop.artifactId)] = true;
+        t.check(countOwnedArtifacts(p) == 1, "Артефакты: находка открывает новый предмет в коллекции");
+
+        // A duplicate roll is lost: there is no reroll for another artifact.
+        Profile full;
+        full.artifacts.fill(true);
+        RNG frng(0xA27D00DULL);
+        bool duplicatesOnly = true;
+        for (int i = 0; i < 256; ++i) {
+            const ArtifactDrop d = rollArtifactDrop(full, frng);
+            if (d.granted || d.artifactId < 0 || d.artifactId >= ARTIFACT_COUNT) duplicatesOnly = false;
+        }
+        t.check(duplicatesOnly, "Артефакты: уже имеющийся артефакт не дропается повторно");
+        t.check(rollArtifactDrop(full, frng).granted == false,
                 "Артефакты: после полной коллекции новый предмет не выдаётся");
+
+        // Coupon collector: every successful roll adds exactly one new item.
+        Profile collecting;
+        RNG collectRng(0xA27C0DEULL);
+        int collectGuard = 0;
+        bool collectOk = true;
+        while (countOwnedArtifacts(collecting) < ARTIFACT_COUNT && collectGuard++ < 200000) {
+            const ArtifactDrop d = rollArtifactDrop(collecting, collectRng);
+            if (!d.granted) continue;
+            if (d.artifactId < 0 || d.artifactId >= ARTIFACT_COUNT || collecting.artifacts[static_cast<size_t>(d.artifactId)]) {
+                collectOk = false;
+                break;
+            }
+            collecting.artifacts[static_cast<size_t>(d.artifactId)] = true;
+        }
+        t.check(collectOk && countOwnedArtifacts(collecting) == ARTIFACT_COUNT,
+                "Артефакты: случайные дропы без повторов собирают коллекцию целиком");
 
         Profile pp;
         std::array<bool, ARTIFACT_COUNT> pending{};
         RNG prng(0xA27AULL);
-        const int pendingFirst = grantRandomUnownedArtifact(pp, pending, prng);
-        t.check(pendingFirst >= 0 && !pp.artifacts[static_cast<size_t>(pendingFirst)] &&
-                    pending[static_cast<size_t>(pendingFirst)],
+        const ArtifactDrop pendingFirst = rollArtifactDrop(pp, pending, prng);
+        t.check(pendingFirst.granted && pendingFirst.artifactId >= 0 &&
+                    !pp.artifacts[static_cast<size_t>(pendingFirst.artifactId)] &&
+                    !pending[static_cast<size_t>(pendingFirst.artifactId)],
                 "Артефакты: находка в заплыве ждёт успешного всплытия");
-        for (int i = 0; i < ARTIFACT_COUNT; ++i) grantRandomUnownedArtifact(pp, pending, prng);
-        t.check(grantRandomUnownedArtifact(pp, pending, prng) == -1,
-                "Артефакты: найденное в заплыве учитывается при проверке полной коллекции");
-        int pendingTotal = 0;
-        for (bool found : pending) pendingTotal += found ? 1 : 0;
-        t.check(pendingTotal == ARTIFACT_COUNT, "Артефакты: за заплыв можно собрать всю коллекцию");
+        if (pendingFirst.artifactId >= 0) pending[static_cast<size_t>(pendingFirst.artifactId)] = true;
+        std::array<bool, ARTIFACT_COUNT> pendingFull{};
+        pendingFull.fill(true);
+        t.check(!rollArtifactDrop(pp, pendingFull, prng).granted,
+                "Артефакты: уже найденный в заплыве артефакт повторно не выпадает");
+        int pendingGuard = 0;
+        while (std::count(pending.begin(), pending.end(), true) < ARTIFACT_COUNT && pendingGuard++ < 200000) {
+            const ArtifactDrop d = rollArtifactDrop(pp, pending, prng);
+            if (!d.granted || d.artifactId < 0 || d.artifactId >= ARTIFACT_COUNT) continue;
+            pending[static_cast<size_t>(d.artifactId)] = true;
+        }
+        t.check(std::count(pending.begin(), pending.end(), true) == ARTIFACT_COUNT,
+                "Артефакты: за заплыв можно собрать всю коллекцию");
         commitPendingArtifacts(pp, pending);
-        t.check(countOwnedArtifacts(pp) == ARTIFACT_COUNT,
-                "Артефакты: успешное всплытие переносит находки в коллекцию");
+        t.check(countOwnedArtifacts(pp) == ARTIFACT_COUNT && artifactLevel(pp, pendingFirst.artifactId) == 1,
+                "Артефакты: успешное всплытие переносит находки в коллекцию уровнем 1");
+
+        // --- Levels and fusion (issue #11) ---------------------------------
+        Profile levelled;
+        levelled.artifacts[0] = levelled.artifacts[1] = true;
+        levelled.artifactLevels[0] = 3;
+        levelled.artifactLevels[1] = 2;
+        levelled.artifactSlots[SH_BATH] = {1, 2, 0};
+        const ArtifactEffect lfx = collectArtifactEffects(levelled, SH_BATH);
+        t.check(lfx.maxHp == 90 && lfx.maxOxygen == 60,
+                "Артефакты: уровень умножает базовые бонусы");
+        t.check(artifactLevel(levelled, 0) == 3 && artifactLevel(levelled, 1) == 2 &&
+                    artifactLevel(levelled, 2) == 0,
+                "Артефакты: уровень принадлежит конкретному артефакту");
+        const ArtifactEffect scaledShield = scaleArtifactEffect(artifactDefs()[13].effect, 2);
+        t.check(scaledShield.startShield == 40 && scaledShield.startShieldTurns == 12,
+                "Артефакты: уровень усиливает и стартовый щит, и его длительность");
+        const ArtifactEffect scaledRegen = scaleArtifactEffect(artifactDefs()[14].effect, 2);
+        t.check(scaledRegen.regenEvery == 3,
+                "Артефакты: уровень учащает регенерацию вместо замедления");
+        Profile levelledGame;
+        levelledGame.artifacts[0] = true;
+        levelledGame.artifactLevels[0] = 2;
+        levelledGame.artifactSlots[SH_BATH] = {1, 0, 0};
+        Game gLevel;
+        gLevel.newRun(levelledGame, SH_BATH, 0xA27F44ULL);
+        t.check(gLevel.player.maxHp == 70 + shuttleDefs()[SH_BATH].hpDelta + 60,
+                "Артефакты: Сердце И'Тарра 2 уровня даёт +60 корпуса");
+
+        Profile partial;
+        for (int i = 0; i < 31; ++i) partial.artifacts[static_cast<size_t>(i)] = true;
+        RNG fuseRng(0xF05E11ULL);
+        t.check(!canFuseArtifacts(partial) && !fuseArtifacts(partial, fuseRng).ok,
+                "Слияние: неполная коллекция не сливается");
+
+        Profile mixed;
+        mixed.artifacts.fill(true);
+        mixed.artifactLevels.fill(1);
+        mixed.artifactLevels[7] = 2;
+        RNG mixRng(0xF05E22ULL);
+        t.check(canFuseArtifacts(mixed), "Слияние: полную коллекцию со смешанными уровнями можно слить");
+        const ArtifactFusionResult mixRes = fuseArtifacts(mixed, mixRng);
+        t.check(mixRes.ok && mixRes.fromLevel == 1 && mixRes.level == 2 && mixRes.artifactId != 7 &&
+                    mixRes.destroyed == 30 && mixRes.preserved == 1,
+                "Слияние: 31 ур.1 + 1 ур.2 → ещё один ур.2, старый сохранён");
+        t.check(countOwnedArtifacts(mixed) == 2 && mixed.artifacts[7] && mixed.artifactLevels[7] == 2 &&
+                    mixed.artifacts[static_cast<size_t>(mixRes.artifactId)] &&
+                    mixed.artifactLevels[static_cast<size_t>(mixRes.artifactId)] == 2,
+                "Слияние: результат — два артефакта уровня 2, старый не удалён");
+        t.check(lowestArtifactLevel(mixed) == 2 && lowestArtifactLevelCount(mixed) == 2,
+                "Слияние: после него коллекция содержит два артефакта уровня 2");
+
+        Profile allOne;
+        allOne.artifacts.fill(true);
+        RNG allRng(0xF05E33ULL);
+        const ArtifactFusionResult allRes = fuseArtifacts(allOne, allRng);
+        t.check(allRes.ok && allRes.level == 2 && allRes.destroyed == 31 && allRes.preserved == 0 &&
+                    countOwnedArtifacts(allOne) == 1 && allOne.artifactLevels[static_cast<size_t>(allRes.artifactId)] == 2,
+                "Слияние: 32 артефакта ур.1 → один случайный ур.2");
+        t.check(!canFuseArtifacts(allOne) && !fuseArtifacts(allOne, allRng).ok,
+                "Слияние: после слияния нужна новая полная коллекция");
+
+        Profile allTwo;
+        allTwo.artifacts.fill(true);
+        allTwo.artifactLevels.fill(2);
+        RNG twoRng(0xF05E44ULL);
+        const ArtifactFusionResult twoRes = fuseArtifacts(allTwo, twoRng);
+        t.check(twoRes.ok && twoRes.fromLevel == 2 && twoRes.level == 3 && twoRes.destroyed == 31 &&
+                    countOwnedArtifacts(allTwo) == 1 &&
+                    allTwo.artifactLevels[static_cast<size_t>(twoRes.artifactId)] == 3,
+                "Слияние: 32 артефакта ур.2 → один ур.3");
+
+        Profile equippedMixed;
+        equippedMixed.artifacts.fill(true);
+        equippedMixed.artifactLevels.fill(1);
+        equippedMixed.artifactLevels[7] = 2;
+        equippedMixed.artifactSlots[SH_BATH] = {1, 8, 0};  // id 0 (lowest tier) and id 7 (level 2)
+        RNG equippedRng(0xF05E55ULL);
+        const ArtifactFusionResult equippedRes = fuseArtifacts(equippedMixed, equippedRng);
+        t.check(equippedRes.ok && equippedMixed.artifactSlots[SH_BATH][1] == 8 &&
+                    equippedMixed.artifactLevels[7] == 2,
+                "Слияние: надетый артефакт высшего уровня остаётся в слоте");
+        t.check(equippedMixed.artifactSlots[SH_BATH][0] == (equippedRes.artifactId == 0 ? 1 : 0),
+                "Слияние: уничтоженный надетый артефакт убирается из слота");
+        bool slotsOnlyOwned = true;
+        for (int sh = 0; sh < SHUTTLE_COUNT; ++sh) {
+            for (int slot = 0; slot < ARTIFACT_SLOTS; ++slot) {
+                const int stored = equippedMixed.artifactSlots[static_cast<size_t>(sh)][static_cast<size_t>(slot)];
+                if (stored > 0 && !equippedMixed.artifacts[static_cast<size_t>(stored - 1)]) slotsOnlyOwned = false;
+            }
+        }
+        t.check(slotsOnlyOwned, "Слияние: в слотах не остаётся уничтоженных артефактов");
 
         Profile loadout;
         loadout.artifacts[0] = loadout.artifacts[2] = true;
@@ -3771,6 +3903,47 @@ int runSelfTestMode(const std::string& reportPath) {
                 "Достижения: экипировка третьего артефакта открывает «Три в контуре»");
         artApp.dispatchAction(ACT_ARTIFACTS_BACK);
         t.check(artApp.screen_ == Screen::Hub, "Экран артефактов возвращается в док");
+
+        // Fusion from the artifact screen: the full collection collapses into
+        // one level-2 artifact and the result modal opens.
+        App fuseApp;
+        fuseApp.options_.noSave = true;
+        fuseApp.profile_ = Profile{};
+        fuseApp.profile_.artifacts.fill(true);
+        fuseApp.profile_.artifactLevels.fill(1);
+        fuseApp.profile_.artifactLevels[4] = 2;
+        fuseApp.profile_.artifactSlots[SH_BATH] = {1, 2, 3};
+        fuseApp.setScreen(Screen::Artifacts);
+        fuseApp.hubShuttle_ = SH_BATH;
+        fuseApp.dispatchAction(ACT_ARTIFACTS_FUSE);
+        t.check(fuseApp.artifactFusionOpen_ && fuseApp.artifactFusionResult_.ok &&
+                    fuseApp.artifactFusionResult_.level == 2 && fuseApp.artifactFusionResult_.destroyed == 30 &&
+                    fuseApp.artifactFusionResult_.preserved == 1 && countOwnedArtifacts(fuseApp.profile_) == 2 &&
+                    fuseApp.profile_.artifacts[4] && fuseApp.profile_.artifactLevels[4] == 2,
+                "Артефакты: слияние полной коллекции открывает модалку и сохраняет артефакт ур.2");
+        const int fuseArt = fuseApp.artifactFusionResult_.artifactId;
+        t.check(fuseArt != 4 && fuseApp.profile_.artifactLevels[static_cast<size_t>(fuseArt)] == 2 &&
+                    fuseApp.profile_.artifactSlots[SH_BATH][0] == (fuseArt == 0 ? 1 : 0) &&
+                    fuseApp.profile_.artifactSlots[SH_BATH][1] == (fuseArt == 1 ? 2 : 0) &&
+                    fuseApp.profile_.artifactSlots[SH_BATH][2] == (fuseArt == 2 ? 3 : 0),
+                "Артефакты: слияние убирает уничтоженные артефакты из слотов, оставляя новый ур.2");
+        const std::array<int, ARTIFACT_SLOTS> slotsBeforeFuseClick = fuseApp.profile_.artifactSlots[SH_BATH];
+        fuseApp.dispatchAction(ACT_ARTIFACTS_EQUIP + fuseArt);
+        t.check(fuseApp.artifactFusionOpen_ &&
+                    fuseApp.profile_.artifactSlots[SH_BATH] == slotsBeforeFuseClick,
+                "Артефакты: открытая модалка слияния блокирует действия под ней");
+        fuseApp.dispatchAction(ACT_ARTIFACTS_FUSE_CLOSE);
+        t.check(!fuseApp.artifactFusionOpen_, "Артефакты: модалка слияния закрывается подтверждением");
+
+        App fuseDenied;
+        fuseDenied.options_.noSave = true;
+        fuseDenied.profile_ = Profile{};
+        for (int i = 0; i < 12 && i < ARTIFACT_COUNT; ++i) fuseDenied.profile_.artifacts[static_cast<size_t>(i)] = true;
+        fuseDenied.setScreen(Screen::Artifacts);
+        fuseDenied.dispatchAction(ACT_ARTIFACTS_FUSE);
+        t.check(!fuseDenied.artifactFusionOpen_ && countOwnedArtifacts(fuseDenied.profile_) == 12 &&
+                    !fuseDenied.hubToast_.empty(),
+                "Артефакты: неполную коллекцию слить нельзя");
     }
 
     // --- Achievements: backport of the browser archive ----------------------
@@ -4713,6 +4886,22 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.setScreen(Screen::Artifacts);
     app.time_ = 6.6f;
     shot(app, directory, "23a_artifacts");
+
+    // Fusion-ready collection (31 lvl-1 + one lvl-2) and the result modal.
+    app.profile_ = Profile{};
+    app.applyRichProfile();
+    app.profile_.endingsMask = 7;
+    app.profile_.artifacts.fill(true);
+    app.profile_.artifactLevels.fill(1);
+    app.profile_.artifactLevels[7] = 2;
+    app.profile_.artifactSlots[SH_BATH] = {1, 8, 14};
+    app.hubShuttle_ = SH_BATH;
+    app.setScreen(Screen::Artifacts);
+    app.time_ = 6.7f;
+    shot(app, directory, "23b_artifacts_fuse_ready");
+    app.dispatchAction(ACT_ARTIFACTS_FUSE);
+    app.time_ = 6.8f;
+    shot(app, directory, "23c_artifacts_fuse_result");
 
     app.profile_ = Profile{};
     app.applyRichProfile();

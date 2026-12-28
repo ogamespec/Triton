@@ -125,9 +125,15 @@ bool loadProfile(Profile& profile, const std::string& path) {
             }
         } else if (key == "artifacts") {
             profile.artifacts.fill(false);
+            profile.artifactLevels.fill(0);
             for (int v : parseIntList(val)) {
                 if (v >= 0 && v < ARTIFACT_COUNT) profile.artifacts[static_cast<size_t>(v)] = true;
             }
+        } else if (key == "artifactLevels") {
+            auto v = parseIntList(val);
+            profile.artifactLevels.fill(0);
+            for (int i = 0; i < ARTIFACT_COUNT && i < static_cast<int>(v.size()); ++i)
+                profile.artifactLevels[static_cast<size_t>(i)] = std::max(0, v[static_cast<size_t>(i)]);
         } else if (key == "artifactSlots") {
             auto v = parseIntList(val);
             for (auto& row : profile.artifactSlots) row.fill(0);
@@ -178,6 +184,7 @@ bool loadProfile(Profile& profile, const std::string& path) {
             }
         } else if (key == "language") profile.language = val;
     }
+    sanitizeArtifactLevels(profile);
     sanitizeArtifactLoadout(profile);
     return true;
 }
@@ -233,6 +240,12 @@ bool saveProfile(const Profile& profile, const std::string& path) {
         if (!first) out << ',';
         first = false;
         out << i;
+    }
+    out << "\n";
+    out << "artifactLevels=";
+    for (int i = 0; i < ARTIFACT_COUNT; ++i) {
+        if (i > 0) out << ',';
+        out << profile.artifactLevels[static_cast<size_t>(i)];
     }
     out << "\n";
     out << "artifactSlots=";

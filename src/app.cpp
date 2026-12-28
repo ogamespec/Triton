@@ -942,8 +942,14 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
             break;
         }
         case Screen::Artifacts: {
-            if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE) {
+            if (artifactFusionOpen_) {
+                if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER ||
+                    sc == SDL_SCANCODE_SPACE || sc == SDL_SCANCODE_F)
+                    dispatchAction(ACT_ARTIFACTS_FUSE_CLOSE);
+            } else if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE) {
                 dispatchAction(ACT_ARTIFACTS_BACK);
+            } else if (sc == SDL_SCANCODE_F) {
+                dispatchAction(ACT_ARTIFACTS_FUSE);
             } else if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT) {
                 const int count = static_cast<int>(shuttleDefs().size());
                 int next = (hubShuttle_ + (sc == SDL_SCANCODE_LEFT ? -1 : 1) + count) % count;
@@ -1414,6 +1420,7 @@ void App::updateAudioMode() {
 
 void App::setScreen(Screen s) {
     screen_ = s;
+    artifactFusionOpen_ = false;
     if (s != Screen::Menu) langMenuOpen_ = false;
     overlay_ = Overlay::None;
     choiceHover_ = -1;
@@ -1972,6 +1979,15 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
 }
 
 void App::dispatchAction(int action) {
+    // The fusion result modal is modal in the literal sense: only its own
+    // confirmation action is accepted while it is open.
+    if (artifactFusionOpen_) {
+        if (action == ACT_ARTIFACTS_FUSE_CLOSE) {
+            artifactFusionOpen_ = false;
+            audio_.play(Sfx::UiClick, 0.7f);
+        }
+        return;
+    }
     if (playControlLocked()) {
         const bool playerAction = action == ACT_PLAY_ABILITY || action == ACT_PLAY_ULTIMATE ||
                                   (action >= ACT_PLAY_HARPOON && action <= ACT_PLAY_ITEM + 3) ||
@@ -2114,6 +2130,35 @@ void App::dispatchAction(int action) {
         if (!options_.noSave) saveProfile(profile_, savePath_);
         audio_.play(Sfx::UiClick, 0.7f);
         setHubToast(fmt("Слот %d освобождён.", slot + 1), pal::Cyan);
+        return;
+    }
+    if (action == ACT_ARTIFACTS_FUSE) {
+        if (screen_ != Screen::Artifacts) return;
+        if (!canFuseArtifacts(profile_)) {
+            audio_.play(Sfx::Error, 0.7f);
+            if (countOwnedArtifacts(profile_) != ARTIFACT_COUNT) {
+                setHubToast(fmt("Для слияния нужна полная коллекция артефактов: %d / %d.",
+                                countOwnedArtifacts(profile_), ARTIFACT_COUNT),
+                            pal::Amber);
+            } else {
+                setHubToast(tr("Достигнут максимальный уровень артефактов."), pal::Amber);
+            }
+            return;
+        }
+        // Full-collection achievements are checked before the fusion shrinks
+        // the collection back down.
+        announceAchievements(updateAchievements(profile_));
+        const ArtifactFusionResult fusion = fuseArtifacts(profile_, artifactFusionRng_);
+        if (!fusion.ok) {
+            audio_.play(Sfx::Error, 0.7f);
+            return;
+        }
+        sanitizeArtifactLoadout(profile_);
+        announceAchievements(updateAchievements(profile_));
+        if (!options_.noSave) saveProfile(profile_, savePath_);
+        artifactFusionResult_ = fusion;
+        artifactFusionOpen_ = true;
+        audio_.play(Sfx::Confirm, 0.9f);
         return;
     }
     if (action >= ACT_HUB_UPGRADE && action < ACT_HUB_UPGRADE + U_COUNT) {

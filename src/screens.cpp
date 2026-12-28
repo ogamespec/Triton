@@ -1180,6 +1180,9 @@ void App::drawArtifacts() {
             gfx_.sprite(artifactSpriteId(id), r.x + 36, r.y + 6, 1.0f, Color{255, 255, 255, 255});
             gfx_.text(FontId::Pixel, 14, r.x + 76, r.y + 9, ad.color, ad.name);
             gfx_.text(FontId::Pixel, 11, r.x + 76, r.y + 27, pal::TextMuted, tr("ЛКМ — СНЯТЬ"));
+            gfx_.text(FontId::Pixel, 13, r.right() - 8, r.y + 25,
+                      artifactLevel(profile_, id) > 1 ? pal::Amber : pal::TextDim,
+                      fmt("УР. %d", artifactLevel(profile_, id)), TextAlign::Right, true);
             gfx_.hitRegion(r, ACT_ARTIFACTS_SLOT + slot, artUnlocked);
         } else {
             gfx_.text(FontId::Pixel, 14, r.x + 76, r.y + 14, pal::TextMuted, tr("ПУСТО"));
@@ -1190,6 +1193,7 @@ void App::drawArtifacts() {
     const float gridX = 48.0f, gridY = 286.0f, cardW = 141.0f, cardH = 68.0f, gapX = 8.0f, gapY = 6.0f;
     const ArtifactDef* detail = nullptr;
     bool detailOwned = false;
+    int detailLevel = 0;
     auto equippedSlotFor = [&](int id) {
         for (int slot = 0; slot < ARTIFACT_SLOTS; ++slot)
             if (profile_.artifactSlots[static_cast<size_t>(artSh)][static_cast<size_t>(slot)] == id + 1) return slot + 1;
@@ -1206,6 +1210,7 @@ void App::drawArtifacts() {
         if (hover) {
             detail = &ad;
             detailOwned = owned;
+            detailLevel = artifactLevel(profile_, i);
         }
         const bool canClick = owned && artUnlocked;
         gfx_.fillRect(card, hover && canClick ? rgba(10, 34, 44, 242)
@@ -1220,6 +1225,11 @@ void App::drawArtifacts() {
         while (fs > 8 && gfx_.textWidth(FontId::Pixel, fs, label) > card.w - 8) --fs;
         gfx_.text(FontId::Pixel, fs, card.cx(), card.y + 38, owned ? (equipped ? pal::Green : pal::Text) : pal::TextMuted,
                   label, TextAlign::Center);
+        if (owned) {
+            const int lvl = artifactLevel(profile_, i);
+            gfx_.text(FontId::Pixel, 11, card.right() - 4, card.y + 4, lvl > 1 ? pal::Amber : pal::TextMuted,
+                      fmt("УР. %d", lvl), TextAlign::Right, true);
+        }
         if (equipped)
             gfx_.text(FontId::Pixel, 10, card.cx(), card.y + 53, pal::Green, fmt("%s %d", tr("СЛОТ").c_str(), equippedSlot),
                       TextAlign::Center);
@@ -1227,6 +1237,27 @@ void App::drawArtifacts() {
             gfx_.text(FontId::Pixel, 10, card.cx(), card.y + 53, pal::TextMuted, tr("ЛКМ — НАДЕТЬ"),
                       TextAlign::Center);
         gfx_.hitRegion(card, ACT_ARTIFACTS_EQUIP + i, canClick);
+    }
+
+    // Fusion: needs the complete collection. Every artifact of the lowest
+    // level is merged into one random artifact one level higher; artifacts
+    // that already are on higher levels survive and are never overwritten.
+    const bool fuseReady = canFuseArtifacts(profile_);
+    const int ownedCount = countOwnedArtifacts(profile_);
+    const int lowestLevel = lowestArtifactLevel(profile_);
+    const int lowestCount = lowestArtifactLevelCount(profile_);
+    gfx_.button(Rect{48, 584, 300, 42}, tr("СЛИТЬ АРТЕФАКТЫ [F]"), ACT_ARTIFACTS_FUSE, ButtonStyle::Primary, fuseReady,
+                19);
+    if (fuseReady) {
+        gfx_.text(FontId::Pixel, 16, 364, 588, pal::Amber,
+                  fmt("СЛИЯНИЕ: %d АРТ. УР. %d → 1 СЛУЧАЙНЫЙ УР. %d", lowestCount, lowestLevel, lowestLevel + 1));
+        gfx_.text(FontId::Pixel, 14, 364, 610, pal::TextMuted, tr("Артефакты более высоких уровней сохраняются."));
+    } else if (ownedCount < ARTIFACT_COUNT) {
+        gfx_.text(FontId::Pixel, 16, 364, 592, pal::TextMuted,
+                  fmt("Для слияния нужна полная коллекция артефактов: %d / %d.", ownedCount, ARTIFACT_COUNT));
+    } else {
+        gfx_.text(FontId::Pixel, 16, 364, 592, pal::TextMuted,
+                  tr("Достигнут максимальный уровень артефактов."));
     }
 
     // Detail/help panel and back button.
@@ -1238,6 +1269,10 @@ void App::drawArtifacts() {
             infoColor = pal::TextMuted;
         } else {
             infoText = fmt("%s — %s", detail->name.c_str(), detail->desc.c_str());
+            if (detailLevel > 1) {
+                infoText = fmt("%s [УР. %d] — %s", detail->name.c_str(), detailLevel, detail->desc.c_str());
+                infoText += " " + fmt("Бонусы ×%d.", detailLevel);
+            }
             infoColor = pal::Text;
         }
     } else {
@@ -1256,6 +1291,33 @@ void App::drawArtifacts() {
         gfx_.rectOutline(trRect, pal::BorderHi, 1.0f);
         gfx_.text(FontId::Pixel, 19, trRect.cx(), trRect.y + 5, hubToastColor_, hubToast_, TextAlign::Center, true);
     }
+    if (artifactFusionOpen_) drawArtifactFusionOverlay();
+}
+
+void App::drawArtifactFusionOverlay() {
+    const ArtifactFusionResult& res = artifactFusionResult_;
+    if (res.artifactId < 0 || res.artifactId >= ARTIFACT_COUNT) return;
+    const ArtifactDef& ad = artifactDefs()[static_cast<size_t>(res.artifactId)];
+    gfx_.backdrop(0.8f);
+    Rect p{270, 74, 740, 572};
+    gfx_.glow(p.cx(), p.cy(), 430.0f, withAlpha(ad.color, 34), 1.0f);
+    gfx_.panel(p, rgba(4, 15, 23, 249), pal::BorderHi, true);
+    gfx_.text(FontId::Pixel, 21, p.cx(), p.y + 20, pal::Amber, tr("СЛИЯНИЕ АРТЕФАКТОВ"), TextAlign::Center, true);
+    gfx_.text(FontId::Bold, 36, p.cx(), p.y + 46, pal::White, tr("АРТЕФАКТ УСИЛЕН"), TextAlign::Center, true);
+    gfx_.fillRect(Rect{p.x + 40, p.y + 98, p.w - 80, 1}, withAlpha(pal::Border, 200));
+    gfx_.glow(p.cx(), p.y + 182, 160.0f, withAlpha(ad.color, 52), 1.0f);
+    gfx_.sprite(artifactSpriteId(res.artifactId), p.cx() - 48, p.y + 112, 3.0f, Color{255, 255, 255, 255});
+    gfx_.text(FontId::Bold, 34, p.cx(), p.y + 228, ad.color, ad.name, TextAlign::Center, true);
+    gfx_.text(FontId::Pixel, 24, p.cx(), p.y + 278, pal::Amber, fmt("УРОВЕНЬ %d", res.level), TextAlign::Center,
+              true);
+    gfx_.text(FontId::Pixel, 16, p.cx(), p.y + 308, pal::Green, fmt("Бонусы ×%d.", res.level), TextAlign::Center);
+    gfx_.textWrapped(FontId::Regular, 18, p.x + 70, p.y + 338, p.w - 140, pal::TextDim, ad.desc, 2.0f, false,
+                     TextAlign::Center);
+    gfx_.text(FontId::Pixel, 16, p.cx(), p.y + 446, pal::TextMuted,
+              fmt("Уничтожено артефактов: %d · сохранено артефактов высших уровней: %d", res.destroyed, res.preserved),
+              TextAlign::Center);
+    gfx_.button(Rect{p.cx() - 150, p.y + p.h - 64, 300, 44}, tr("ПРИНЯТЬ [Enter]"), ACT_ARTIFACTS_FUSE_CLOSE,
+                ButtonStyle::Primary, true, 21);
 }
 
 // ---------------------------------------------------------------------------

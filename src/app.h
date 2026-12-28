@@ -76,6 +76,8 @@ enum Action : int {
     ACT_ARTIFACTS_SHUTTLE = 401,  // + 0..4 (pick a shuttle whose loadout to edit)
     ACT_ARTIFACTS_EQUIP = 410,    // + 0..ARTIFACT_COUNT-1 (toggle artifact on the shuttle)
     ACT_ARTIFACTS_SLOT = 450,     // + 0..ARTIFACT_SLOTS-1 (unequip a slot)
+    ACT_ARTIFACTS_FUSE = 460,     // fuse the lowest-level tier of the collection
+    ACT_ARTIFACTS_FUSE_CLOSE = 461,  // close the fusion result modal
 
     ACT_ARMORY_BACK = 140,
     ACT_ARMORY_BUY = 141,     // + 0..ITEM_COUNT-1
@@ -232,6 +234,11 @@ public:
     float hubToastTime_ = 0.0f;
     std::string hubToast_;
     Color hubToastColor_ = pal::CyanBright;
+    // Result of the last «fuse all» and whether its modal is open. The modal
+    // is drawn on top of the artifact screen and swallows all other actions.
+    ArtifactFusionResult artifactFusionResult_{};
+    bool artifactFusionOpen_ = false;
+    RNG artifactFusionRng_{nowSeed()};
     // Unlock messages wait for the current dock toast to finish so they never
     // hide a purchase/repair confirmation. update() advances the queue.
     std::deque<std::string> achievementToastQueue_;
@@ -388,6 +395,7 @@ private:
     void drawHub();
     void drawArmory();
     void drawArtifacts();
+    void drawArtifactFusionOverlay();
     void drawArchive();
     void drawHelp();
     void drawPlay();

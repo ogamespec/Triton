@@ -130,6 +130,65 @@ const std::vector<ArtifactDef>& artifactDefs() {
     return cache;
 }
 
+int artifactLevel(const Profile& profile, int id) {
+    if (id < 0 || id >= ARTIFACT_COUNT) return 0;
+    if (!profile.artifacts[static_cast<size_t>(id)]) return 0;
+    return clampInt(profile.artifactLevels[static_cast<size_t>(id)], 1, ARTIFACT_MAX_LEVEL);
+}
+
+ArtifactEffect scaleArtifactEffect(const ArtifactEffect& base, int level) {
+    const int k = clampInt(level, 1, ARTIFACT_MAX_LEVEL);
+    ArtifactEffect e;
+    e.maxHp = base.maxHp * k;
+    e.maxEnergy = base.maxEnergy * k;
+    e.maxOxygen = base.maxOxygen * k;
+    e.damage = base.damage * k;
+    e.meleeDamage = base.meleeDamage * k;
+    e.rangedDamage = base.rangedDamage * k;
+    e.armor = base.armor * k;
+    e.acidResist = base.acidResist * k;
+    e.fov = base.fov * k;
+    e.sonarRadius = base.sonarRadius * k;
+    e.harpoonRange = base.harpoonRange * k;
+    e.sonarCostDelta = base.sonarCostDelta * k;
+    e.sonarCooldownDelta = base.sonarCooldownDelta * k;
+    e.shockDamage = base.shockDamage * k;
+    e.shockCooldownDelta = base.shockCooldownDelta * k;
+    e.abilityPower = base.abilityPower * k;
+    e.abilityCostDelta = base.abilityCostDelta * k;
+    e.abilityCooldownDelta = base.abilityCooldownDelta * k;
+    e.ultimatePower = base.ultimatePower * k;
+    e.ultimateRadius = base.ultimateRadius * k;
+    e.ultimateCostDelta = base.ultimateCostDelta * k;
+    e.ultChargePerTurn = base.ultChargePerTurn * k;
+    e.ultChargeOnKill = base.ultChargeOnKill * k;
+    e.ultChargeStart = base.ultChargeStart * k;
+    e.startShield = base.startShield * k;
+    // Only shield artifacts scale the duration; every other artifact keeps the
+    // struct's zero-shield default so it cannot stretch somebody else's shield.
+    e.startShieldTurns = base.startShield > 0 ? base.startShieldTurns * k : base.startShieldTurns;
+    // «Every N» perks get more frequent instead of slower with the level.
+    e.regenEvery = base.regenEvery > 0 ? std::max(1, (base.regenEvery + k / 2) / k) : 0;
+    e.stealthBonus = base.stealthBonus * k;
+    e.shieldPower = base.shieldPower * k;
+    e.oxygenRefillBonus = base.oxygenRefillBonus * k;
+    e.critChance = base.critChance * static_cast<float>(k);
+    e.itemDropChance = base.itemDropChance * static_cast<float>(k);
+    e.tritiumGainPct = base.tritiumGainPct * static_cast<float>(k);
+    return e;
+}
+
+void sanitizeArtifactLevels(Profile& profile) {
+    for (int i = 0; i < ARTIFACT_COUNT; ++i) {
+        const size_t id = static_cast<size_t>(i);
+        if (!profile.artifacts[id]) {
+            profile.artifactLevels[id] = 0;
+        } else {
+            profile.artifactLevels[id] = clampInt(profile.artifactLevels[id], 1, ARTIFACT_MAX_LEVEL);
+        }
+    }
+}
+
 ArtifactEffect collectArtifactEffects(const Profile& profile, int shuttleIdx) {
     ArtifactEffect total;
     if (shuttleIdx < 0 || shuttleIdx >= SHUTTLE_COUNT) return total;
@@ -139,8 +198,9 @@ ArtifactEffect collectArtifactEffects(const Profile& profile, int shuttleIdx) {
         if (stored <= 0) continue;
         const int id = stored - 1;
         if (id < 0 || id >= static_cast<int>(defs.size())) continue;
-        if (!profile.artifacts[static_cast<size_t>(id)]) continue;
-        addEffect(total, defs[static_cast<size_t>(id)].effect);
+        const int level = artifactLevel(profile, id);
+        if (level <= 0) continue;
+        addEffect(total, scaleArtifactEffect(defs[static_cast<size_t>(id)].effect, level));
     }
     return total;
 }
@@ -165,31 +225,103 @@ void sanitizeArtifactLoadout(Profile& profile) {
     }
 }
 
-int grantRandomUnownedArtifact(Profile& profile, RNG& rng) {
-    std::vector<int> pool;
-    for (int i = 0; i < ARTIFACT_COUNT; ++i)
-        if (!profile.artifacts[static_cast<size_t>(i)]) pool.push_back(i);
-    if (pool.empty()) return -1;
-    const int pick = pool[static_cast<size_t>(rng.range(0, static_cast<int>(pool.size()) - 1))];
-    profile.artifacts[static_cast<size_t>(pick)] = true;
-    return pick;
+int lowestArtifactLevel(const Profile& profile) {
+    int lowest = 0;
+    for (int i = 0; i < ARTIFACT_COUNT; ++i) {
+        const int level = artifactLevel(profile, i);
+        if (level <= 0) continue;
+        if (lowest == 0 || level < lowest) lowest = level;
+    }
+    return lowest;
 }
 
-int grantRandomUnownedArtifact(Profile& profile, std::array<bool, ARTIFACT_COUNT>& pending, RNG& rng) {
-    std::vector<int> pool;
+int lowestArtifactLevelCount(const Profile& profile) {
+    const int lowest = lowestArtifactLevel(profile);
+    if (lowest <= 0) return 0;
+    int count = 0;
+    for (int i = 0; i < ARTIFACT_COUNT; ++i)
+        if (artifactLevel(profile, i) == lowest) ++count;
+    return count;
+}
+
+bool canFuseArtifacts(const Profile& profile) {
+    if (countOwnedArtifacts(profile) != ARTIFACT_COUNT) return false;
+    const int lowest = lowestArtifactLevel(profile);
+    return lowest > 0 && lowest < ARTIFACT_MAX_LEVEL;
+}
+
+ArtifactFusionResult fuseArtifacts(Profile& profile, RNG& rng) {
+    ArtifactFusionResult result;
+    if (!canFuseArtifacts(profile)) return result;
+    const int lowest = lowestArtifactLevel(profile);
+    std::vector<int> candidates;
+    for (int i = 0; i < ARTIFACT_COUNT; ++i)
+        if (artifactLevel(profile, i) == lowest) candidates.push_back(i);
+    if (candidates.empty()) return result;
+
+    const int pick = candidates[static_cast<size_t>(rng.range(0, static_cast<int>(candidates.size()) - 1))];
     for (int i = 0; i < ARTIFACT_COUNT; ++i) {
-        const size_t slot = static_cast<size_t>(i);
-        if (!profile.artifacts[slot] && !pending[slot]) pool.push_back(i);
+        const int level = artifactLevel(profile, i);
+        if (level <= 0) {
+            profile.artifacts[static_cast<size_t>(i)] = false;
+            profile.artifactLevels[static_cast<size_t>(i)] = 0;
+            continue;
+        }
+        if (level == lowest && i != pick) {
+            // Every fused artifact of the lowest tier is destroyed.
+            profile.artifacts[static_cast<size_t>(i)] = false;
+            profile.artifactLevels[static_cast<size_t>(i)] = 0;
+            ++result.destroyed;
+        } else if (i == pick) {
+            // The random winner is «another» artifact one level up; artifacts
+            // that already sit on higher levels are never overwritten.
+            profile.artifactLevels[static_cast<size_t>(i)] = lowest + 1;
+        } else {
+            if (level > lowest) ++result.preserved;
+            profile.artifactLevels[static_cast<size_t>(i)] = level;
+        }
     }
-    if (pool.empty()) return -1;
-    const int pick = pool[static_cast<size_t>(rng.range(0, static_cast<int>(pool.size()) - 1))];
-    pending[static_cast<size_t>(pick)] = true;
-    return pick;
+    profile.artifacts[static_cast<size_t>(pick)] = true;
+    profile.artifactLevels[static_cast<size_t>(pick)] = lowest + 1;
+    sanitizeArtifactLoadout(profile);
+    sanitizeArtifactLevels(profile);
+
+    result.ok = true;
+    result.artifactId = pick;
+    result.fromLevel = lowest;
+    result.level = lowest + 1;
+    return result;
+}
+
+ArtifactDrop rollArtifactDrop(const Profile& profile, RNG& rng) {
+    const std::array<bool, ARTIFACT_COUNT> none{};
+    return rollArtifactDrop(profile, none, rng);
+}
+
+ArtifactDrop rollArtifactDrop(const Profile& profile, const std::array<bool, ARTIFACT_COUNT>& pending, RNG& rng) {
+    ArtifactDrop drop;
+    drop.artifactId = rng.range(0, ARTIFACT_COUNT - 1);
+    const size_t id = static_cast<size_t>(drop.artifactId);
+    drop.granted = !profile.artifacts[id] && !pending[id];
+    return drop;
+}
+
+bool artifactCollectionFull(const Profile& profile, const std::array<bool, ARTIFACT_COUNT>& pending) {
+    for (int i = 0; i < ARTIFACT_COUNT; ++i) {
+        const size_t id = static_cast<size_t>(i);
+        if (!profile.artifacts[id] && !pending[id]) return false;
+    }
+    return true;
 }
 
 void commitPendingArtifacts(Profile& profile, const std::array<bool, ARTIFACT_COUNT>& pending) {
-    for (int i = 0; i < ARTIFACT_COUNT; ++i)
-        if (pending[static_cast<size_t>(i)]) profile.artifacts[static_cast<size_t>(i)] = true;
+    for (int i = 0; i < ARTIFACT_COUNT; ++i) {
+        if (!pending[static_cast<size_t>(i)]) continue;
+        profile.artifacts[static_cast<size_t>(i)] = true;
+        if (profile.artifactLevels[static_cast<size_t>(i)] < 1)
+            profile.artifactLevels[static_cast<size_t>(i)] = 1;
+    }
+    sanitizeArtifactLevels(profile);
 }
 
 int countOwnedArtifacts(const Profile& profile) {

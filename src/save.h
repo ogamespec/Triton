@@ -23,6 +23,9 @@ struct Profile {
     // Ancient artifacts: a profile-wide collection plus three equipment slots
     // per shuttle. Slot values are 0 (empty) or artifact id + 1.
     std::array<bool, ARTIFACT_COUNT> artifacts{};
+    // Level of every artifact (0 = not owned, 1..ARTIFACT_MAX_LEVEL = owned).
+    // Kept in sync with `artifacts` by sanitizeArtifactLevels().
+    std::array<int, ARTIFACT_COUNT> artifactLevels{};
     std::array<std::array<int, ARTIFACT_SLOTS>, SHUTTLE_COUNT> artifactSlots{};
     // Archive achievements and the cumulative statistics behind them. Old
     // profiles without these fields start with an empty achievement archive.

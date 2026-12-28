@@ -15,7 +15,7 @@ import {
 } from './economy.js';
 import { checkAchievements } from './achievements.js';
 import {
-  artifactLoadout, artifactEffectsForShuttle, grantRandomUnownedArtifact, commitArtifacts,
+  artifactLoadout, artifactEffectsForShuttle, rollArtifactDrop, artifactCollectionFull, commitArtifacts,
 } from './artifacts.js';
 
 // Deterministic PRNG (mulberry32) so a dive log can be trusted and replayed.
@@ -222,15 +222,23 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
           `${e.name} уничтожен гарпуном.${critNote} ${note}${body}${shieldNote} Тритий: +${gain}.${harvestNote}`, extra);
 
         // Artifacts are the prize of elite fauna (30% + the «Дар глубин» bonus).
+        // The roll is uniform over all 32 artifacts; a roll of something that
+        // is already owned (or already pending in this dive) yields nothing —
+        // there is no reroll for another artifact.
         if (ELITE_SPECIES.has(e.id) && rng() < eliteArtifactChance) {
-          const aid = grantRandomUnownedArtifact(ownedArtifacts, pendingArtifacts, rng);
-          if (aid >= 0) {
-            push(f, 'artifact', `Артефакт древних: ${ARTIFACTS[aid].name}. Вынесите его наверх, чтобы сохранить.`,
-              { aid, source: 'elite' });
-          } else {
+          const drop = rollArtifactDrop(ownedArtifacts, pendingArtifacts, rng);
+          if (drop.granted) {
+            pendingArtifacts.add(drop.id);
+            push(f, 'artifact', `Артефакт древних: ${ARTIFACTS[drop.id].name}. Вынесите его наверх, чтобы сохранить.`,
+              { aid: drop.id, source: 'elite' });
+          } else if (artifactCollectionFull(ownedArtifacts, pendingArtifacts)) {
             const bonus = tritiumBonus(6);
             tritium += bonus; mined += bonus;
             push(f, 'tritium', `Коллекция артефактов полна: +${bonus} трития.`, { collectionFull: 1 });
+          } else {
+            push(f, 'artifact',
+              `Артефакт древних: ${ARTIFACTS[drop.id].name} уже в коллекции — осколок не даёт новой находки.`,
+              { duplicate: 1, source: 'elite' });
           }
         }
       }
@@ -280,15 +288,21 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
         push(f, 'boss', `${e.name} повержен заряженным выстрелом!${critNote} ${damageNote}${shieldNote} Тритий: +${gain}.`,
           { sp: act.sp, boss: 1, ...(crit ? { crit: 1 } : {}) });
 
-        // Bosses always leave an artifact while the collection has room.
-        const aid = grantRandomUnownedArtifact(ownedArtifacts, pendingArtifacts, rng);
-        if (aid >= 0) {
-          push(f, 'artifact', `Артефакт древних: ${ARTIFACTS[aid].name}. Вынесите его наверх, чтобы сохранить.`,
-            { aid, source: 'boss' });
-        } else {
+        // Bosses always roll an artifact, but the uniform roll is lost when it
+        // lands on an artifact that is already owned or pending in this dive.
+        const drop = rollArtifactDrop(ownedArtifacts, pendingArtifacts, rng);
+        if (drop.granted) {
+          pendingArtifacts.add(drop.id);
+          push(f, 'artifact', `Артефакт древних: ${ARTIFACTS[drop.id].name}. Вынесите его наверх, чтобы сохранить.`,
+            { aid: drop.id, source: 'boss' });
+        } else if (artifactCollectionFull(ownedArtifacts, pendingArtifacts)) {
           const bonus = tritiumBonus(6);
           tritium += bonus; mined += bonus;
           push(f, 'tritium', `Коллекция артефактов полна: +${bonus} трития.`, { collectionFull: 1 });
+        } else {
+          push(f, 'artifact',
+            `Артефакт древних: ${ARTIFACTS[drop.id].name} уже в коллекции — осколок не даёт новой находки.`,
+            { duplicate: 1, source: 'boss' });
         }
       } else {
         const hit = absorbDamage(scanDmg(Math.round(gate.dmg * 1.6)));
@@ -303,11 +317,12 @@ export function buildSim({ userId, shuttleId, target, mode, seed, startedAt }) {
       push(f, 'lore', `Терминал И’Тарров оживил хронику «${LORE[act.li][0]}» — запись занесена в архив.`, { li: act.li });
     } else if (act.kind === 'relic') {
       harpoon += 1;
-      const aid = grantRandomUnownedArtifact(ownedArtifacts, pendingArtifacts, rng);
-      if (aid >= 0) {
+      const drop = rollArtifactDrop(ownedArtifacts, pendingArtifacts, rng);
+      if (drop.granted) {
+        pendingArtifacts.add(drop.id);
         push(f, 'artifact',
-          `Осколок И’Тарров вживляется в гарпун: урон +1 до конца погружения. Найден древний артефакт: ${ARTIFACTS[aid].name}. Он попадёт в коллекцию после успешного всплытия.`,
-          { aid, source: 'relic', shard: 1 });
+          `Осколок И’Тарров вживляется в гарпун: урон +1 до конца погружения. Найден древний артефакт: ${ARTIFACTS[drop.id].name}. Он попадёт в коллекцию после успешного всплытия.`,
+          { aid: drop.id, source: 'relic', shard: 1 });
       } else {
         push(f, 'artifact', 'Осколок И’Тарров вживляется в гарпун: урон +1 до конца погружения.',
           { source: 'relic', shard: 1 });

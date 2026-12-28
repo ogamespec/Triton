@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   stats              TEXT NOT NULL DEFAULT '{}',    -- mined_total, kills{sp}, lore[ids], ...
   achievements       TEXT NOT NULL DEFAULT '{}',    -- {"id": unlocked_at}
   artifacts          TEXT NOT NULL DEFAULT '[]',    -- owned ancient artifact ids
+  artifact_levels    TEXT NOT NULL DEFAULT '[]',    -- 32 levels indexed by artifact id; 0 = not owned
   artifact_slots     TEXT NOT NULL DEFAULT '[]',    -- 5 shuttles × 3 slots; 0 = empty, id+1 = equipped
   abyssal_ready_at   INTEGER NOT NULL DEFAULT 0,    -- abyssal cooldown marker
   last_tick          INTEGER NOT NULL               -- last economy tick (ms epoch)
@@ -125,4 +126,7 @@ if (!profileColumns.has('artifacts')) {
 }
 if (!profileColumns.has('artifact_slots')) {
   db.exec("ALTER TABLE profiles ADD COLUMN artifact_slots TEXT NOT NULL DEFAULT '[]'");
+}
+if (!profileColumns.has('artifact_levels')) {
+  db.exec("ALTER TABLE profiles ADD COLUMN artifact_levels TEXT NOT NULL DEFAULT '[]'");
 }

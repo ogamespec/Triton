@@ -18,7 +18,8 @@ import {
 import { buildSim, activeDive, recallDive, progressOf } from './sim.js';
 import { checkAchievements } from './achievements.js';
 import {
-  ARTIFACT_COUNT, ARTIFACT_SLOTS, artifactLoadout, artifactEffectsForShuttle, saveArtifactLoadout,
+  ARTIFACT_COUNT, ARTIFACT_SLOTS, ARTIFACT_MAX_LEVEL, artifactLoadout, artifactEffectsForShuttle,
+  saveArtifactLoadout, fuseArtifacts,
 } from './artifacts.js';
 
 // ---------------------------------------------------------------------------
@@ -68,6 +69,7 @@ function publicMeta() {
     achievements: ACHIEVEMENTS,
     artifacts: ARTIFACTS.map((a) => ({ id: a.id, name: a.name, desc: a.desc, color: a.color, effect: a.effect })),
     artifactSlots: ARTIFACT_SLOTS,
+    artifactMaxLevel: ARTIFACT_MAX_LEVEL,
     abyssalCooldownSec: config.abyssalCooldownSec,
     timeScale: config.timeScale,
     convoy: { hour: config.convoyHour, minute: config.convoyMinute, minutes: config.convoyMinutes },
@@ -135,6 +137,7 @@ function statePayload(user) {
     }),
     consumables: pj(p.consumables, [0, 0, 0, 0]),
     artifacts: art.owned,
+    artifactLevels: art.levels,
     artifactSlots: art.slots,
     artifactCount: art.owned.length,
     artifactTotal: ARTIFACT_COUNT,
@@ -338,6 +341,26 @@ route('POST', '/api/artifact/unequip', (ctx) => {
   json(ctx.res, 200, {
     ok: true, equipped: false, slot, slots, artifact: artifactId, shuttle: shuttleId,
     achievements: ach.newly,
+  });
+});
+
+// ---- ancient artifacts: fuse the lowest tier into one artifact +1 level ----
+route('POST', '/api/artifact/fuse', (ctx) => {
+  const p = tickProfile(ctx.user.id);
+  // Full-collection achievements are checked before fusion shrinks the
+  // collection back down.
+  const pre = checkAchievements(ctx.user.id);
+  const result = fuseArtifacts(p, Math.random);
+  if (!result.ok) return json(ctx.res, 400, { error: result.error });
+  q('UPDATE profiles SET artifacts = ?, artifact_levels = ?, artifact_slots = ? WHERE user_id = ?',
+    j(result.owned), j(result.levels), j(result.slots), ctx.user.id);
+  const ach = checkAchievements(ctx.user.id);
+  const newly = [...new Set([...pre.newly, ...ach.newly])];
+  json(ctx.res, 200, {
+    ok: true, artifact: result.artifactId, level: result.level, fromLevel: result.fromLevel,
+    destroyed: result.destroyed, preserved: result.preserved, effect: result.effect,
+    artifacts: result.owned, artifactLevels: result.levels, artifactSlots: result.slots,
+    achievements: newly,
   });
 });
 

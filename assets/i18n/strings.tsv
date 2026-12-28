@@ -1234,3 +1234,16 @@ S — СОХРАНИТЬ И ВЫЙТИ ИЗ ИГРЫ.	S — SAVE AND EXIT THE GA
 ЛАВОВЫЕ РИФЫ · ХОД %d · КИСЛОРОД %d%%	LAVA REEFS · TURN %d · OXYGEN %d%%	LAVARRIFFE · ZUG %d · SAUERSTOFF %d%%	ЛАВА РИФТЕРІ · ЖҮРІС %d · ОТТЕГІ %d%%	熔岩礁 · 回合 %d · 氧气 %d%%
 ЗАЩИТА ЯДРА · ХОД %d · КИСЛОРОД %d%%	CORE DEFENSE · TURN %d · OXYGEN %d%%	KERNVERTEIDIGUNG · ZUG %d · SAUERSTOFF %d%%	ЯДРО ҚОРҒАНЫСЫ · ЖҮРІС %d · ОТТЕГІ %d%%	核心防御 · 回合 %d · 氧气 %d%%
 АБИССАЛЬ · ХОД %d · КИСЛОРОД %d%%	ABYSSAL · TURN %d · OXYGEN %d%%	ABYSSAL · ZUG %d · SAUERSTOFF %d%%	АБИССАЛЬ · ЖҮРІС %d · ОТТЕГІ %d%%	深渊 · 回合 %d · 氧气 %d%%
+%s [УР. %d] — %s	%s [LV. %d] — %s	%s [STUFE %d] — %s	%s [ДЕҢ. %d] — %s	%s [等级 %d] — %s
+АРТЕФАКТ УСИЛЕН	ARTIFACT EMPOWERED	ARTEFAKT VERSTÄRKT	АРТЕФАКТ КҮШЕЙТІЛДІ	神器已强化
+Артефакт древних: %s уже в коллекции — осколок не даёт новой находки.	Ancient artifact: %s is already in the collection — the shard yields no new find.	Altes Artefakt: %s ist bereits in der Sammlung — der Splitter bringt keinen neuen Fund.	Ежелгі артефакт: %s коллекцияда бар — сынық жаңа табыс әкелмейді.	远古神器：%s 已在收藏中——碎片没有带来新发现。
+Артефакты более высоких уровней сохраняются.	Artifacts of higher levels are preserved.	Artefakte höherer Stufen bleiben erhalten.	Жоғары деңгейдегі артефакттар сақталады.	更高等级的神器会保留。
+Бонусы ×%d.	Bonuses ×%d.	Boni ×%d.	Бонустар ×%d.	加成 ×%d。
+Для слияния нужна полная коллекция артефактов: %d / %d.	Fusion requires the complete artifact collection: %d / %d.	Zum Verschmelzen ist die vollständige Artefaktsammlung nötig: %d / %d.	Біріктіру үшін толық артефакт коллекциясы қажет: %d / %d.	融合需要完整的神器收藏：%d / %d。
+Достигнут максимальный уровень артефактов.	The maximum artifact level has been reached.	Die maximale Artefaktstufe ist erreicht.	Артефакттардың ең жоғары деңгейіне жеттіңіз.	已达到神器的最高等级。
+ПРИНЯТЬ [Enter]	ACCEPT [Enter]	ANNEHMEN [Enter]	ҚАБЫЛДАУ [Enter]	接受 [Enter]
+СЛИТЬ АРТЕФАКТЫ [F]	FUSE ARTIFACTS [F]	ARTEFAKTE VERSCHMELZEN [F]	АРТЕФАКТТАРДЫ БІРІКТІРУ [F]	融合神器 [F]
+СЛИЯНИЕ АРТЕФАКТОВ	ARTIFACT FUSION	ARTEFAKTVERSCHMELZUNG	АРТЕФАКТТАРДЫ БІРІКТІРУ	神器融合
+СЛИЯНИЕ: %d АРТ. УР. %d → 1 СЛУЧАЙНЫЙ УР. %d	FUSION: %d ART. LV. %d → 1 RANDOM LV. %d	VERSCHMELZUNG: %d ART. STUFE %d → 1 ZUFÄLLIGE STUFE %d	БІРІКТІРУ: %d АРТ. ДЕҢ. %d → 1 КЕЗДЕЙСОҚ ДЕҢ. %d	融合：%d 个 %d 级神器 → 1 个随机 %d 级神器
+УРОВЕНЬ %d	LEVEL %d	STUFE %d	ДЕҢГЕЙ %d	等级 %d
+Уничтожено артефактов: %d · сохранено артефактов высших уровней: %d	Artifacts destroyed: %d · higher-level artifacts preserved: %d	Zerstörte Artefakte: %d · erhaltene Artefakte höherer Stufen: %d	Жойылған артефакттар: %d · сақталған жоғары деңгейлі артефакттар: %d	已销毁神器：%d · 已保留的更高等级神器：%d

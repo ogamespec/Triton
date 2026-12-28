@@ -1183,18 +1183,25 @@ void Game::killEnemy(int idx) {
         const float artifactChance =
             e.boss ? 1.0f : std::min(1.0f, 0.30f + artifactFx.itemDropChance);
         if (rng.chance(artifactChance)) {
-            const int artifactId = grantRandomUnownedArtifact(*profile, artifactsFound, rng);
-            if (artifactId >= 0) {
+            const ArtifactDrop drop = rollArtifactDrop(*profile, artifactsFound, rng);
+            if (drop.granted) {
+                artifactsFound[static_cast<size_t>(drop.artifactId)] = true;
+                const int artifactId = drop.artifactId;
                 const ArtifactDef& ad = artifactDefs()[static_cast<size_t>(artifactId)];
                 addLog(fmt("Артефакт древних: %s. Вынесите его наверх, чтобы сохранить.", ad.name.c_str()),
                        pal::Yellow);
                 addFloat(e.x + 0.5f, e.y - 0.3f, tr("АРТЕФАКТ"), pal::Yellow, 17.0f);
                 addRing(e.x + 0.5f, e.y + 0.5f, ad.color, 2.2f, 0.65f);
-            } else {
+            } else if (artifactCollectionFull(*profile, artifactsFound)) {
                 const int bonus = applyTritiumBonus(6);
                 carriedTritium += bonus;
                 addLog(fmt("Коллекция артефактов полна: %d трития.", bonus), pal::CyanBright);
                 addFloat(e.x + 0.5f, e.y - 0.3f, fmt("+%d", bonus), pal::CyanBright, 16.0f);
+            } else {
+                const ArtifactDef& ad = artifactDefs()[static_cast<size_t>(drop.artifactId)];
+                addLog(fmt("Артефакт древних: %s уже в коллекции — осколок не даёт новой находки.",
+                           ad.name.c_str()),
+                       pal::Amber);
             }
         }
     }
@@ -1311,12 +1318,18 @@ void Game::pickupAt(int x, int y) {
             addFloat(x + 0.5f, y + 0.35f, "УРОН +1", pal::Yellow, 18.0f);
             addRing(x + 0.5f, y + 0.5f, pal::Yellow, 1.6f, 0.5f);
             if (profile) {
-                const int artifactId = grantRandomUnownedArtifact(*profile, artifactsFound, rng);
-                if (artifactId >= 0) {
-                    const ArtifactDef& ad = artifactDefs()[static_cast<size_t>(artifactId)];
+                const ArtifactDrop drop = rollArtifactDrop(*profile, artifactsFound, rng);
+                if (drop.granted) {
+                    artifactsFound[static_cast<size_t>(drop.artifactId)] = true;
+                    const ArtifactDef& ad = artifactDefs()[static_cast<size_t>(drop.artifactId)];
                     addLog(fmt("Найден древний артефакт: %s. Он попадёт в коллекцию после успешного всплытия.",
                                ad.name.c_str()),
                            pal::Yellow);
+                } else {
+                    const ArtifactDef& ad = artifactDefs()[static_cast<size_t>(drop.artifactId)];
+                    addLog(fmt("Артефакт древних: %s уже в коллекции — осколок не даёт новой находки.",
+                               ad.name.c_str()),
+                           pal::Amber);
                 }
             }
             t.obj = ObjType::None;

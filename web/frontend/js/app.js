@@ -225,7 +225,7 @@ function renderFrame(force = false) {
   renderTopbar(s);
   if (s.dive) startDiveAnim(); else stopDiveAnim();
   if (app.tab === 'lobby' && (force || needRender('lobby', [s.tritium, s.station, s.events, s.online, s.maxTarget, s.dive?.id || 0, s.lastResult?.diveId]))) renderLobby(s);
-  if (app.tab === 'dock' && (force || needRender('dock', [s.tritium, s.station, s.buildings, s.shuttles, s.consumables, s.artifacts]))) renderDock(s);
+  if (app.tab === 'dock' && (force || needRender('dock', [s.tritium, s.station, s.buildings, s.shuttles, s.consumables, s.artifacts, s.artifactLevels]))) renderDock(s);
   if (app.tab === 'dive') renderDiveTab(s);
 }
 
@@ -426,10 +426,26 @@ function artifactEffectSummary(fx) {
   return parts.join(' · ');
 }
 
+// Mirror of the backend scaleArtifactEffect: levels multiply every base bonus;
+// the «every N-th event» perks get more frequent (interval is divided).
+function scaledArtifactEffect(effect, level) {
+  const lvl = Math.max(1, Math.floor(Number(level) || 1));
+  const out = {};
+  for (const [key, value] of Object.entries(effect || {})) {
+    if (typeof value !== 'number') continue;
+    if (lvl === 1) out[key] = value;
+    else if (key === 'critEvery' || key === 'regenEvery') out[key] = Math.max(1, Math.round(value / lvl));
+    else out[key] = Math.round(value * lvl * 1e6) / 1e6;
+  }
+  return out;
+}
+
 function renderArtifacts(s) {
   const defs = app.meta.artifacts || [];
   const sh = s.shuttles[app.dockShuttle] || s.shuttles[0];
   const owned = new Set(s.artifacts || []);
+  const levels = s.artifactLevels || [];
+  const levelOf = (id) => (owned.has(id) ? Math.max(1, Number(levels[id]) || 1) : 0);
   const slots = sh.artifactSlots || [0, 0, 0];
   $('#artifact-progress').textContent = `· СОБРАНО ${owned.size} / ${defs.length}`;
   const effectLine = artifactEffectSummary(sh.artifactEffects);
@@ -445,11 +461,12 @@ function renderArtifacts(s) {
         <span class="dim">ПУСТО</span></div>`;
     }
     const spr = spriteCanvas(`artifact${def.id}`, 2);
+    const lvl = levelOf(def.id) || 1;
     return `<button class="artifact-slot filled" data-art-slot="${slot}" style="--art-color:${def.color}"
       title="Снять артефакт">
       <span class="artifact-slot-num">СЛОТ ${slot + 1}</span>
       ${spr ? `<img class="artifact-sprite" src="${spr.toDataURL()}" alt="">` : ''}
-      <span class="artifact-slot-name">${esc(def.name)}</span>
+      <span class="artifact-slot-name">${esc(def.name)} <span class="artifact-lvl">УР. ${lvl}</span></span>
       <span class="artifact-slot-hint dim">нажмите, чтобы снять</span>
     </button>`;
   }).join('');
@@ -457,19 +474,24 @@ function renderArtifacts(s) {
 
   $('#artifact-grid').innerHTML = defs.map((def) => {
     const has = owned.has(def.id);
+    const lvl = levelOf(def.id) || 1;
     const slot = slots.indexOf(def.id + 1);
     const equipped = slot >= 0;
     const spr = spriteCanvas(`artifact${def.id}`, 2);
     const img = spr ? `<img class="artifact-sprite" src="${spr.toDataURL()}" alt="">` : '';
+    const scaled = has ? artifactEffectSummary(scaledArtifactEffect(def.effect, lvl)) : '';
     return `<button class="artifact-card ${has ? 'owned' : 'locked'} ${equipped ? 'equipped' : ''}"
       data-artifact="${def.id}" style="--art-color:${def.color}" ${has ? '' : 'disabled'}>
       <span class="artifact-card-top">${img}
         <span class="artifact-name">${has ? esc(def.name) : 'НЕ НАЙДЕН'}</span>
+        ${has ? `<span class="artifact-lvl">УР. ${lvl}</span>` : ''}
       </span>
       <span class="artifact-desc">${has ? esc(def.desc) : 'Боссы и элитная фауна иногда оставляют их после себя; осколки встречаются в пещерах и ковчегах.'}</span>
+      ${has && lvl > 1 && scaled ? `<span class="artifact-scaled">БОНУСЫ ×${lvl}: ${esc(scaled)}</span>` : ''}
       <span class="artifact-state">${equipped ? `СЛОТ ${slot + 1} · СНЯТЬ` : (has ? 'НАДЕТЬ' : '')}</span>
     </button>`;
   }).join('');
+  renderArtifactFuse(owned, levels, defs.length);
 
   $$('#artifact-slots .artifact-slot.filled').forEach((el) => el.addEventListener('click', () => {
     artifactAction('/api/artifact/unequip', { shuttle: app.dockShuttle, slot: Number(el.dataset.artSlot) });
@@ -480,6 +502,74 @@ function renderArtifacts(s) {
     if (nowSlots.includes(id + 1)) artifactAction('/api/artifact/unequip', { shuttle: app.dockShuttle, artifact: id });
     else artifactAction('/api/artifact/equip', { shuttle: app.dockShuttle, artifact: id });
   }));
+}
+
+function renderArtifactFuse(owned, levels, total) {
+  const box = $('#artifact-fuse');
+  if (!box) return;
+  const lvlOf = (id) => Math.max(1, Number(levels[id]) || 1);
+  const full = owned.size === total;
+  let lowest = 0;
+  let lowestCount = 0;
+  if (owned.size) {
+    lowest = Infinity;
+    for (const id of owned) lowest = Math.min(lowest, lvlOf(id));
+    for (const id of owned) if (lvlOf(id) === lowest) lowestCount++;
+  }
+  const maxLevel = app.meta.artifactMaxLevel || 99;
+  if (full && lowest > 0 && lowest < maxLevel) {
+    box.innerHTML = `<div class="artifact-fuse-row">
+      <button id="btn-artifact-fuse" class="btn primary">СЛИТЬ АРТЕФАКТЫ</button>
+      <span class="small dim">Слияние: ${lowestCount} арт. ур. ${lowest} → 1 случайный артефакт ур. ${lowest + 1}.
+        Артефакты более высоких уровней сохраняются.</span></div>`;
+    $('#btn-artifact-fuse').addEventListener('click', fuseArtifactsAction);
+  } else {
+    const why = !full
+      ? `Для слияния нужна полная коллекция артефактов: ${owned.size} / ${total}.`
+      : 'Достигнут максимальный уровень артефактов.';
+    box.innerHTML = `<div class="artifact-fuse-row">
+      <button id="btn-artifact-fuse" class="btn primary" disabled>СЛИТЬ АРТЕФАКТЫ</button>
+      <span class="small dim">${esc(why)}</span></div>`;
+  }
+}
+
+async function fuseArtifactsAction() {
+  try {
+    const r = await api('/api/artifact/fuse', {});
+    await refreshState();
+    renderFrame(true);
+    for (const id of r.achievements || []) {
+      const a = app.meta.achievements.find((x) => x.id === id);
+      if (a) toast('ДОСТИЖЕНИЕ', `${a.name} — ${a.desc} (+${a.score})`);
+    }
+    showFusionResult(r);
+  } catch (err) {
+    toast('АРТЕФАКТЫ ДРЕВНИХ', err.message);
+  }
+}
+
+function showFusionResult(r) {
+  const def = app.meta.artifacts?.[r.artifact];
+  if (!def) return;
+  const spr = spriteCanvas(`artifact${def.id}`, 4);
+  const img = spr ? `<img class="artifact-sprite fusion-sprite" src="${spr.toDataURL()}" alt="">` : '';
+  const summary = artifactEffectSummary(scaledArtifactEffect(def.effect, r.level));
+  showModal(`
+    <div class="report-title" style="color:${def.color}">СЛИЯНИЕ ЗАВЕРШЕНО</div>
+    <div class="dim small mb">АРТЕФАКТЫ ДРЕВНИХ // РЕЗУЛЬТАТ СЛИЯНИЯ</div>
+    <div class="fusion-result">
+      ${img}
+      <div class="fusion-text">
+        <div class="fusion-name" style="color:${def.color}">${esc(def.name)}</div>
+        <div class="fusion-level">УРОВЕНЬ ${r.level}</div>
+        <div class="small dim">${esc(def.desc)}</div>
+        ${summary ? `<div class="small fusion-bonus">БОНУСЫ ×${r.level}: ${esc(summary)}</div>` : ''}
+      </div>
+    </div>
+    <div class="small dim mt">Уничтожено артефактов: ${r.destroyed} · сохранено артефактов высших уровней: ${r.preserved}.</div>
+    <div class="row gap mt"><button class="btn primary" id="btn-fusion-ok">ПРИНЯТЬ</button></div>
+  `);
+  $('#btn-fusion-ok').addEventListener('click', hideModal);
 }
 
 async function artifactAction(path, body) {

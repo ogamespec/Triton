@@ -237,6 +237,23 @@ input:focus { border-color: var(--border-hi); box-shadow: 0 0 8px rgba(64, 180, 
 .artifact-desc { color: var(--text-dim); font-size: 11.5px; line-height: 1.35; }
 .artifact-state { margin-top: auto; font-family: var(--font-head); font-size: 14px; letter-spacing: 1px; color: var(--text-muted); }
 .artifact-card.equipped .artifact-state { color: var(--green); }
+.artifact-lvl {
+  font-family: var(--font-head); font-size: 12px; letter-spacing: 1px; color: var(--amber);
+  border: 1px solid rgba(255, 190, 92, 0.35); padding: 0 4px; white-space: nowrap; line-height: 1.3;
+}
+.artifact-card-top .artifact-lvl { margin-left: auto; }
+.artifact-scaled { color: var(--amber); font-size: 11px; line-height: 1.35; }
+.artifact-fuse { margin-top: 12px; }
+.artifact-fuse-row {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 12px; border: 1px solid rgba(255, 190, 92, 0.35); background: rgba(255, 190, 92, 0.04);
+}
+.fusion-result { display: flex; align-items: center; gap: 16px; margin: 12px 0; }
+.fusion-sprite { width: 96px; height: 96px; }
+.fusion-text { display: flex; flex-direction: column; gap: 4px; }
+.fusion-name { font-family: var(--font-head); font-size: 28px; letter-spacing: 1px; }
+.fusion-level { font-family: var(--font-head); font-size: 20px; letter-spacing: 2px; color: var(--amber); }
+.fusion-bonus { color: var(--green); }
 @media (max-width: 760px) {
   .artifact-slots { grid-template-columns: 1fr; }
   .artifact-slot-hint { display: none; }
