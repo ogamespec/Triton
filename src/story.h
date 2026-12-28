@@ -14,9 +14,12 @@ struct Profile;
 //
 // The 15 story events from events_necropolis.md share a persistent state
 // (threads, resources, modules, relics, field notes) stored inside the
-// profile. The event definitions themselves live in story.cpp; the screens
-// are drawn by story_screens.cpp; the dive modifiers/objectives are handled
-// by story_dive.cpp. Event indices are stable and follow the design document:
+// profile. Each event definition is a separate module in
+// src/events/story_<id>.cpp (the same convention as the timed transport and
+// abyssal events); story.cpp only holds their registry. Screens and
+// interactions live in story_ui.cpp / story_logic.cpp; dive modifiers and
+// objectives are handled by story_dive.cpp. Event indices are stable and
+// follow the design document:
 //   0 белый шум            1 пояс осколков        2 стражи
 //   3 «Каллисто»           4 танцующие луны       5 великий отлив
 //   6 песня в глубинах     7 карантинный протокол 8 совет
@@ -32,6 +35,28 @@ constexpr int STORY_CARRIER_COST_HULL = 4;    // Керамика
 constexpr int STORY_CARRIER_COST_SCREENS = 2; // Лёд Нерея
 constexpr int STORY_CARRIER_COST_TRITIUM = 30;
 constexpr int STORY_TRAVEL_FEE = 15;
+
+// Stable order of the storyEventDefs() registry (the design document order).
+enum class StoryEventId : int {
+    WhiteNoise = 0,
+    AsteroidBelt,
+    Guardians,
+    Callisto,
+    DancingMoons,
+    GreatEbb,
+    SongInDepths,
+    Quarantine,
+    Council,
+    NereyRings,
+    BlindJump,
+    GlassGarden,
+    AshForge,
+    SilentColony,
+    Awakening,
+    Count
+};
+static_assert(static_cast<int>(StoryEventId::Count) == STORY_EVENT_COUNT,
+              "StoryEventId must match the registered event count");
 
 enum class StoryModuleId : int { Plate = 0, Drill, Cutter, Dome, Beacon, Count };
 enum class StoryRelicId : int { SingingCrystal = 0, QuietRay, LucidaCrown, SleeveBeacon, AshCrest, Count };

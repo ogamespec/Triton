@@ -39,6 +39,12 @@ SOURCE_FILES = [
     "story_logic.cpp",
     "story_ui.cpp",
 ]
+# Story Mode event definitions are separate modules, same as the timed
+# transport/abyssal events. Pick up every src/events/story_*.cpp automatically
+# so adding a new expedition never needs an edit here.
+SOURCE_FILES += [
+    f"events/{path.name}" for path in sorted((ROOT / "src" / "events").glob("story_*.cpp"))
+]
 CATALOG = ROOT / "assets" / "i18n" / "strings.tsv"
 LANGS = ["en", "de", "kk", "zh"]
 CYRILLIC = re.compile(r"[А-Яа-яЁё]")
