@@ -3835,6 +3835,51 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(o.deepestSector >= 1, "Автопилот со средним профилем стартует и не ломает состояние игры");
     }
 
+    // --- Gradient rendering -------------------------------------------------
+    t.report << "\n[14] Градиентный фон без швов\n";
+    {
+        constexpr int W = 790, H = 790;
+        SDL_Surface* target = SDL_CreateSurface(W, H, SDL_PIXELFORMAT_XRGB8888);
+        SDL_Renderer* renderer = target ? SDL_CreateSoftwareRenderer(target) : nullptr;
+        Gfx testGfx;
+        const char* basePath = SDL_GetBasePath();
+        const std::string assetDir = std::string(basePath ? basePath : "") + "assets";
+        const bool ready = renderer && testGfx.init(renderer, assetDir);
+        t.check(ready, "Градиентный фон: software-рендерер и ресурсы готовы");
+        if (ready) {
+            for (int orientation = 0; orientation < 2; ++orientation) {
+                const bool horizontal = orientation == 0;
+                testGfx.clear(rgba(255, 255, 255, 255));
+                testGfx.gradientRect(Rect{0, 0, W, H}, rgba(0, 0, 0, 255), rgba(0, 0, 0, 0), horizontal);
+                SDL_Surface* shot = SDL_RenderReadPixels(renderer, nullptr);
+                bool smooth = shot != nullptr;
+                int first = -1, last = -1, prev = -1, maxJump = 0;
+                if (smooth) {
+                    for (int i = 0; i < W; ++i) {
+                        Uint8 r = 0, g = 0, b = 0, a = 0;
+                        if (!SDL_ReadSurfacePixel(shot, horizontal ? i : W / 2, horizontal ? H / 2 : i, &r, &g,
+                                                  &b, &a)) {
+                            smooth = false;
+                            break;
+                        }
+                        if (first < 0) first = g;
+                        last = g;
+                        if (prev >= 0 && g < prev) smooth = false;
+                        if (prev >= 0) maxJump = std::max(maxJump, g - prev);
+                        prev = g;
+                    }
+                    SDL_DestroySurface(shot);
+                }
+                t.check(smooth && first <= 2 && last >= 250 && maxJump <= 2,
+                        horizontal ? "Горизонтальный градиент плавный, без вертикальных полос"
+                                   : "Вертикальный градиент плавный, без горизонтальных полос");
+            }
+        }
+        testGfx.shutdown();
+        if (renderer) SDL_DestroyRenderer(renderer);
+        if (target) SDL_DestroySurface(target);
+    }
+
     t.report << "\n========================================\n";
     t.report << "Проверок: " << t.checks << ", провалов: " << t.failures << "\n";
     t.report << (t.failures == 0 ? "РЕЗУЛЬТАТ: OK\n" : "РЕЗУЛЬТАТ: ЕСТЬ ОШИБКИ\n");

@@ -293,24 +293,21 @@ void Gfx::line(float x0, float y0, float x1, float y1, Color color, float thickn
 
 void Gfx::gradientRect(const Rect& r, Color top, Color bottom, bool horizontal) {
     if (r.w <= 0 || r.h <= 0) return;
-    const int bands = 48;
-    if (horizontal) {
-        for (int i = 0; i < bands; ++i) {
-            float t = static_cast<float>(i) / (bands - 1);
-            Color c = mixColor(top, bottom, t);
-            float x0 = r.x + r.w * i / bands;
-            float x1 = r.x + r.w * (i + 1) / bands;
-            fillRect(Rect{x0, r.y, x1 - x0 + 0.5f, r.h}, c);
-        }
-    } else {
-        for (int i = 0; i < bands; ++i) {
-            float t = static_cast<float>(i) / (bands - 1);
-            Color c = mixColor(top, bottom, t);
-            float y0 = r.y + r.h * i / bands;
-            float y1 = r.y + r.h * (i + 1) / bands;
-            fillRect(Rect{r.x, y0, r.w, y1 - y0 + 0.5f}, c);
-        }
-    }
+    auto vertexColor = [this](Color c) {
+        c.a = static_cast<uint8_t>(modAlpha(c.a));
+        return SDL_FColor{c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f};
+    };
+    // One quad with per-vertex colours lets SDL interpolate the gradient in a
+    // single draw call. Building the gradient from translucent rectangles left
+    // uncovered columns (or double-blended seams after fractional rounding).
+    const SDL_Vertex vertices[4] = {
+        {SDL_FPoint{r.x, r.y}, vertexColor(top), SDL_FPoint{0.0f, 0.0f}},
+        {SDL_FPoint{r.right(), r.y}, vertexColor(horizontal ? bottom : top), SDL_FPoint{0.0f, 0.0f}},
+        {SDL_FPoint{r.right(), r.bottom()}, vertexColor(bottom), SDL_FPoint{0.0f, 0.0f}},
+        {SDL_FPoint{r.x, r.bottom()}, vertexColor(horizontal ? top : bottom), SDL_FPoint{0.0f, 0.0f}},
+    };
+    static constexpr int indices[6] = {0, 1, 2, 0, 2, 3};
+    SDL_RenderGeometry(ren_, nullptr, vertices, 4, indices, 6);
 }
 
 void Gfx::circle(float cx, float cy, float radius, Color color) {
