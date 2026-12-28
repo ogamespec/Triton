@@ -898,8 +898,6 @@ void App::drawStoryBoard() {
             g.text(FontId::Pixel, 13, row.right() - 8.0f, row.y + 10.0f, stc, status, TextAlign::Right);
             g.hitRegion(row, ACT_STORY_SELECT + i, true);
         }
-        g.text(FontId::Pixel, 14, list.x + 14.0f, list.bottom() - 24.0f, pal::TextMuted,
-               fmt("ОТКРЫТО: %d / %d", static_cast<int>(open.size()), STORY_EVENT_COUNT));
     }
 
     // Right column: selected event details.
