@@ -433,7 +433,7 @@ void App::drawMenu() {
             const float headerH = 38.0f;
             const float globalRowH = 92.0f;
             const float gap = 8.0f;
-            const float expRowH = 88.0f;
+            const float expRowH = 74.0f;
             const float contentH = 4.0f + static_cast<float>(count) * (globalRowH + gap) + expRowH;
             const float maxPanelH = savedRun_.valid ? 242.0f : 360.0f;
             const float panelH = std::min(maxPanelH, headerH + contentH + 10.0f);
@@ -518,12 +518,7 @@ void App::drawMenu() {
                     gfx_.text(FontId::Pixel, 23, row.x + 12.0f, row.y + 7.0f, pal::CyanBright,
                               tr("ЭКСПЕДИЦИИ"));
                     gfx_.text(FontId::Pixel, 13, row.x + 12.0f, row.y + 34.0f, pal::TextDim,
-                              "STORY MODE // 15");
-                    int unlocked = 0;
-                    for (int i = 0; i < STORY_EVENT_COUNT; ++i)
-                        if (storyEventUnlocked(profile_.story, profile_, i)) ++unlocked;
-                    gfx_.text(FontId::Pixel, 15, row.x + 12.0f, row.y + 57.0f, pal::Text,
-                              fmt("ОТКРЫТО: %d / %d", unlocked, STORY_EVENT_COUNT));
+                              "STORY MODE");
                     if (hit.h > 6.0f) gfx_.hitRegion(hit, ACT_STORY_OPEN, true);
                     if (fullyVisible) {
                         gfx_.button(Rect{row.right() - 136.0f, row.y + 8.0f, 124.0f, 32.0f},
