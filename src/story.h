@@ -207,6 +207,10 @@ void storyBuildCouncilAgenda(const StoryState& s, const Profile& profile, std::v
 // --- Availability queries ----------------------------------------------------
 
 bool storyEventUnlocked(const StoryState& s, const Profile& profile, int eventIndex);
+// Indices of the events that are already unlocked, in registry order. Locked
+// events stay hidden from the main-menu block and from the expedition list
+// until their conditions are met.
+std::vector<int> storyUnlockedEventIndices(const Profile& profile);
 std::string storyEventLockReason(const StoryState& s, const Profile& profile, int eventIndex);
 int storyCooldownLeft(const StoryState& s, int eventIndex, std::time_t now);
 bool storyDailyWindowOpen(int eventIndex, std::time_t now);

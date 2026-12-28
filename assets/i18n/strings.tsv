@@ -1960,3 +1960,6 @@ E — ДЕЙСТВИЕ	E - ACTION	E – AKTION	E - ӘРЕКЕТ	E-行动
 ОТКРЫТО: %d / %d	OPEN: %d / %d	GEÖFFNET: %d / %d	АШЫҚ: %d / %d	打开：%d / %d
 ЭКСПЕДИЦИИ	EXPEDITIONS	EXPEDITIONEN	ЭКСПЕДИЦИЯЛАР	探险
 ОТКРЫТЬ [E]	OPEN [E]	ÖFFNEN [E]	АШУ [E]	打开 [E]
+ЭКСПЕДИЦИИ ПОКА НЕ ОТКРЫТЫ	EXPEDITIONS ARE NOT OPEN YET	EXPEDITIONEN SIND NOCH NICHT GEÖFFNET	ЭКСПЕДИЦИЯЛАР ӘЛІ АШЫҚ ЖОҚ	探险活动尚未开放
+Первая экспедиция откроется после первой открытой хроники.	The first expedition will open after the first open chronicle.	Die erste Expedition wird nach der ersten offenen Chronik eröffnet.	Бірінші экспедиция бірінші ашық хроникадан кейін ашылады.	第一次探险将在第一次开放编年史之后开始。
+Открывайте хроники и развивайте нити — новые экспедиции появятся, когда придёт время.	Open chronicles and develop threads - new expeditions will appear when the time comes.	Öffnen Sie Chroniken und entwickeln Sie Threads – zu gegebener Zeit werden neue Expeditionen erscheinen.	Шежірелерді ашыңыз және ағындарды жасаңыз - уақыты келгенде жаңа экспедициялар пайда болады.	打开编年史并开发线索 - 当时机成熟时，新的探险将会出现。

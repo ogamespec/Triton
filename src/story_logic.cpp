@@ -201,12 +201,23 @@ bool App::storyHandleKey(int sc) {
         return true;
     }
     if (storyStage_ == 0) {
-        if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) {
-            storySel_ = (storySel_ + STORY_EVENT_COUNT - 1) % STORY_EVENT_COUNT;
-            audio_.play(Sfx::UiMove);
-        } else if (sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_S) {
-            storySel_ = (storySel_ + 1) % STORY_EVENT_COUNT;
-            audio_.play(Sfx::UiMove);
+        if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W || sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_S) {
+            // Only opened events are listed; arrows cycle through them, never
+            // through hidden story entries.
+            const std::vector<int> open = storyUnlockedEventIndices(profile_);
+            if (!open.empty()) {
+                int pos = 0;
+                for (int k = 0; k < static_cast<int>(open.size()); ++k) {
+                    if (open[static_cast<size_t>(k)] == storySel_) {
+                        pos = k;
+                        break;
+                    }
+                }
+                const int n = static_cast<int>(open.size());
+                pos = (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) ? (pos + n - 1) % n : (pos + 1) % n;
+                storySel_ = open[static_cast<size_t>(pos)];
+                audio_.play(Sfx::UiMove);
+            }
         } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) {
             dispatchAction(ACT_STORY_ENTER);
         } else if (sc == SDL_SCANCODE_F) {

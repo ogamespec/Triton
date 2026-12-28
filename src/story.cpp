@@ -472,6 +472,13 @@ std::string storyEventLockReason(const StoryState& s, const Profile& profile, in
     return tr("НЕДОСТУПНО");
 }
 
+std::vector<int> storyUnlockedEventIndices(const Profile& profile) {
+    std::vector<int> out;
+    for (int i = 0; i < STORY_EVENT_COUNT; ++i)
+        if (storyEventUnlocked(profile.story, profile, i)) out.push_back(i);
+    return out;
+}
+
 int storyTravelFee(int eventIndex) {
     switch (eventIndex) {
         case 11: return STORY_TRAVEL_FEE;

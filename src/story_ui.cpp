@@ -30,7 +30,9 @@ void storyBackdrop(App& app, int eventIndex, float dim) {
 void storyHeader(App& app, const StoryEventDef& d) {
     Gfx& g = app.gfx_;
     int titleSize = 44;
-    while (titleSize > 22 && g.textWidth(FontId::Bold, titleSize, d.name) > 900.0f) --titleSize;
+    // The right side of the header carries the shared threads and resources,
+    // so leave it some room and shrink unusually long event names instead.
+    while (titleSize > 22 && g.textWidth(FontId::Bold, titleSize, d.name) > 580.0f) --titleSize;
     g.text(FontId::Bold, titleSize, 44, 16, pal::White, d.name, TextAlign::Left, true);
     g.text(FontId::Pixel, 20, 46, 72, d.accent, d.subtitle, TextAlign::Left);
     const float sw = g.textWidth(FontId::Pixel, 20, d.subtitle);
@@ -38,24 +40,25 @@ void storyHeader(App& app, const StoryEventDef& d) {
     g.fillRect(Rect{44, 104, 1192, 1}, withAlpha(pal::Border, 200));
 }
 
-void storyThreadsLine(App& app, float y = 34.0f) {
+// Shared header block: threads and shared resources are profile-wide, not
+// tied to the selected event, so they live in the screen header on every
+// Story Mode screen.
+void storyHeaderStats(App& app) {
+    Gfx& g = app.gfx_;
     const StoryState& s = app.profile_.story;
     const std::string mapWord = storyHas(s, StoryFlag::MapKnown) ? tr("ЕСТЬ") : tr("НЕТ");
-    const std::string line = fmt("СИГНАЛ %d/5 · СОЗВУЧИЕ %d/5 · ПРИЛИВ %d/3 · КЛЮЧИ %d/2 · ЖУРНАЛ %d/3 · КАРТА: %s",
-                                 s.signal, s.consonance, s.tide, s.keys, storyJournalCount(s), mapWord.c_str());
-    app.gfx_.text(FontId::Pixel, 16, 1236, y, pal::TextDim, line, TextAlign::Right);
-}
-
-void storyResourceLine(App& app, float x, float y, float w) {
-    const StoryState& s = app.profile_.story;
+    const std::string threads =
+        fmt("СИГНАЛ %d/5 · СОЗВУЧИЕ %d/5 · ПРИЛИВ %d/3 · КЛЮЧИ %d/2 · ЖУРНАЛ %d/3 · КАРТА: %s",
+            s.signal, s.consonance, s.tide, s.keys, storyJournalCount(s), mapWord.c_str());
+    g.text(FontId::Pixel, 16, 1236, 14, pal::TextDim, threads, TextAlign::Right);
     int modules = 0;
     for (int i = 0; i < STORY_MODULE_COUNT; ++i) modules += s.modules[static_cast<size_t>(i)];
-    const std::string line = fmt("КЕРАМИКА %d · ЛЁД НЕРЕЯ %d · СЕРДЦЕ КОВЧЕГА %d · АНТИДОТЫ %d · МОДУЛИ %d · РЕЛИКВИИ %d/5 · ЗАПИСИ %d/16",
-                                 s.ceramics, s.ice, s.hearts, s.antidotes, modules, storyRelicCount(s),
-                                 storyNoteCount(s));
+    const std::string line =
+        fmt("КЕРАМИКА %d · ЛЁД НЕРЕЯ %d · СЕРДЦЕ КОВЧЕГА %d · АНТИДОТЫ %d · МОДУЛИ %d · РЕЛИКВИИ %d/5 · ЗАПИСИ %d/16",
+            s.ceramics, s.ice, s.hearts, s.antidotes, modules, storyRelicCount(s), storyNoteCount(s));
     int fs = 15;
-    while (fs > 9 && app.gfx_.textWidth(FontId::Pixel, fs, line) > w) --fs;
-    app.gfx_.text(FontId::Pixel, fs, x, y, pal::TextDim, line, TextAlign::Left);
+    while (fs > 9 && g.textWidth(FontId::Pixel, fs, line) > 580.0f) --fs;
+    g.text(FontId::Pixel, fs, 1236, 38, pal::TextDim, line, TextAlign::Right);
 }
 
 void storyToastDraw(App& app) {
@@ -118,7 +121,7 @@ void drawWhiteNoise(App& app, const StoryEventDef& d) {
     Gfx& g = app.gfx_;
     storyBackdrop(app, 0, 0.62f);
     storyHeader(app, d);
-    storyThreadsLine(app);
+    storyHeaderStats(app);
 
     Rect panel{44, 132, 1192, 510};
     g.panel(panel, rgba(4, 15, 23, 220), pal::Border, true);
@@ -182,7 +185,7 @@ void drawAsteroidBelt(App& app, const StoryEventDef& d) {
     Gfx& g = app.gfx_;
     storyBackdrop(app, 1, 0.66f);
     storyHeader(app, d);
-    storyThreadsLine(app);
+    storyHeaderStats(app);
     static const char* titles[3] = {"ТИХИЙ КРАЙ", "СЕРДЦЕ ПОЯСА", "СТАРЫЙ ШОВ"};
     static const char* descs[3] = {
         "Мало залпов, мало керамики. Тихий край для осторожного пилота.",
@@ -841,41 +844,85 @@ void App::drawStory() {
 
 void App::drawStoryBoard() {
     Gfx& g = gfx_;
-    const int sel = clampInt(storySel_, 0, STORY_EVENT_COUNT - 1);
-    storyBackdrop(*this, sel, 0.68f);
-    storyHeader(*this, storyEventDefs()[static_cast<size_t>(sel)]);
-    storyThreadsLine(*this, 34);
+    const std::vector<int> open = storyUnlockedEventIndices(profile_);
+    int sel = -1;
+    for (int i : open)
+        if (i == storySel_) sel = i;
+    if (sel < 0 && !open.empty()) sel = open.front();
+    storySel_ = sel;
+    if (sel >= 0) {
+        storyBackdrop(*this, sel, 0.68f);
+        storyHeader(*this, storyEventDefs()[static_cast<size_t>(sel)]);
+    } else {
+        // Nothing is open yet: do not reveal any event art or title in advance.
+        g.drawBackground(g.titleBg(), 0.68f);
+        g.backdrop(0.25f);
+        g.gradientRect(Rect{0, 0, SCREEN_W, 118}, rgba(2, 7, 13, 210), rgba(2, 7, 13, 0), false);
+        g.vignette(0.35f);
+        g.text(FontId::Bold, 44, 44, 16, pal::White, tr("ЭКСПЕДИЦИИ"), TextAlign::Left, true);
+        g.text(FontId::Pixel, 20, 46, 72, pal::Cyan, "STORY MODE", TextAlign::Left);
+        g.fillRect(Rect{44, 104, 1192, 1}, withAlpha(pal::Border, 200));
+    }
+    storyHeaderStats(*this);
 
-    // Left column: all 15 events with live status.
+    // Left column: only already opened events, in registry order, without
+    // numbers or any spoilers about what is still hidden.
     Rect list{22, 116, 500, 578};
     g.panel(list, rgba(4, 15, 23, 236), pal::Border, true);
     const std::time_t now = eventNow();
-    for (int i = 0; i < STORY_EVENT_COUNT; ++i) {
-        const StoryEventDef& d = storyEventDefs()[static_cast<size_t>(i)];
-        Rect row{list.x + 8.0f, list.y + 8.0f + i * 36.0f, list.w - 16.0f, 33.0f};
-        const bool chosen = i == sel;
-        const bool hover = g.mouseIn(row);
-        Color stc = pal::TextDim;
-        const std::string status = storyEventStatusText(profile_.story, profile_, i, now, stc);
-        if (chosen) g.fillRect(row, rgba(15, 57, 68, 244));
-        else if (hover) g.fillRect(row, rgba(9, 34, 45, 235));
-        if (chosen) g.rectOutline(row, d.accent, 1.2f);
-        g.fillRect(Rect{row.x, row.y, 3.0f, row.h}, chosen ? d.accent : withAlpha(d.accent, 100));
-        g.text(FontId::Pixel, 17, row.x + 12, row.y + 7, chosen ? d.accent : pal::TextMuted, fmt("%02d", i + 1));
-        const float stw = g.textWidth(FontId::Pixel, 13, status);
-        int nameFs = 18;
-        while (nameFs > 12 && g.textWidth(FontId::Pixel, nameFs, d.name) > row.w - 52.0f - stw - 12.0f) --nameFs;
-        g.text(FontId::Pixel, nameFs, row.x + 42, row.y + 6, chosen ? pal::White : pal::Text, d.name);
-        g.text(FontId::Pixel, 13, row.right() - 8, row.y + 10, stc, status, TextAlign::Right);
-        g.hitRegion(row, ACT_STORY_SELECT + i, true);
+    if (open.empty()) {
+        g.text(FontId::Bold, 92, list.cx(), list.y + 168.0f, withAlpha(pal::Cyan, 110), "?", TextAlign::Center, true);
+        g.text(FontId::Pixel, 21, list.cx(), list.y + 300.0f, pal::TextDim,
+               tr("ЭКСПЕДИЦИИ ПОКА НЕ ОТКРЫТЫ"), TextAlign::Center);
+        g.textWrapped(FontId::Regular, 17, list.x + 40.0f, list.y + 338.0f, list.w - 80.0f, pal::TextMuted,
+                      tr("Первая экспедиция откроется после первой открытой хроники."), 3.0f, false,
+                      TextAlign::Center);
+    } else {
+        for (int k = 0; k < static_cast<int>(open.size()); ++k) {
+            const int i = open[static_cast<size_t>(k)];
+            const StoryEventDef& d = storyEventDefs()[static_cast<size_t>(i)];
+            Rect row{list.x + 8.0f, list.y + 8.0f + k * 36.0f, list.w - 16.0f, 33.0f};
+            const bool chosen = i == sel;
+            const bool hover = g.mouseIn(row);
+            Color stc = pal::TextDim;
+            const std::string status = storyEventStatusText(profile_.story, profile_, i, now, stc);
+            if (chosen) g.fillRect(row, rgba(15, 57, 68, 244));
+            else if (hover) g.fillRect(row, rgba(9, 34, 45, 235));
+            if (chosen) g.rectOutline(row, d.accent, 1.2f);
+            g.fillRect(Rect{row.x, row.y, 3.0f, row.h}, chosen ? d.accent : withAlpha(d.accent, 100));
+            const float stw = g.textWidth(FontId::Pixel, 13, status);
+            int nameFs = 19;
+            while (nameFs > 12 && g.textWidth(FontId::Pixel, nameFs, d.name) > row.w - 28.0f - stw - 12.0f)
+                --nameFs;
+            g.text(FontId::Pixel, nameFs, row.x + 14.0f, row.y + 6.0f, chosen ? pal::White : pal::Text, d.name);
+            g.text(FontId::Pixel, 13, row.right() - 8.0f, row.y + 10.0f, stc, status, TextAlign::Right);
+            g.hitRegion(row, ACT_STORY_SELECT + i, true);
+        }
+        g.text(FontId::Pixel, 14, list.x + 14.0f, list.bottom() - 24.0f, pal::TextMuted,
+               fmt("ОТКРЫТО: %d / %d", static_cast<int>(open.size()), STORY_EVENT_COUNT));
     }
 
     // Right column: selected event details.
-    const StoryEventDef& d = storyEventDefs()[static_cast<size_t>(sel)];
     Rect pane{534, 116, 724, 578};
     g.panel(pane, rgba(4, 15, 23, 236), pal::Border, true);
-    g.fillRect(Rect{pane.x, pane.y, 4.0f, pane.h}, d.accent);
     const float px = pane.x + 22.0f, pw = pane.w - 44.0f;
+    const float by = pane.bottom() - 54.0f;
+    if (sel < 0) {
+        g.text(FontId::Bold, 56, pane.cx(), pane.y + 154.0f, withAlpha(pal::Cyan, 140), "?", TextAlign::Center,
+               true);
+        g.text(FontId::Pixel, 26, pane.cx(), pane.y + 242.0f, pal::Text,
+               tr("ЭКСПЕДИЦИИ ПОКА НЕ ОТКРЫТЫ"), TextAlign::Center, true);
+        g.textWrapped(FontId::Regular, 19, pane.x + 80.0f, pane.y + 294.0f, pane.w - 160.0f, pal::TextDim,
+                      tr("Открывайте хроники и развивайте нити — новые экспедиции появятся, когда придёт время."),
+                      4.0f, false, TextAlign::Center);
+        g.button(Rect{px, by, 152, 42}, tr("НАЗАД [Esc]"), ACT_STORY_BACK, ButtonStyle::Ghost, true, 18);
+        g.button(Rect{px + 162, by, 220, 42}, tr("ВЕРФЬ «И'ХАРАН» [F]"), ACT_STORY_CARRIER, ButtonStyle::Ghost,
+                 true, 18);
+        return;
+    }
+
+    const StoryEventDef& d = storyEventDefs()[static_cast<size_t>(sel)];
+    g.fillRect(Rect{pane.x, pane.y, 4.0f, pane.h}, d.accent);
     int titleFs = 31;
     while (titleFs > 18 && g.textWidth(FontId::Bold, titleFs, d.name) > pw) --titleFs;
     g.text(FontId::Bold, titleFs, px, pane.y + 12, d.accent, d.name, TextAlign::Left, true);
@@ -900,7 +947,6 @@ void App::drawStoryBoard() {
     ty += g.textWrapped(FontId::Regular, 15, px, ty, pw, pal::TextDim, d.reward, 2.0f);
     ty += 8;
 
-    const Color stc = pal::TextDim;
     Color statusColor = pal::Green;
     const std::string status = storyEventStatusText(profile_.story, profile_, sel, now, statusColor);
     std::string why = storyEventLockReason(profile_.story, profile_, sel);
@@ -917,12 +963,8 @@ void App::drawStoryBoard() {
                tr("Все условия выполнены — событие можно открыть."));
         ty += 22;
     }
-    (void)stc;
-
-    storyResourceLine(*this, px, pane.bottom() - 88.0f, pw);
 
     const bool ready = storyEventReady(profile_.story, profile_, sel, now, nullptr);
-    const float by = pane.bottom() - 54.0f;
     g.button(Rect{px, by, 152, 42}, tr("НАЗАД [Esc]"), ACT_STORY_BACK, ButtonStyle::Ghost, true, 18);
     g.button(Rect{px + 162, by, 220, 42}, tr("ВЕРФЬ «И'ХАРАН» [F]"), ACT_STORY_CARRIER, ButtonStyle::Ghost, true, 18);
     g.button(Rect{pane.right() - 22.0f - 196.0f, by, 196, 42}, tr("ОТКРЫТЬ [Enter]"), ACT_STORY_ENTER,
@@ -939,7 +981,7 @@ void App::drawStoryCarrier() {
     g.text(FontId::Bold, 44, 44, 18, pal::White, tr("ВЕРФЬ «И'ХАРАН»"), TextAlign::Left, true);
     g.text(FontId::Pixel, 20, 46, 74, pal::Cyan,
            tr("КОВЧЕГ-НОСИТЕЛЬ // РЕМОНТНЫЙ ДОК «ЯКОРЬ»"));
-    storyThreadsLine(*this, 34);
+    storyHeaderStats(*this);
     g.fillRect(Rect{44, 104, 1192, 1}, withAlpha(pal::Border, 200));
 
     Rect left{44, 128, 520, 520};
@@ -1037,7 +1079,7 @@ void App::drawStoryEvent() {
         case 2:
             storyBackdrop(*this, 2, 0.62f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             if (storyRun_.phase == 0) drawGuardianTones(*this, d);
             else if (storyRun_.phase == 1) drawGuardianChoice(*this, d);
             else drawGuardianDone(*this);
@@ -1045,73 +1087,73 @@ void App::drawStoryEvent() {
         case 3:
             storyBackdrop(*this, 3, 0.64f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             drawCallisto(*this, d);
             break;
         case 4:
             storyBackdrop(*this, 4, 0.62f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             drawMoonsBriefing(*this, d);
             break;
         case 5:
             storyBackdrop(*this, 5, 0.62f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             drawEbbBriefing(*this, d);
             break;
         case 6:
             storyBackdrop(*this, 6, 0.64f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             drawSong(*this, d);
             break;
         case 7:
             storyBackdrop(*this, 7, 0.64f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             drawQuarantine(*this, d);
             break;
         case 8:
             storyBackdrop(*this, 8, 0.64f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             drawCouncil(*this, d);
             break;
         case 9:
             storyBackdrop(*this, 9, 0.64f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             drawRings(*this, d);
             break;
         case 10:
             storyBackdrop(*this, 10, 0.62f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             drawBlindJump(*this, d);
             break;
         case 11:
             storyBackdrop(*this, 11, 0.62f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             drawGarden(*this, d);
             break;
         case 12:
             storyBackdrop(*this, 12, 0.62f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             drawForge(*this, d);
             break;
         case 13:
             storyBackdrop(*this, 13, 0.62f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             drawColony(*this, d);
             break;
         case 14:
             storyBackdrop(*this, 14, 0.62f);
             storyHeader(*this, d);
-            storyThreadsLine(*this);
+            storyHeaderStats(*this);
             drawAwakening(*this, d);
             break;
         default:

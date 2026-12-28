@@ -4594,6 +4594,16 @@ int runSelfTestMode(const std::string& reportPath) {
                     storyNoteTitle(0) != storyNoteTitle(15) && std::string(storyNoteText(15)).find('%') ==
                         std::string::npos,
                 "Story Mode: повестка Совета и полевые записи заполнены");
+        Profile openProfile;
+        openProfile.lore[0] = true;
+        openProfile.endingsMask = 1;
+        const std::vector<int> openIndices = storyUnlockedEventIndices(openProfile);
+        bool openSorted = true;
+        for (size_t i = 1; i < openIndices.size(); ++i)
+            if (openIndices[i - 1] >= openIndices[i]) openSorted = false;
+        t.check(openSorted && openIndices.size() == 6 && openIndices.front() == 0 &&
+                    std::find(openIndices.begin(), openIndices.end(), 7) == openIndices.end(),
+                "Story Mode: список экспедиций содержит только открытые события в порядке реестра");
     }
     {
         // Availability chain and the White Noise screen.
