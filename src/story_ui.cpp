@@ -838,6 +838,7 @@ void drawAwakening(App& app, const StoryEventDef& d) {
 void App::drawStory() {
     if (storyStage_ == 0) drawStoryBoard();
     else if (storyStage_ == 1) drawStoryCarrier();
+    else if (storyStage_ == 3) drawStoryJournal();
     else drawStoryEvent();
     storyToastDraw(*this);
 }
@@ -864,6 +865,11 @@ void App::drawStoryBoard() {
         g.fillRect(Rect{44, 104, 1192, 1}, withAlpha(pal::Border, 200));
     }
     storyHeaderStats(*this);
+    // Two Expedition tools live in the header, independent of the selected
+    // event: the journal (threads / resources / inventory) and the workshop.
+    g.button(Rect{866.0f, 66.0f, 142.0f, 28.0f}, tr("ЖУРНАЛ [J]"), ACT_STORY_JOURNAL, ButtonStyle::Ghost, true, 16);
+    g.button(Rect{1016.0f, 66.0f, 220.0f, 28.0f}, tr("ВЕРФЬ «И'ХАРАН» [F]"), ACT_STORY_CARRIER,
+             ButtonStyle::Ghost, true, 16);
 
     // Left column: only already opened events, in registry order, without
     // numbers or any spoilers about what is still hidden.
@@ -914,8 +920,6 @@ void App::drawStoryBoard() {
                       tr("Открывайте хроники и развивайте нити — новые экспедиции появятся, когда придёт время."),
                       4.0f, false, TextAlign::Center);
         g.button(Rect{px, by, 152, 42}, tr("НАЗАД [Esc]"), ACT_STORY_BACK, ButtonStyle::Ghost, true, 18);
-        g.button(Rect{px + 162, by, 220, 42}, tr("ВЕРФЬ «И'ХАРАН» [F]"), ACT_STORY_CARRIER, ButtonStyle::Ghost,
-                 true, 18);
         return;
     }
 
@@ -964,7 +968,6 @@ void App::drawStoryBoard() {
 
     const bool ready = storyEventReady(profile_.story, profile_, sel, now, nullptr);
     g.button(Rect{px, by, 152, 42}, tr("НАЗАД [Esc]"), ACT_STORY_BACK, ButtonStyle::Ghost, true, 18);
-    g.button(Rect{px + 162, by, 220, 42}, tr("ВЕРФЬ «И'ХАРАН» [F]"), ACT_STORY_CARRIER, ButtonStyle::Ghost, true, 18);
     g.button(Rect{pane.right() - 22.0f - 196.0f, by, 196, 42}, tr("ОТКРЫТЬ [Enter]"), ACT_STORY_ENTER,
              ButtonStyle::Primary, ready, 20);
 }
@@ -1061,7 +1064,170 @@ void App::drawStoryCarrier() {
         }
     }
     g.button(Rect{44, 660, 200, 44}, tr("НАЗАД [Esc]"), ACT_STORY_BACK, ButtonStyle::Ghost, true, 20);
+    g.button(Rect{256, 660, 200, 44}, tr("ЖУРНАЛ [J]"), ACT_STORY_JOURNAL, ButtonStyle::Ghost, true, 20);
     (void)endings;
+}
+
+void App::drawStoryJournal() {
+    Gfx& g = gfx_;
+    const StoryState& s = profile_.story;
+    g.drawBackground(g.titleBg(), 0.62f);
+    g.backdrop(0.24f);
+    drawBubbles(0, 0, SCREEN_W, SCREEN_H, 0.35f, 0.7f);
+    g.vignette(0.35f);
+    g.gradientRect(Rect{0, 0, SCREEN_W, 118}, rgba(2, 7, 13, 210), rgba(2, 7, 13, 0), false);
+    g.text(FontId::Bold, 44, 44, 14, pal::White, tr("ЖУРНАЛ ЭКСПЕДИЦИЙ"), TextAlign::Left, true);
+    g.text(FontId::Pixel, 20, 46, 70, pal::Cyan,
+           tr("НИТИ · РЕСУРСЫ · МОДУЛИ · РЕЛИКВИИ · ЗАПИСИ"), TextAlign::Left);
+    g.fillRect(Rect{44, 104, 1192, 1}, withAlpha(pal::Border, 200));
+    storyHeaderStats(*this);
+
+    static const char* tabNames[5] = {"НИТИ", "РЕСУРСЫ", "МОДУЛИ", "РЕЛИКВИИ", "ЗАПИСИ"};
+    storyJournalTab_ = clampInt(storyJournalTab_, 0, 4);
+    for (int i = 0; i < 5; ++i) {
+        g.button(Rect{44.0f + i * 240.0f, 114.0f, 232.0f, 36.0f}, tr(tabNames[i]), ACT_STORY_JOURNAL_TAB + i,
+                 ButtonStyle::Ghost, true, 20, storyJournalTab_ == i);
+    }
+
+    Rect body{44, 160, 1192, 488};
+    g.panel(body, rgba(4, 15, 23, 224), pal::Border, true);
+
+    auto card = [&](const Rect& r, const std::string& title, const std::string& value, const std::string& desc,
+                    Color accent, bool dim) {
+        g.fillRect(r, rgba(6, 23, 32, 238));
+        g.rectOutline(r, dim ? pal::Border : withAlpha(accent, 210), 1.0f);
+        g.fillRect(Rect{r.x, r.y, 3.0f, r.h}, dim ? withAlpha(accent, 80) : accent);
+        g.text(FontId::Pixel, 22, r.x + 18.0f, r.y + 12.0f, dim ? pal::TextDim : accent, title);
+        if (!value.empty())
+            g.text(FontId::Bold, 25, r.right() - 18.0f, r.y + 8.0f, dim ? pal::TextMuted : accent, value,
+                   TextAlign::Right, true);
+        g.textWrapped(FontId::Regular, 16, r.x + 18.0f, r.y + 48.0f, r.w - 36.0f,
+                      dim ? pal::TextMuted : pal::Text, desc, 2.5f);
+    };
+
+    if (storyJournalTab_ == 0) {
+        struct ThreadInfo {
+            const char* name;
+            const char* desc;
+        };
+        static const ThreadInfo threads[6] = {
+            {"СИГНАЛ",
+             "Сила сигнала вашего маяка. Растёт от верных контактов, расшифрованных имён и находок в глубинах; "
+             "открывает новые экспедиции и нужен для финала."},
+            {"СОЗВУЧИЕ",
+             "Насколько вы слышите Хор. Нужно для песен, разговоров со Стражами и ветки «Ответ»; при 4+ "
+             "начинается Карантин."},
+            {"ПРИЛИВ",
+             "Заряд приливного течения. Пополняется в «Танцующих лунах»; тратится в «Великом отливе» и в финале, "
+             "чтобы удержать воду или отменить ошибку."},
+            {"КЛЮЧИ СТРАЖЕЙ",
+             "Ключи Немого и Поющего. Их дают Стражи; открывают историю «Каллисто» и нужны для «Слепого прыжка» "
+             "и финального ретранслятора."},
+            {"ЖУРНАЛ «КАЛЛИСТО»",
+             "Три части последнего полёта: курс, борт и голос. Собираются в трёх вылетах; журнал открывает "
+             "второго Стража, финал и решения Совета."},
+            {"КАРТА РУКАВА",
+             "Звёздная привязка после первого «Слепого прыжка». Открывает Иней, Вулканар и Молчание."},
+        };
+        const std::string mapWord = storyHas(s, StoryFlag::MapKnown) ? tr("ЕСТЬ") : tr("НЕТ");
+        const std::string values[6] = {
+            fmt("%d / 5", s.signal), fmt("%d / 5", s.consonance), fmt("%d / 3", s.tide),
+            fmt("%d / 2", s.keys), fmt("%d / 3", storyJournalCount(s)), mapWord,
+        };
+        const Color colors[6] = {pal::Cyan, pal::Violet, pal::CyanBright,
+                                 pal::Amber, pal::Green, pal::Violet};
+        for (int i = 0; i < 6; ++i) {
+            const int col = i % 2, row = i / 2;
+            Rect r{body.x + 16.0f + col * 586.0f, body.y + 16.0f + row * 156.0f, 574.0f, 144.0f};
+            card(r, tr(threads[i].name), values[i], tr(threads[i].desc), colors[i], false);
+        }
+    } else if (storyJournalTab_ == 1) {
+        struct ResourceInfo {
+            const char* name;
+            const char* desc;
+            int value;
+        };
+        const ResourceInfo resources[4] = {
+            {"КЕРАМИКА",
+             "Керамико-металлический сплав из Пояса осколков. Нужен для обшивки «И'Харана», пепельной заплаты и "
+             "решений Совета.", s.ceramics},
+            {"ЛЁД НЕРЕЯ",
+             "Ледяные глыбы из Колец Нерея. Оплачивают орбитальные выходы, тепловые экраны «И'Харана» и "
+             "карантинные протоколы.", s.ice},
+            {"СЕРДЦЕ КОВЧЕГА",
+             "Живое ядро ковчега-семени из «Гнезда носителя». Одно на реактор «И'Харана».", s.hearts},
+            {"АНТИДОТЫ",
+             "Запас станции для Карантина: 2 антидота и 1 Лёд Нерея глушат тревогу. Пополняются решениями Совета.",
+             s.antidotes},
+        };
+        const Color colors[4] = {pal::Amber, pal::Cyan, pal::Green, pal::Green};
+        for (int i = 0; i < 4; ++i) {
+            const int col = i % 2, row = i / 2;
+            Rect r{body.x + 16.0f + col * 586.0f, body.y + 16.0f + row * 236.0f, 574.0f, 222.0f};
+            card(r, tr(resources[i].name), fmt("%d", resources[i].value), tr(resources[i].desc), colors[i], false);
+        }
+    } else if (storyJournalTab_ == 2) {
+        const Color colors[STORY_MODULE_COUNT] = {pal::Text, pal::Cyan, pal::CyanBright, pal::Cyan, pal::Amber};
+        for (int i = 0; i < STORY_MODULE_COUNT; ++i) {
+            const int col = i % 2, row = i / 2;
+            Rect r{body.x + 16.0f + col * 586.0f, body.y + 16.0f + row * 156.0f, 574.0f, 144.0f};
+            const int count = s.modules[static_cast<size_t>(i)];
+            card(r, tr(storyModuleName(i)), fmt("%d / 3", count), storyModuleDesc(i), colors[i], count <= 0);
+        }
+    } else if (storyJournalTab_ == 3) {
+        const Color colors[STORY_RELIC_COUNT] = {pal::Violet, pal::Cyan, pal::Amber, pal::Violet, pal::Orange};
+        for (int i = 0; i < STORY_RELIC_COUNT; ++i) {
+            const int col = i % 2, row = i / 2;
+            Rect r{body.x + 16.0f + col * 586.0f, body.y + 16.0f + row * 156.0f, 574.0f, 144.0f};
+            const bool owned = s.relics[static_cast<size_t>(i)] != 0;
+            card(r, owned ? tr(storyRelicName(i)) : std::string("???"), owned ? tr("ЕСТЬ") : std::string(),
+                 owned ? storyRelicDesc(i) : tr("Реликвия ещё не найдена."), colors[i], !owned);
+        }
+    } else {
+        std::vector<int> notes;
+        for (int i = 0; i < STORY_NOTE_COUNT; ++i)
+            if (s.notesMask & (1u << i)) notes.push_back(i);
+        if (notes.empty()) {
+            g.text(FontId::Bold, 28, body.cx(), body.y + 170.0f, pal::TextDim,
+                   tr("ПОЛЕВЫХ ЗАПИСЕЙ ПОКА НЕТ"), TextAlign::Center, true);
+            g.textWrapped(FontId::Regular, 19, body.x + 200.0f, body.y + 222.0f, body.w - 400.0f, pal::TextMuted,
+                          tr("Полевые записи появляются, когда вы узнаёте что-то новое об экспедициях."), 4.0f,
+                          false, TextAlign::Center);
+        } else {
+            bool selectedValid = false;
+            for (int n : notes)
+                if (n == storyNoteSel_) selectedValid = true;
+            if (!selectedValid) storyNoteSel_ = notes.front();
+            Rect lp{body.x + 12.0f, body.y + 12.0f, 352.0f, body.h - 24.0f};
+            g.fillRect(lp, rgba(4, 16, 24, 220));
+            g.rectOutline(lp, pal::Border, 1.0f);
+            for (int k = 0; k < static_cast<int>(notes.size()); ++k) {
+                const int idx = notes[static_cast<size_t>(k)];
+                Rect row{lp.x + 6.0f, lp.y + 4.0f + k * 28.0f, lp.w - 12.0f, 26.0f};
+                const bool selected = idx == storyNoteSel_;
+                if (selected) g.fillRect(row, rgba(15, 57, 68, 244));
+                else if (g.mouseIn(row)) g.fillRect(row, rgba(9, 34, 45, 235));
+                g.text(FontId::Pixel, 16, row.x + 8.0f, row.y + 4.0f, selected ? pal::CyanBright : pal::Text,
+                       storyNoteTitle(idx));
+                g.hitRegion(row, ACT_STORY_NOTE + idx, true);
+            }
+            Rect rp{body.x + 372.0f, body.y + 12.0f, body.w - 384.0f, body.h - 24.0f};
+            g.fillRect(rp, rgba(5, 18, 27, 230));
+            g.rectOutline(rp, pal::Border, 1.0f);
+            if (storyNoteSel_ >= 0 && storyNoteSel_ < STORY_NOTE_COUNT) {
+                g.text(FontId::Pixel, 15, rp.x + 28.0f, rp.y + 18.0f, pal::Cyan, tr("ПОЛЕВАЯ ЗАПИСЬ"));
+                g.text(FontId::Bold, 30, rp.x + 28.0f, rp.y + 46.0f, pal::White, storyNoteTitle(storyNoteSel_),
+                       TextAlign::Left, true);
+                g.fillRect(Rect{rp.x + 28.0f, rp.y + 92.0f, rp.w - 56.0f, 1.0f}, withAlpha(pal::Border, 200));
+                g.textWrapped(FontId::Regular, 21, rp.x + 28.0f, rp.y + 110.0f, rp.w - 56.0f, pal::Text,
+                              storyNoteText(storyNoteSel_), 5.0f);
+            }
+        }
+    }
+
+    g.button(Rect{44, 658, 200, 42}, tr("НАЗАД [Esc]"), ACT_STORY_BACK, ButtonStyle::Ghost, true, 20);
+    g.text(FontId::Pixel, 16, 1236, 672, pal::TextMuted, tr("← → — разделы · клик — выбор записи"),
+           TextAlign::Right);
 }
 
 void App::drawStoryEvent() {

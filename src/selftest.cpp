@@ -4917,6 +4917,19 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(menuApp.eventBoardScroll_ == 120.0f, "События: перетаскивание полосы прокрутки доходит до конца списка");
         menuApp.eventBoardDragTo(130.0f);
         t.check(menuApp.eventBoardScroll_ == 0.0f, "События: перетаскивание полосы прокрутки возвращает к началу");
+        menuApp.dispatchAction(ACT_STORY_JOURNAL);
+        t.check(menuApp.storyStage_ == 3 && menuApp.storyJournalTab_ == 0,
+                "Журнал экспедиций: кнопка «ЖУРНАЛ [J]» открывает журнал на вкладке «Нити»");
+        menuApp.dispatchAction(ACT_STORY_JOURNAL_TAB + 3);
+        t.check(menuApp.storyJournalTab_ == 3, "Журнал экспедиций: вкладка переключается действием");
+        menuApp.dispatchAction(ACT_STORY_BACK);
+        t.check(menuApp.storyStage_ == 0, "Журнал экспедиций: Esc возвращает на доску");
+        menuApp.profile_.story.notesMask = 1u << 2;
+        menuApp.dispatchAction(ACT_STORY_JOURNAL);
+        menuApp.dispatchAction(ACT_STORY_JOURNAL_TAB + 4);
+        menuApp.dispatchAction(ACT_STORY_NOTE + 2);
+        menuApp.dispatchAction(ACT_STORY_NOTE + 5);
+        t.check(menuApp.storyNoteSel_ == 2, "Журнал экспедиций: открытую полевую запись можно выбрать, закрытую — нет");
     }
 
     t.report << "\n========================================\n";
@@ -5644,6 +5657,27 @@ void runScreenshotTour(App& app, const std::string& directory) {
         app.snapCamera();
         app.time_ = 11.6f;
         shot(app, directory, "46_story_asteroid_belt_dive");
+
+        // Expedition journal: threads, shared resources, modules, relics, notes.
+        storySetup();
+        app.storyJournalTab_ = 0;
+        app.dispatchAction(ACT_STORY_JOURNAL);
+        app.time_ = 11.8f;
+        shot(app, directory, "47_story_journal_threads");
+        app.dispatchAction(ACT_STORY_JOURNAL_TAB + 1);
+        app.time_ = 12.0f;
+        shot(app, directory, "48_story_journal_resources");
+        app.dispatchAction(ACT_STORY_JOURNAL_TAB + 2);
+        app.time_ = 12.2f;
+        shot(app, directory, "49_story_journal_modules");
+        app.dispatchAction(ACT_STORY_JOURNAL_TAB + 3);
+        app.time_ = 12.4f;
+        shot(app, directory, "50_story_journal_relics");
+        app.profile_.story.notesMask = 0xFFFFu;
+        app.storyNoteSel_ = 11;
+        app.storyJournalTab_ = 4;
+        app.time_ = 12.6f;
+        shot(app, directory, "51_story_journal_notes");
     }
 
     app.setScreen(Screen::Menu);

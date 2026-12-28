@@ -2102,7 +2102,7 @@ void App::dispatchAction(int action) {
         }
         return;
     }
-    if (action >= ACT_STORY_OPEN && action < 600) {
+    if (action >= ACT_STORY_OPEN && action < 700) {
         if (storyDispatch(action)) return;
     }
     if (playControlLocked()) {

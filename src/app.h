@@ -132,6 +132,7 @@ enum Action : int {
     ACT_STORY_OPEN = 500,          // main menu → event board
     ACT_STORY_BACK = 501,          // sub-screen → board, board → menu
     ACT_STORY_CARRIER = 502,       // board → carrier («И'Харан») screen
+    ACT_STORY_JOURNAL = 503,       // board → expedition journal (threads / inventory)
     ACT_STORY_SELECT = 510,        // + 0..STORY_EVENT_COUNT-1
     ACT_STORY_ENTER = 525,         // open selected event
     ACT_STORY_START_DIVE = 526,    // start the dive from the event briefing
@@ -140,7 +141,9 @@ enum Action : int {
     ACT_STORY_TONE = 560,          // + 0..5 guardian / finale tones
     ACT_STORY_OPTION = 570,        // + 0..9 event choices
     ACT_STORY_ARC = 580,           // + 0..2 Nerey Rings arcs
-    ACT_STORY_CARRIER_ACTION = 590 // + 0..4 winch / repair stages
+    ACT_STORY_CARRIER_ACTION = 590, // + 0..4 winch / repair stages
+    ACT_STORY_NOTE = 600,          // + 0..STORY_NOTE_COUNT-1 field note in the journal
+    ACT_STORY_JOURNAL_TAB = 620    // + 0..4 journal tabs
 };
 
 static_assert(ACT_SHUTTLE_PICK + 5 <= ACT_SHUTTLE_START, "Action range collision: shuttle pick");
@@ -236,9 +239,11 @@ public:
     Screen abyssalReturn_ = Screen::Menu;
     // --- Story Mode «Экспедиции» -------------------------------------------
     Screen storyReturn_ = Screen::Menu;
-    int storyStage_ = 0;   // 0 = board, 1 = carrier «И'Харан», 2 = opened event
+    int storyStage_ = 0;   // 0 = board, 1 = carrier, 2 = opened event, 3 = journal
     int storySel_ = 0;     // highlighted event on the board
     int storyEvent_ = -1;  // opened event (0..STORY_EVENT_COUNT-1)
+    int storyJournalTab_ = 0;  // 0 threads, 1 resources, 2 modules, 3 relics, 4 notes
+    int storyNoteSel_ = -1;    // selected unlocked field note in the journal
     StoryRuntime storyRun_;
     RNG storyRng_{0x570B1E5ULL};
     std::string storyToast_;
@@ -400,6 +405,7 @@ public:
     void drawStoryBoard();
     void drawStoryCarrier();
     void drawStoryEvent();
+    void drawStoryJournal();
     bool storyDispatch(int action);
     bool storyHandleKey(int scancode);
     void storyEnterEvent(int idx);

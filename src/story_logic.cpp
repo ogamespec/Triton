@@ -220,14 +220,43 @@ bool App::storyHandleKey(int sc) {
             }
         } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) {
             dispatchAction(ACT_STORY_ENTER);
+        } else if (sc == SDL_SCANCODE_J) {
+            dispatchAction(ACT_STORY_JOURNAL);
         } else if (sc == SDL_SCANCODE_F) {
             dispatchAction(ACT_STORY_CARRIER);
+        }
+        return true;
+    }
+    if (storyStage_ == 3) {
+        if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_A) {
+            storyJournalTab_ = clampInt(storyJournalTab_ - 1, 0, 4);
+            audio_.play(Sfx::UiMove);
+        } else if (sc == SDL_SCANCODE_RIGHT || sc == SDL_SCANCODE_D) {
+            storyJournalTab_ = clampInt(storyJournalTab_ + 1, 0, 4);
+            audio_.play(Sfx::UiMove);
+        } else if ((sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W || sc == SDL_SCANCODE_DOWN ||
+                    sc == SDL_SCANCODE_S) &&
+                   storyJournalTab_ == 4) {
+            std::vector<int> notes;
+            for (int i = 0; i < STORY_NOTE_COUNT; ++i)
+                if (profile_.story.notesMask & (1u << i)) notes.push_back(i);
+            if (!notes.empty()) {
+                int pos = 0;
+                for (int k = 0; k < static_cast<int>(notes.size()); ++k)
+                    if (notes[static_cast<size_t>(k)] == storyNoteSel_) pos = k;
+                const int n = static_cast<int>(notes.size());
+                pos = (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) ? (pos + n - 1) % n : (pos + 1) % n;
+                storyNoteSel_ = notes[static_cast<size_t>(pos)];
+                audio_.play(Sfx::UiMove);
+            }
         }
         return true;
     }
     if (storyStage_ == 1) {
         if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) {
             dispatchAction(ACT_STORY_CARRIER_ACTION + 0);
+        } else if (sc == SDL_SCANCODE_J) {
+            dispatchAction(ACT_STORY_JOURNAL);
         }
         return true;
     }
@@ -603,6 +632,31 @@ bool App::storyDispatch(int action) {
         return false;
     }
     if (screen_ != Screen::Story) return false;
+    if (action == ACT_STORY_JOURNAL) {
+        if (storyStage_ == 0 || storyStage_ == 1) {
+            storyStage_ = 3;
+            storyJournalTab_ = 0;
+            audio_.play(Sfx::UiClick, 0.7f);
+        }
+        return true;
+    }
+    if (storyStage_ == 3) {
+        if (action == ACT_STORY_BACK) {
+            storyStage_ = 0;
+            audio_.play(Sfx::UiClick);
+        } else if (action >= ACT_STORY_JOURNAL_TAB && action < ACT_STORY_JOURNAL_TAB + 5) {
+            storyJournalTab_ = clampInt(action - ACT_STORY_JOURNAL_TAB, 0, 4);
+            audio_.play(Sfx::UiClick, 0.7f);
+        } else if (storyJournalTab_ == 4 && action >= ACT_STORY_NOTE &&
+                   action < ACT_STORY_NOTE + STORY_NOTE_COUNT) {
+            const int idx = action - ACT_STORY_NOTE;
+            if (idx >= 0 && idx < STORY_NOTE_COUNT && (profile_.story.notesMask & (1u << idx))) {
+                storyNoteSel_ = idx;
+                audio_.play(Sfx::UiClick, 0.6f);
+            }
+        }
+        return true;
+    }
     StoryState& s = profile_.story;
     auto persist = [&]() {
         storyNormalize(s);
