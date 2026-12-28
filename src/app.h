@@ -249,6 +249,18 @@ public:
     int storyPendingOption_ = 0;
     int storyDiveEvent_ = -1;
     int storyDiveOption_ = 0;
+    // Main-menu «СОБЫТИЯ» board: shared scrolling state for the wheel and the
+    // draggable scrollbar. Geometry is captured during drawMenu() and consumed
+    // by the mouse handlers.
+    float eventBoardScroll_ = 0.0f;
+    float eventBoardMaxScroll_ = 0.0f;
+    float eventBoardContentH_ = 0.0f;
+    bool eventBoardDragging_ = false;
+    float eventBoardDragGrab_ = 0.0f;
+    Rect eventBoardPanel_{};
+    Rect eventBoardViewport_{};
+    Rect eventBoardTrack_{};
+    Rect eventBoardThumb_{};
     // The «АБИССАЛЬ» briefing queued a dive for the next startNewRun().
     bool abyssalPending_ = false;
     // Persistent 10000×10000 map of the «АБИССАЛЬ» event (next to the profile).
@@ -382,6 +394,8 @@ public:
     void openAbyssal(Screen from);  // «АБИССАЛЬ» briefing from the event board
     // Story Mode screens and actions (story_screens.cpp).
     void openStory();
+    void eventBoardScrollBy(float delta);
+    void eventBoardDragTo(float mouseY);
     void drawStory();
     void drawStoryBoard();
     void drawStoryCarrier();

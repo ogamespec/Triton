@@ -640,6 +640,11 @@ bool App::handleEvent(const SDL_Event& ev) {
     }
     if (ev.type == SDL_EVENT_MOUSE_MOTION) {
         updateMouseFromWindow(ev.motion.x, ev.motion.y);
+        if (eventBoardDragging_ && screen_ == Screen::Menu) eventBoardDragTo(mouseY_);
+        return true;
+    }
+    if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT) {
+        eventBoardDragging_ = false;
         return true;
     }
     if (ev.type == SDL_EVENT_MOUSE_WHEEL) {
@@ -650,6 +655,9 @@ bool App::handleEvent(const SDL_Event& ev) {
         }
         if (screen_ == Screen::Help) {
             helpScroll_ = clampF(helpScroll_ - ev.wheel.y * 56.0f, 0.0f, helpMaxScroll_);
+        } else if (screen_ == Screen::Menu && !langMenuOpen_ && eventBoardPanel_.w > 0.0f &&
+                   eventBoardPanel_.contains(mouseX_, mouseY_)) {
+            eventBoardScrollBy(-ev.wheel.y * 72.0f);
         }
         return true;
     }
@@ -669,6 +677,19 @@ bool App::handleEvent(const SDL_Event& ev) {
             langMenuOpen_ = false;
             audio_.play(Sfx::UiClick, 0.5f);
             return true;
+        }
+        if (screen_ == Screen::Menu && !langMenuOpen_ && eventBoardTrack_.w > 0.0f) {
+            if (eventBoardThumb_.w > 0.0f && eventBoardThumb_.contains(mouseX_, mouseY_)) {
+                eventBoardDragging_ = true;
+                eventBoardDragGrab_ = mouseY_ - eventBoardThumb_.y;
+                return true;
+            }
+            if (eventBoardTrack_.contains(mouseX_, mouseY_)) {
+                eventBoardDragging_ = true;
+                eventBoardDragGrab_ = eventBoardThumb_.h * 0.5f;
+                eventBoardDragTo(mouseY_);
+                return true;
+            }
         }
         // In aiming mode a click on the map fires the harpoon.
         if (screen_ == Screen::Play && overlay_ == Overlay::None && game.targeting) {
@@ -781,8 +802,7 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
         switch (idx) {
             case 0: dispatchAction(ACT_MENU_DIVE); break;
             case 1: dispatchAction(ACT_MENU_ARCHIVE); break;
-            case 2: dispatchAction(ACT_STORY_OPEN); break;
-            case 3: dispatchAction(ACT_MENU_HELP); break;
+            case 2: dispatchAction(ACT_MENU_HELP); break;
             default: dispatchAction(ACT_MENU_QUIT); break;
         }
     };
@@ -817,10 +837,10 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
     switch (screen_) {
         case Screen::Menu: {
             if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) {
-                menuIndex_ = (menuIndex_ + 4) % 5;
+                menuIndex_ = (menuIndex_ + 3) % 4;
                 audio_.play(Sfx::UiMove);
             } else if (sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_S) {
-                menuIndex_ = (menuIndex_ + 1) % 5;
+                menuIndex_ = (menuIndex_ + 1) % 4;
                 audio_.play(Sfx::UiMove);
             } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE) {
                 activateMenu(menuIndex_);
@@ -1438,6 +1458,7 @@ void App::updateAudioMode() {
 
 void App::setScreen(Screen s) {
     screen_ = s;
+    eventBoardDragging_ = false;
     artifactFusionOpen_ = false;
     if (s != Screen::Menu) langMenuOpen_ = false;
     overlay_ = Overlay::None;

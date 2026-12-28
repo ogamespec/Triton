@@ -4883,6 +4883,31 @@ int runSelfTestMode(const std::string& reportPath) {
         }
         t.check(diveOk, "Story Mode: все восемь событийных погружений строятся и переживают несколько ходов");
     }
+    {
+        // Main-menu «СОБЫТИЯ» block: a Story row opens the board on that event,
+        // and the shared scroll state is clamped for the wheel and scrollbar.
+        App menuApp;
+        menuApp.options_.noSave = true;
+        menuApp.screen_ = Screen::Menu;
+        menuApp.dispatchAction(ACT_STORY_SELECT + 4);
+        t.check(menuApp.screen_ == Screen::Story && menuApp.storySel_ == 4 && menuApp.storyStage_ == 0,
+                "События: клик по строке экспедиции открывает доску с выбранным событием");
+        menuApp.eventBoardMaxScroll_ = 120.0f;
+        menuApp.eventBoardScroll_ = 0.0f;
+        menuApp.eventBoardScrollBy(45.0f);
+        t.check(menuApp.eventBoardScroll_ == 45.0f, "События: колесо прокручивает список экспедиций");
+        menuApp.eventBoardScrollBy(500.0f);
+        t.check(menuApp.eventBoardScroll_ == 120.0f, "События: прокрутка не выходит за нижнюю границу");
+        menuApp.eventBoardScrollBy(-900.0f);
+        t.check(menuApp.eventBoardScroll_ == 0.0f, "События: прокрутка не выходит за верхнюю границу");
+        menuApp.eventBoardTrack_ = Rect{1200.0f, 130.0f, 7.0f, 300.0f};
+        menuApp.eventBoardThumb_ = Rect{1200.0f, 130.0f, 7.0f, 100.0f};
+        menuApp.eventBoardDragGrab_ = 50.0f;
+        menuApp.eventBoardDragTo(430.0f);
+        t.check(menuApp.eventBoardScroll_ == 120.0f, "События: перетаскивание полосы прокрутки доходит до конца списка");
+        menuApp.eventBoardDragTo(130.0f);
+        t.check(menuApp.eventBoardScroll_ == 0.0f, "События: перетаскивание полосы прокрутки возвращает к началу");
+    }
 
     t.report << "\n========================================\n";
     t.report << "Проверок: " << t.checks << ", провалов: " << t.failures << "\n";
@@ -4934,6 +4959,13 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.setScreen(Screen::Menu);
     app.menuIndex_ = 0;
     shot(app, directory, "01_menu");
+    // Same menu scrolled down: the «СОБЫТИЯ» block now hosts the 15 Story
+    // events and its scrollbar is visible.
+    app.eventBoardScroll_ = 190.0f;
+    app.time_ = 3.25f;
+    shot(app, directory, "01d_menu_events_story");
+    app.eventBoardScroll_ = 0.0f;
+    app.time_ = 3.2f;
     app.langMenuOpen_ = true;
     shot(app, directory, "01b_language_menu");
     app.langMenuOpen_ = false;
