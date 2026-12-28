@@ -183,7 +183,11 @@ bool loadProfile(Profile& profile, const std::string& path) {
                 profile.abyssalLastDive = 0;
             }
         } else if (key == "language") profile.language = val;
+        else if (key == "story") {
+            storyDeserialize(val, profile.story);
+        }
     }
+    storyNormalize(profile.story);
     sanitizeArtifactLevels(profile);
     sanitizeArtifactLoadout(profile);
     return true;
@@ -192,7 +196,7 @@ bool loadProfile(Profile& profile, const std::string& path) {
 bool saveProfile(const Profile& profile, const std::string& path) {
     std::ofstream out(path, std::ios::trunc);
     if (!out) return false;
-    out << "# TRITON profile v5\n";
+    out << "# TRITON profile v6\n";
     out << "bank=" << profile.bank << "\n";
     out << "station=" << profile.stationIntegrity << "\n";
     out << "upgrades=";
@@ -293,6 +297,7 @@ bool saveProfile(const Profile& profile, const std::string& path) {
     out << "abyssalRuns=" << profile.abyssalRuns << "\n";
     out << "abyssalLastDive=" << static_cast<long long>(profile.abyssalLastDive) << "\n";
     if (!profile.language.empty()) out << "language=" << profile.language << "\n";
+    out << "story=" << storySerialize(profile.story) << "\n";
     return static_cast<bool>(out);
 }
 

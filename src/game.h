@@ -214,6 +214,33 @@ public:
     int targetLoreIndex = -1;
     bool requestFinalChoice = false;
 
+    // --- Story Mode dive (GameMode::Story) ---------------------------------
+    // `storyEvent` is the 0-based event index from storyEventDefs(); the
+    // `storyOption` carries the briefing choice (approach, address, tide
+    // spend...). The remaining fields are runtime state of the event
+    // modifier and are reset on every newRun().
+    int storyEvent = -1;
+    int storyOption = 0;
+    int storyProgress = 0;
+    int storyTimer = 0;
+    int storyCrack = 0;
+    int storyQuietTurns = 0;
+    int storyNoiseThisTurn = 0;
+    int storyPushTimer = 0;
+    int storyPushDir = 0;
+    int storyPhase = 0;
+    int storyShrapnelTimer = 0;
+    int storyShrapnelX = -1;
+    int storyShrapnelY = -1;
+    int storyAux = 0;
+    int storyWhaleHp = 0;
+    bool storyWhaleKilled = false;
+    bool storyCompleted = false;
+    bool storyFailed = false;
+    bool storyRequestFinish = false;
+    bool isStory() const { return mode == GameMode::Story; }
+    void storySpawnBeaconMimic();
+
     bool targeting = false;
     AimKind aimKind = AimKind::None;
     float shakeTime = 0.0f;
@@ -235,7 +262,8 @@ public:
     // Removes every enemy currently on the level (debug console `kill`).
     int debugKillAllEnemies();
 
-    void newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode = GameMode::Campaign);
+    void newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode = GameMode::Campaign,
+                int storyId = -1, int storyOpt = 0);
     void loadSector(int newSector);
 
     void addLog(const std::string& text, Color color = pal::Text);
@@ -353,6 +381,16 @@ private:
     void resetLevelRuntime();
     void loadLavaLevel();
     void loadDefenseLevel();
+    // Story Mode (story_dive.cpp): level setup, turn modifiers and objectives.
+    void loadStoryLevel();
+    void updateStoryTurn();
+    bool storyInteractTile();
+    void storyNoise(int amount);
+    void storyPushTide();
+    void storyShrapnelVolley();
+    void storySpawnFrozen();
+    void storyFail(const std::string& reason);
+    void storyPlaceNodes(int kind, int count, int maxAmount = 1);
     void extendLavaIfNeeded();
     int lavaRowFront(int y) const;
     void refreshLavaFront();

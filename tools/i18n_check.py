@@ -34,6 +34,10 @@ SOURCE_FILES = [
     "savedrun.cpp",
     "screens.cpp",
     "screens2.cpp",
+    "story.cpp",
+    "story_dive.cpp",
+    "story_logic.cpp",
+    "story_ui.cpp",
 ]
 CATALOG = ROOT / "assets" / "i18n" / "strings.tsv"
 LANGS = ["en", "de", "kk", "zh"]

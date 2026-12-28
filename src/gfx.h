@@ -119,6 +119,15 @@ public:
     SDL_Texture* abyssalCave() const { return abyssalCave_; }
     SDL_Texture* abyssalArk() const { return abyssalArk_; }
     SDL_Texture* abyssalSchool() const { return abyssalSchool_; }
+    // Story Mode event art from design/necropolis_event_assets_full_pack.zip.
+    // kind: 0 = background, 1 = card, 2 = motif. The source crops are
+    // low-resolution placeholders; the screens stretch them to their target
+    // rectangles and higher-resolution BMPs can replace them in place.
+    static constexpr int STORY_ART_COUNT = 15;
+    SDL_Texture* storyArt(int eventIndex, int kind) const {
+        if (eventIndex < 0 || eventIndex >= STORY_ART_COUNT || kind < 0 || kind > 2) return nullptr;
+        return storyArt_[eventIndex][kind];
+    }
 
     // Text.
     int text(FontId font, int size, float x, float y, Color color, const std::string& s,
@@ -211,6 +220,7 @@ private:
     SDL_Texture* abyssalCave_ = nullptr;
     SDL_Texture* abyssalArk_ = nullptr;
     SDL_Texture* abyssalSchool_ = nullptr;
+    SDL_Texture* storyArt_[STORY_ART_COUNT][3]{};
     std::vector<Rect> clipStack_;
     std::vector<float> alphaStack_;
     std::vector<SDL_Texture*> cursorIconCache_;

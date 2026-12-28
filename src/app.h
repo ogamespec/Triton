@@ -9,6 +9,7 @@
 #include "gfx.h"
 #include "save.h"
 #include "savedrun.h"
+#include "story.h"
 
 namespace triton {
 
@@ -47,7 +48,9 @@ constexpr float DIVE_SINK_T0 = 1.85f;  // descent begins (bubbling sound)
 constexpr float DIVE_SINK_T1 = 4.15f;  // fully submerged → switch to Play
 constexpr float DIVE_ANIM_T = DIVE_SINK_T1;
 
-enum class Screen : int { Menu = 0, Shuttle, Hub, Play, Archive, Help, Summary, Contracts, Abyssal, Armory, Artifacts };
+enum class Screen : int {
+    Menu = 0, Shuttle, Hub, Play, Archive, Help, Summary, Contracts, Abyssal, Armory, Artifacts, Story
+};
 enum class Overlay : int { None = 0, Pause, Map, Lore, Choice };
 enum class SummaryKind : int { Death = 0, Ascent, EndingDestroy, EndingControl, EndingSignal, StationLost };
 
@@ -122,7 +125,22 @@ enum Action : int {
     ACT_CONTRACTS_NEXT = 301,
 
     ACT_LANG_TOGGLE = 130,
-    ACT_LANG_PICK = 131  // + language index
+    ACT_LANG_PICK = 131,  // + language index
+
+    // Story Mode «Экспедиции» (story_screens.cpp). All story actions live in
+    // their own id block above the existing ranges.
+    ACT_STORY_OPEN = 500,          // main menu → event board
+    ACT_STORY_BACK = 501,          // sub-screen → board, board → menu
+    ACT_STORY_CARRIER = 502,       // board → carrier («И'Харан») screen
+    ACT_STORY_SELECT = 510,        // + 0..STORY_EVENT_COUNT-1
+    ACT_STORY_ENTER = 525,         // open selected event
+    ACT_STORY_START_DIVE = 526,    // start the dive from the event briefing
+    ACT_STORY_ACTION = 530,        // + 0..9 generic event buttons
+    ACT_STORY_CONTACT = 550,       // + 0..6 white noise contacts
+    ACT_STORY_TONE = 560,          // + 0..5 guardian / finale tones
+    ACT_STORY_OPTION = 570,        // + 0..9 event choices
+    ACT_STORY_ARC = 580,           // + 0..2 Nerey Rings arcs
+    ACT_STORY_CARRIER_ACTION = 590 // + 0..4 winch / repair stages
 };
 
 static_assert(ACT_SHUTTLE_PICK + 5 <= ACT_SHUTTLE_START, "Action range collision: shuttle pick");
@@ -216,6 +234,21 @@ public:
     Screen shuttleReturn_ = Screen::Hub;
     Screen contractsReturn_ = Screen::Menu;
     Screen abyssalReturn_ = Screen::Menu;
+    // --- Story Mode «Экспедиции» -------------------------------------------
+    Screen storyReturn_ = Screen::Menu;
+    int storyStage_ = 0;   // 0 = board, 1 = carrier «И'Харан», 2 = opened event
+    int storySel_ = 0;     // highlighted event on the board
+    int storyEvent_ = -1;  // opened event (0..STORY_EVENT_COUNT-1)
+    StoryRuntime storyRun_;
+    RNG storyRng_{0x570B1E5ULL};
+    std::string storyToast_;
+    Color storyToastColor_ = pal::CyanBright;
+    float storyToastTime_ = 0.0f;
+    // Dive pending confirmation on the shuttle screen (mirrors abyssalPending_).
+    int storyPendingDive_ = -1;
+    int storyPendingOption_ = 0;
+    int storyDiveEvent_ = -1;
+    int storyDiveOption_ = 0;
     // The «АБИССАЛЬ» briefing queued a dive for the next startNewRun().
     bool abyssalPending_ = false;
     // Persistent 10000×10000 map of the «АБИССАЛЬ» event (next to the profile).
@@ -347,6 +380,21 @@ public:
     void showNextAchievementToast();
     void repairStation();
     void openAbyssal(Screen from);  // «АБИССАЛЬ» briefing from the event board
+    // Story Mode screens and actions (story_screens.cpp).
+    void openStory();
+    void drawStory();
+    void drawStoryBoard();
+    void drawStoryCarrier();
+    void drawStoryEvent();
+    bool storyDispatch(int action);
+    bool storyHandleKey(int scancode);
+    void storyEnterEvent(int idx);
+    void storyStartDive(int eventIdx, int option);
+    void storyApplyDiveStart();
+    std::string storyApplyDiveResult(SummaryKind kind);
+    void setStoryToast(const std::string& text, Color color = pal::CyanBright);
+    void storyAddNote(int index);
+    void storyOpenCarrier();
     void doMove(int dx, int dy);
     void doSignatureAbility();
     void doUltimate();

@@ -108,6 +108,21 @@ bool Gfx::init(SDL_Renderer* renderer, const std::string& assetDir) {
         abyssalCave_ = loadBmpTexture(joinPath(assetDir_, "images/abyssal_cave.bmp"));
         abyssalArk_ = loadBmpTexture(joinPath(assetDir_, "images/abyssal_ark.bmp"));
         abyssalSchool_ = loadBmpTexture(joinPath(assetDir_, "images/abyssal_school.bmp"));
+        static const char* kStoryArt[STORY_ART_COUNT] = {
+            "01_white_noise",  "02_asteroid_belt", "03_guardians",     "04_callisto",
+            "05_dancing_moons", "06_great_ebb",    "07_song_in_depths", "08_quarantine_protocol",
+            "09_callisto_council", "10_nerey_rings", "11_blind_jump", "12_glass_garden",
+            "13_ash_forge",     "14_silent_colony", "15_awakening_light",
+        };
+        static const char* kStoryKinds[3] = {"_background.bmp", "_card.bmp", "_motif.bmp"};
+        for (int i = 0; i < STORY_ART_COUNT; ++i) {
+            for (int k = 0; k < 3; ++k) {
+                const std::string path =
+                    joinPath(assetDir_, std::string("images/story/") + kStoryArt[i] + kStoryKinds[k]);
+                storyArt_[i][k] = loadBmpTexture(path);
+                if (storyArt_[i][k]) SDL_SetTextureScaleMode(storyArt_[i][k], SDL_SCALEMODE_LINEAR);
+            }
+        }
         if (!titleBg_ || !stationBg_) {
             SDL_Log("TRITON: background textures missing (title=%p station=%p)", (void*)titleBg_,
                     (void*)stationBg_);
@@ -208,6 +223,8 @@ void Gfx::shutdown() {
     abyssalCave_ = nullptr;
     abyssalArk_ = nullptr;
     abyssalSchool_ = nullptr;
+    for (auto& row : storyArt_)
+        for (SDL_Texture*& t : row) t = nullptr;
     ren_ = nullptr;
 }
 

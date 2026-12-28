@@ -13,7 +13,7 @@ namespace triton {
 namespace {
 
 constexpr char kRunMagic[8] = {'T', 'R', 'I', 'R', 'U', 'N', '0', '1'};
-constexpr uint32_t kRunVersion = 1;
+constexpr uint32_t kRunVersion = 2;
 constexpr size_t kRunHeaderBytes = 8 + 4 + 4 + 8;
 constexpr size_t kMaxRunFileBytes = 64u * 1024u * 1024u;
 constexpr uint32_t kMaxStringBytes = 1024u * 1024u;
@@ -542,6 +542,27 @@ void writeGameState(Writer& w, const Game& g) {
     }
     w.boolean(g.debugInfiniteItems);
     w.boolean(g.debugGodMode);
+    // Story Mode dive (GameMode::Story): event id, briefing option and event
+    // modifier runtime. Written for every mode so the layout has no variants.
+    w.i32(g.storyEvent);
+    w.i32(g.storyOption);
+    w.i32(g.storyProgress);
+    w.i32(g.storyTimer);
+    w.i32(g.storyCrack);
+    w.i32(g.storyQuietTurns);
+    w.i32(g.storyNoiseThisTurn);
+    w.i32(g.storyPushTimer);
+    w.i32(g.storyPushDir);
+    w.i32(g.storyPhase);
+    w.i32(g.storyShrapnelTimer);
+    w.i32(g.storyShrapnelX);
+    w.i32(g.storyShrapnelY);
+    w.i32(g.storyAux);
+    w.i32(g.storyWhaleHp);
+    w.boolean(g.storyWhaleKilled);
+    w.boolean(g.storyCompleted);
+    w.boolean(g.storyFailed);
+    w.boolean(g.storyRequestFinish);
 }
 
 bool readGameState(Reader& r, Game& g, uint64_t& worldSeed) {
@@ -615,6 +636,25 @@ bool readGameState(Reader& r, Game& g, uint64_t& worldSeed) {
     }
     g.debugInfiniteItems = r.boolean();
     g.debugGodMode = r.boolean();
+    g.storyEvent = r.i32();
+    g.storyOption = r.i32();
+    g.storyProgress = r.i32();
+    g.storyTimer = r.i32();
+    g.storyCrack = r.i32();
+    g.storyQuietTurns = r.i32();
+    g.storyNoiseThisTurn = r.i32();
+    g.storyPushTimer = r.i32();
+    g.storyPushDir = r.i32();
+    g.storyPhase = r.i32();
+    g.storyShrapnelTimer = r.i32();
+    g.storyShrapnelX = r.i32();
+    g.storyShrapnelY = r.i32();
+    g.storyAux = r.i32();
+    g.storyWhaleHp = r.i32();
+    g.storyWhaleKilled = r.boolean();
+    g.storyCompleted = r.boolean();
+    g.storyFailed = r.boolean();
+    g.storyRequestFinish = r.boolean();
     if (!r.ok()) return false;
     return true;
 }
@@ -622,8 +662,9 @@ bool readGameState(Reader& r, Game& g, uint64_t& worldSeed) {
 bool validateLoadedGame(const Game& g, uint64_t worldSeed, const AbyssalWorld* world) {
     if (!g.inRun) return false;
     if (static_cast<int>(g.mode) < static_cast<int>(GameMode::Campaign) ||
-        static_cast<int>(g.mode) > static_cast<int>(GameMode::Abyssal))
+        static_cast<int>(g.mode) > static_cast<int>(GameMode::Story))
         return false;
+    if (g.mode == GameMode::Story && (g.storyEvent < 0 || g.storyEvent >= STORY_EVENT_COUNT)) return false;
     if (g.shuttleIdx < 0 || g.shuttleIdx >= SHUTTLE_COUNT) return false;
     if (g.sector < 1 || g.sector > ABYSS_MAX_SECTOR) return false;
     if (g.rng.state() == 0 || g.fxRng.state() == 0) return false;
@@ -753,7 +794,7 @@ bool readPreview(Reader& r, SavedRunPreview& p) {
         return false;
     }
     if (static_cast<int>(candidate.mode) < static_cast<int>(GameMode::Campaign) ||
-        static_cast<int>(candidate.mode) > static_cast<int>(GameMode::Abyssal) ||
+        static_cast<int>(candidate.mode) > static_cast<int>(GameMode::Story) ||
         candidate.shuttleIdx < 0 || candidate.shuttleIdx >= SHUTTLE_COUNT || candidate.sector < 1 ||
         candidate.turns < 0 || candidate.wave < 0 || candidate.hp <= 0 || candidate.maxHp <= 0 ||
         candidate.hp > candidate.maxHp || candidate.oxygenPercent < 0 || candidate.oxygenPercent > 100 ||
@@ -939,6 +980,8 @@ std::string savedRunStatusLine(const SavedRunPreview& p) {
             return fmt("ЗАЩИТА ЯДРА · ХОД %d · КИСЛОРОД %d%%", p.turns, p.oxygenPercent);
         case GameMode::Abyssal:
             return fmt("АБИССАЛЬ · ХОД %d · КИСЛОРОД %d%%", p.turns, p.oxygenPercent);
+        case GameMode::Story:
+            return fmt("ЭКСПЕДИЦИЯ · ХОД %d · КИСЛОРОД %d%%", p.turns, p.oxygenPercent);
         case GameMode::Campaign:
         default:
             return fmt("СЕКТОР %02d · ХОД %d · КИСЛОРОД %d%%", p.sector, p.turns, p.oxygenPercent);

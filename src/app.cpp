@@ -596,6 +596,12 @@ bool App::continueSavedRun() {
     game = std::move(loaded);
     contractIndex_ = -1;
     abyssalPending_ = false;
+    storyPendingDive_ = -1;
+    storyPendingOption_ = 0;
+    if (game.mode == GameMode::Story) {
+        storyDiveEvent_ = game.storyEvent;
+        storyDiveOption_ = game.storyOption;
+    }
     shuttleReturn_ = Screen::Hub;
     shuttleSelected_ = clampInt(game.shuttleIdx, 0, SHUTTLE_COUNT - 1);
     hubShuttle_ = shuttleSelected_;
@@ -775,7 +781,8 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
         switch (idx) {
             case 0: dispatchAction(ACT_MENU_DIVE); break;
             case 1: dispatchAction(ACT_MENU_ARCHIVE); break;
-            case 2: dispatchAction(ACT_MENU_HELP); break;
+            case 2: dispatchAction(ACT_STORY_OPEN); break;
+            case 3: dispatchAction(ACT_MENU_HELP); break;
             default: dispatchAction(ACT_MENU_QUIT); break;
         }
     };
@@ -810,10 +817,10 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
     switch (screen_) {
         case Screen::Menu: {
             if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) {
-                menuIndex_ = (menuIndex_ + 3) % 4;
+                menuIndex_ = (menuIndex_ + 4) % 5;
                 audio_.play(Sfx::UiMove);
             } else if (sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_S) {
-                menuIndex_ = (menuIndex_ + 1) % 4;
+                menuIndex_ = (menuIndex_ + 1) % 5;
                 audio_.play(Sfx::UiMove);
             } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE) {
                 activateMenu(menuIndex_);
@@ -821,6 +828,8 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
                 dispatchAction(ACT_MENU_EVENT);
             } else if (sc == SDL_SCANCODE_C && !langMenuOpen_) {
                 dispatchAction(ACT_MENU_CONTINUE);
+            } else if (sc == SDL_SCANCODE_E && !langMenuOpen_) {
+                dispatchAction(ACT_STORY_OPEN);
             }
             break;
         }
@@ -927,6 +936,10 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
             } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE) {
                 dispatchAction(ACT_ABYSSAL_DIVE);
             }
+            break;
+        }
+        case Screen::Story: {
+            storyHandleKey(sc);
             break;
         }
         case Screen::Armory: {
@@ -1265,6 +1278,11 @@ void App::afterGameAction(int prevHp, int prevTritium, int prevKills, int prevSe
         finishRun(SummaryKind::Death);
         return;
     }
+    if (game.mode == GameMode::Story && game.storyRequestFinish) {
+        game.storyRequestFinish = false;
+        finishRun(SummaryKind::Ascent);
+        return;
+    }
     if (game.sector != prevSector) {
         snapCameraNext_ = true;
         audio_.play(Sfx::Descend, 0.9f);
@@ -1508,6 +1526,15 @@ bool App::validateRunStart() {
                     pal::Amber);
         return false;
     }
+    if (storyPendingDive_ >= 0) {
+        std::string reason;
+        if (!storyEventReady(profile_.story, profile_, storyPendingDive_, eventNow(), &reason)) {
+            audio_.play(Sfx::Error, 0.7f);
+            setHubToast(reason, pal::Amber);
+            return false;
+        }
+        return true;
+    }
     if (abyssalPending_) {
         // Re-check the cooldown at the moment of the dive: the hour may have
         // passed only partially since the briefing was opened.
@@ -1623,7 +1650,28 @@ bool App::startNewRun() {
     if (!validateRunStart()) return false;
     GameMode missionMode = GameMode::Campaign;
     int fee = 0;
-    if (abyssalPending_) {
+    int storyId = -1;
+    int storyOpt = 0;
+    if (storyPendingDive_ >= 0) {
+        missionMode = GameMode::Story;
+        storyId = storyPendingDive_;
+        storyOpt = storyPendingOption_;
+        storyDiveEvent_ = storyId;
+        storyDiveOption_ = storyOpt;
+        // Orbital exits and sleeve travel are paid on launch. Optional Great
+        // Ebb preparations (tide hold / lunar cutter) are spent here as well.
+        const int iceCost = storyEventIceCost(storyId);
+        if (iceCost > 0) profile_.story.ice = std::max(0, profile_.story.ice - iceCost);
+        const int travel = storyTravelFee(storyId);
+        if (travel > 0) profile_.bank = std::max(0, profile_.bank - travel);
+        if (storyId == 5) {
+            if (storyOpt & 1) profile_.story.tide = std::max(0, profile_.story.tide - 1);
+            if (storyOpt & 2) {
+                int& cutter = profile_.story.modules[static_cast<size_t>(StoryModuleId::Cutter)];
+                if (cutter > 0) --cutter;
+            }
+        }
+    } else if (abyssalPending_) {
         missionMode = GameMode::Abyssal;
     } else if (contractIndex_ >= 0) {
         const ContractDef& def = contractDefs()[static_cast<size_t>(contractIndex_)];
@@ -1633,7 +1681,8 @@ bool App::startNewRun() {
     uint64_t seed = options_.hasSeed ? options_.seed : nowSeed();
     if (fee > 0) profile_.bank -= fee;
     game.world = missionMode == GameMode::Abyssal ? &abyssalWorld_ : nullptr;
-    game.newRun(profile_, shuttleSelected_, seed, missionMode);
+    game.newRun(profile_, shuttleSelected_, seed, missionMode, storyId, storyOpt);
+    if (missionMode == GameMode::Story) storyApplyDiveStart();
     if (fee > 0) game.addLog(fmt("Фрахт транспортной компании: −%d трития.", fee), pal::Amber);
     {
         // Station condition changes the starting resources of every dive.
@@ -1661,6 +1710,8 @@ bool App::startNewRun() {
     }
     contractIndex_ = -1;
     abyssalPending_ = false;
+    storyPendingDive_ = -1;
+    storyPendingOption_ = 0;
     shuttleReturn_ = Screen::Hub;
     turretPlacement_ = -1;
     overlay_ = Overlay::None;
@@ -1791,6 +1842,18 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
                               game.wavesCleared, profile_.coreBest, percent,
                               carried - (carried * percent / 100));
             }
+        } else if (game.mode == GameMode::Story) {
+            const StoryEventDef& st =
+                storyEventDefs()[static_cast<size_t>(clampInt(game.storyEvent, 0, STORY_EVENT_COUNT - 1))];
+            sd.title = "ЭКСПЕДИЦИЯ ОБОРВАНА";
+            sd.subtitle = "ПИЛОТ ПОГИБ";
+            sd.body = fmt("Корпус разрушен во время экспедиции «%s». Течение уносит обломки в темноту, и сигнал "
+                          "маяка гаснет. Аварийный контейнер успел передать наверх %d%% груза — остальное останется "
+                          "на дне вместе с вами.",
+                          st.name.c_str(), percent);
+            sd.note = fmt("Аварийный контейнер: сохранено %d%% трития. Потеряно: %d. Экспедицию можно повторить "
+                          "после перезарядки.",
+                          percent, carried - (carried * percent / 100));
         } else {
             sd.title = "СИГНАЛ ПОТЕРЯН";
             sd.subtitle = "ПОГРУЖЕНИЕ ПРЕРВАНО";
@@ -1841,6 +1904,28 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
                           game.wavesCleared, percent, profile_.coreBest);
             sd.note = fmt("Экстренное всплытие: вынесено %d%%. Потеряно при разгоне: %d. Рекорд: %d волн.",
                           percent, carried - (carried * percent / 100), profile_.coreBest);
+        } else if (game.mode == GameMode::Story) {
+            const StoryEventDef& st =
+                storyEventDefs()[static_cast<size_t>(clampInt(game.storyEvent, 0, STORY_EVENT_COUNT - 1))];
+            if (game.storyCompleted) {
+                percent = 100;
+                sd.color = pal::Green;
+                sd.title = "ЭКСПЕДИЦИЯ ЗАВЕРШЕНА";
+                sd.subtitle = "ВОЗВРАЩЕНИЕ НА «КАЛЛИСТО-II»";
+                sd.body = fmt("Событие «%s» пройдено. Челнок возвращается в док; наверх уходит весь груз — %d%%. "
+                              "Результат записан в журнал «Экспедиции».",
+                              st.name.c_str(), percent);
+                sd.note = fmt("Экспедиция засчитана. Вынесено %d%% трития. Награды — в журнале «Экспедиции».",
+                              percent);
+            } else {
+                sd.title = "АВАРИЙНОЕ ВСПЛЫТИЕ";
+                sd.subtitle = "ЭКСПЕДИЦИЯ ПРЕРВАНА";
+                sd.body = fmt("Вы покидаете «%s» до выполнения задачи. Событие не засчитано; наверх уходит %d%% "
+                              "груза — остальное потеряно при разгоне.",
+                              st.name.c_str(), percent);
+                sd.note = fmt("Экстренное всплытие: вынесено %d%%. Потеряно: %d. Экспедицию можно повторить.",
+                              percent, carried - (carried * percent / 100));
+            }
         } else {
             sd.title = "ЭКСТРЕННОЕ ВСПЛЫТИЕ";
             sd.subtitle = "ПОГРУЖЕНИЕ ЗАВЕРШЕНО";
@@ -1943,6 +2028,14 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
         if (afterTier != beforeTier) {
             sd.note += fmt(" Новый режим станции: %s.", stationTierName(afterTier));
         }
+        if (game.mode == GameMode::Story && (kind == SummaryKind::Death || kind == SummaryKind::Ascent)) {
+            const std::string storyNote = storyApplyDiveResult(kind);
+            if (!storyNote.empty()) sd.note += " " + storyNote;
+        }
+        if (game.isAbyssal() && kind != SummaryKind::Death) {
+            profile_.story.ceramics += 2;
+            sd.note += tr(" Керамика из Абиссали: +2.");
+        }
     }
     int foundArtifacts = 0;
     for (bool found : game.artifactsFound) foundArtifacts += found ? 1 : 0;
@@ -1987,6 +2080,9 @@ void App::dispatchAction(int action) {
             audio_.play(Sfx::UiClick, 0.7f);
         }
         return;
+    }
+    if (action >= ACT_STORY_OPEN && action < 600) {
+        if (storyDispatch(action)) return;
     }
     if (playControlLocked()) {
         const bool playerAction = action == ACT_PLAY_ABILITY || action == ACT_PLAY_ULTIMATE ||
@@ -2293,6 +2389,8 @@ void App::dispatchAction(int action) {
                 Screen back = shuttleReturn_;
                 contractIndex_ = -1;
                 abyssalPending_ = false;
+                storyPendingDive_ = -1;
+                storyPendingOption_ = 0;
                 shuttleReturn_ = Screen::Hub;
                 setScreen(back);
             }
@@ -2574,8 +2672,16 @@ void App::dispatchAction(int action) {
                 contractIndex_ = -1;
                 shuttleReturn_ = Screen::Hub;
                 turretPlacement_ = -1;
-                setScreen(summary_.kind == SummaryKind::StationLost ? Screen::Menu : Screen::Hub);
-                if (screen_ == Screen::Hub) showNextAchievementToast();
+                if (summary_.mode == GameMode::Story && summary_.kind != SummaryKind::StationLost) {
+                    storyStage_ = 0;
+                    storyEvent_ = -1;
+                    if (storyDiveEvent_ >= 0) storySel_ = clampInt(storyDiveEvent_, 0, STORY_EVENT_COUNT - 1);
+                    setScreen(Screen::Story);
+                    setStoryToast(tr("Экспедиция окончена. Журнал «Экспедиции» обновлён."), pal::CyanBright);
+                } else {
+                    setScreen(summary_.kind == SummaryKind::StationLost ? Screen::Menu : Screen::Hub);
+                    if (screen_ == Screen::Hub) showNextAchievementToast();
+                }
             }
             break;
         default:
@@ -2638,6 +2744,7 @@ void App::update() {
     if (diveAnimActive_) updateDiveAnim(dt);
     if (hubToastTime_ > 0.0f) hubToastTime_ = std::max(0.0f, hubToastTime_ - dt);
     if (hubToastTime_ <= 0.0f) showNextAchievementToast();
+    if (storyToastTime_ > 0.0f) storyToastTime_ = std::max(0.0f, storyToastTime_ - dt);
     if (screen_ == Screen::Play && game.level.w > 0) {
         game.update(dt);
         const uint64_t bannerKey =

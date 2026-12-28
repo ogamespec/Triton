@@ -68,6 +68,10 @@ set(TRITON_SOURCES
     src/savedrun.cpp
     src/i18n.cpp
     src/events.cpp
+    src/story.cpp
+    src/story_dive.cpp
+    src/story_logic.cpp
+    src/story_ui.cpp
     src/debug.cpp
     src/selftest.cpp
 )
