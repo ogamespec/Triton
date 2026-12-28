@@ -4884,14 +4884,14 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(diveOk, "Story Mode: все восемь событийных погружений строятся и переживают несколько ходов");
     }
     {
-        // Main-menu «СОБЫТИЯ» block: a Story row opens the board on that event,
-        // and the shared scroll state is clamped for the wheel and scrollbar.
+        // Main-menu «СОБЫТИЯ» block: its single «Экспедиции» button opens the
+        // board, and the shared scroll state is clamped for wheel and scrollbar.
         App menuApp;
         menuApp.options_.noSave = true;
         menuApp.screen_ = Screen::Menu;
-        menuApp.dispatchAction(ACT_STORY_SELECT + 4);
-        t.check(menuApp.screen_ == Screen::Story && menuApp.storySel_ == 4 && menuApp.storyStage_ == 0,
-                "События: клик по строке экспедиции открывает доску с выбранным событием");
+        menuApp.dispatchAction(ACT_STORY_OPEN);
+        t.check(menuApp.screen_ == Screen::Story && menuApp.storyStage_ == 0,
+                "События: кнопка «Экспедиции» в списке событий открывает доску");
         menuApp.eventBoardMaxScroll_ = 120.0f;
         menuApp.eventBoardScroll_ = 0.0f;
         menuApp.eventBoardScrollBy(45.0f);
@@ -4959,13 +4959,6 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.setScreen(Screen::Menu);
     app.menuIndex_ = 0;
     shot(app, directory, "01_menu");
-    // Same menu scrolled down: the «СОБЫТИЯ» block now hosts the 15 Story
-    // events and its scrollbar is visible.
-    app.eventBoardScroll_ = 190.0f;
-    app.time_ = 3.25f;
-    shot(app, directory, "01d_menu_events_story");
-    app.eventBoardScroll_ = 0.0f;
-    app.time_ = 3.2f;
     app.langMenuOpen_ = true;
     shot(app, directory, "01b_language_menu");
     app.langMenuOpen_ = false;

@@ -591,14 +591,6 @@ bool App::storyDispatch(int action) {
         }
         return false;
     }
-    // A Story Mode row clicked in the main-menu «СОБЫТИЯ» block: open the
-    // Expeditions board with that event selected.
-    if (screen_ == Screen::Menu && action >= ACT_STORY_SELECT && action < ACT_STORY_SELECT + STORY_EVENT_COUNT) {
-        storySel_ = action - ACT_STORY_SELECT;
-        langMenuOpen_ = false;
-        openStory();
-        return true;
-    }
     if (screen_ != Screen::Story) return false;
     StoryState& s = profile_.story;
     auto persist = [&]() {

@@ -1261,7 +1261,6 @@ S — СОХРАНИТЬ И ВЫЙТИ ИЗ ИГРЫ.	S — SAVE AND EXIT THE GA
 Экспедиция окончена. Журнал «Экспедиции» обновлён.	The expedition is over. The Expeditions journal has been updated.	Die Expedition ist beendet. Das Expeditions-Tagebuch wurde aktualisiert.	Экспедиция аяқталды. Expeditions журналы жаңартылды.	探险结束了。探险日记已更新。
 Некротический кит побеждён. Образец сохранён для Совета.	Necrotic Whale defeated. The sample has been kept for the Council.	Nekrotischer Wal besiegt. Die Probe wurde für den Rat aufbewahrt.	Некротикалық кит жеңді. Үлгі Кеңеске қалдырылды.	死灵鲸被击败。样品已为理事会保留。
 ЭКСПЕДИЦИЯ · ХОД %d · КИСЛОРОД %d%%	EXPEDITION · STROKE %d · OXYGEN %d%%	EXPEDITION · SCHLAG %d · SAUERSTOFF %d%%	ЭКСПЕДИЦИЯ · ИНСУ %d · ОТТЕК %d%%	远征·中风%d·氧气%d%%
-ЭКСПЕДИЦИИ [E]	EXPEDITIONS [E]	EXPEDITIONEN [E]	ЭКСПЕДИЦИЯЛАР [E]	探险[E]
 ЗАЛП	VOLLOSE	VOLLOSE	VOLLOSE	沃洛斯
 E — ЗАВЕРШИТЬ ЭКСПЕДИЦИЮ	E - END EXPEDITION	E – ENDE DER EXPEDITION	E - ЭКСПЕДИЦИЯНЫ АЯҚТАУ	E-END探险
 ПРОТОКОЛ ЭКСПЕДИЦИИ // ЗАВЕРШЁН	EXPEDITION PROTOCOL // COMPLETED	EXPEDITIONSPROTOKOLL // ABGESCHLOSSEN	ЭКСПЕДИЦИЯ ХАТТАМАСЫ // АЯҚТАЛДЫ	远征协议 // 已完成
@@ -1958,6 +1957,6 @@ E — ДЕЙСТВИЕ	E - ACTION	E – AKTION	E - ӘРЕКЕТ	E-行动
  Керамика из Абиссали: +2.	Abyssalian pottery: +2.	Abyssalische Keramik: +2.	Абиссалия қыш ыдыстары: +2.	阿比萨利亚陶器：+2。
 Образец Абиссального Червя сохранён для Совета.	A sample of the Abyssal Worm has been kept for the Council.	Eine Probe des Abgrundwurms wurde für den Rat aufbewahrt.	Кеңеске абиссаль құртының үлгісі сақталды.	深渊蠕虫的样本已为议会保留。
 Тихий бур пробивает лёд без шума.	A quiet drill breaks through ice without noise.	Ein leiser Bohrer durchbricht Eis ohne Lärm.	Тыныш бұрғы мұзды шусыз жарып өтеді.	安静的钻头可以毫无噪音地破冰。
-ЭКСПЕДИЦИИ · 15 СОБЫТИЙ	EXPEDITIONS · 15 EVENTS	EXPEDITIONEN · 15 VERANSTALTUNGEN	ЭКСПЕДИЦИЯЛАР · 15 ОҚИҒА	探险 · 15 项活动
 ОТКРЫТО: %d / %d	OPEN: %d / %d	GEÖFFNET: %d / %d	АШЫҚ: %d / %d	打开：%d / %d
-Первая экспедиция откроется после первой открытой хроники.	The first expedition will open after the first open chronicle.	Die erste Expedition wird nach der ersten offenen Chronik eröffnet.	Бірінші экспедиция бірінші ашық хроникадан кейін ашылады.	第一次探险将在第一次开放编年史之后开始。
+ЭКСПЕДИЦИИ	EXPEDITIONS	EXPEDITIONEN	ЭКСПЕДИЦИЯЛАР	探险
+ОТКРЫТЬ [E]	OPEN [E]	ÖFFNEN [E]	АШУ [E]	打开 [E]

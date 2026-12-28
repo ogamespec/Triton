@@ -430,31 +430,18 @@ void App::drawMenu() {
         });
         const int count = static_cast<int>(rows.size());
         if (count > 0) {
-            const float panelH = savedRun_.valid ? 242.0f : 360.0f;
+            const float headerH = 38.0f;
+            const float globalRowH = 92.0f;
+            const float gap = 8.0f;
+            const float expRowH = 88.0f;
+            const float contentH = 4.0f + static_cast<float>(count) * (globalRowH + gap) + expRowH;
+            const float maxPanelH = savedRun_.valid ? 242.0f : 360.0f;
+            const float panelH = std::min(maxPanelH, headerH + contentH + 10.0f);
             Rect panel{820, 84, 404, panelH};
             gfx_.panel(panel, rgba(4, 15, 23, 234), pal::Border, true);
             gfx_.text(FontId::Pixel, 21, panel.x + 16, panel.y + 9, pal::Cyan, "СОБЫТИЯ");
-            gfx_.button(Rect{panel.right() - 170.0f, panel.y + 5.0f, 158.0f, 25.0f}, "ЭКСПЕДИЦИИ [E]",
-                        ACT_STORY_OPEN, ButtonStyle::Small, true, 14);
 
-            const float headerH = 38.0f;
             Rect viewport{panel.x + 2.0f, panel.y + headerH, panel.w - 2.0f, panel.h - headerH - 6.0f};
-            const float globalRowH = 92.0f;
-            const float gap = 8.0f;
-            const float sectionH = 30.0f;
-            const float storyRowH = 58.0f;
-            const float storyGap = 6.0f;
-            // Only expeditions that are already open are listed here; locked
-            // ones stay exclusively on the «Экспедиции» board with their
-            // requirements and progression.
-            std::vector<int> storyRows;
-            for (int i = 0; i < STORY_EVENT_COUNT; ++i)
-                if (storyEventUnlocked(profile_.story, profile_, i)) storyRows.push_back(i);
-            const bool storyEmpty = storyRows.empty();
-            float contentH = 4.0f;
-            contentH += static_cast<float>(count) * (globalRowH + gap);
-            contentH += sectionH + (storyEmpty ? 26.0f : 0.0f);
-            contentH += static_cast<float>(storyRows.size()) * (storyRowH + storyGap);
             eventBoardContentH_ = contentH;
             eventBoardMaxScroll_ = std::max(0.0f, contentH - viewport.h);
             eventBoardScroll_ = clampF(eventBoardScroll_, 0.0f, eventBoardMaxScroll_);
@@ -517,54 +504,33 @@ void App::drawMenu() {
             }
 
             {
-                Rect sec{panel.x + 12.0f, y, panel.w - 38.0f, sectionH};
-                if (sec.bottom() > viewport.y && sec.y < viewport.bottom()) {
-                    gfx_.fillRect(Rect{sec.x, sec.y + 14.0f, sec.w, 1.0f}, withAlpha(pal::Border, 180));
-                    gfx_.text(FontId::Pixel, 18, sec.x + 2.0f, sec.y + 3.0f, pal::Cyan,
-                              "ЭКСПЕДИЦИИ · 15 СОБЫТИЙ");
-                    gfx_.text(FontId::Pixel, 14, sec.right(), sec.y + 8.0f, pal::TextDim,
-                              fmt("ОТКРЫТО: %d / %d", static_cast<int>(storyRows.size()), STORY_EVENT_COUNT),
-                              TextAlign::Right);
-                }
-                y += sectionH;
-                if (storyEmpty) {
-                    gfx_.text(FontId::Pixel, 14, panel.x + 14.0f, y + 2.0f, pal::TextMuted,
-                              tr("Первая экспедиция откроется после первой открытой хроники."));
-                    y += 26.0f;
-                }
-            }
-
-            for (int i : storyRows) {
-                const StoryEventDef& d = storyEventDefs()[static_cast<size_t>(i)];
-                Rect row{panel.x + 12.0f, y, panel.w - 38.0f, storyRowH};
+                // One entry in the list of events opens the whole «Экспедиции»
+                // board; locked events are not duplicated on the main screen.
+                Rect row{panel.x + 12.0f, y, panel.w - 38.0f, expRowH};
                 if (row.bottom() > viewport.y && row.y < viewport.bottom()) {
-                    Color stc = pal::TextDim;
-                    const bool unlocked = true;
-                    const std::string status = storyEventStatusText(profile_.story, profile_, i, now, stc);
                     const Rect hit{row.x, std::max(row.y, viewport.y), row.w,
                                    std::min(row.bottom(), viewport.bottom()) - std::max(row.y, viewport.y)};
                     const bool hover = gfx_.mouseIn(hit);
-                    gfx_.panel(row,
-                               hover ? rgba(10, 39, 50, 242)
-                                     : (unlocked ? rgba(5, 20, 29, 234) : rgba(4, 14, 22, 224)),
-                               hover ? d.accent : pal::Border, true);
-                    gfx_.fillRect(Rect{row.x, row.y, 3.0f, row.h},
-                                  unlocked ? d.accent : withAlpha(d.accent, 80));
-                    gfx_.text(FontId::Pixel, 15, row.x + 10.0f, row.y + 8.0f,
-                              unlocked ? pal::Cyan : pal::TextMuted, fmt("%02d", i + 1));
-                    const float stw = gfx_.textWidth(FontId::Pixel, 13, status);
-                    int nameFs = 18;
-                    while (nameFs > 11 &&
-                           gfx_.textWidth(FontId::Pixel, nameFs, d.name) > row.w - 44.0f - stw - 12.0f)
-                        --nameFs;
-                    gfx_.text(FontId::Pixel, nameFs, row.x + 38.0f, row.y + 6.0f,
-                              unlocked ? pal::Text : pal::TextMuted, d.name);
-                    gfx_.text(FontId::Pixel, 13, row.right() - 8.0f, row.y + 10.0f, stc, status,
-                              TextAlign::Right);
-                    gfx_.text(FontId::Pixel, 12, row.x + 38.0f, row.y + 32.0f, pal::TextMuted, d.world);
-                    if (hit.h > 6.0f) gfx_.hitRegion(hit, ACT_STORY_SELECT + i, true);
+                    const bool fullyVisible = row.y >= viewport.y && row.bottom() <= viewport.bottom();
+                    gfx_.panel(row, hover ? rgba(10, 39, 50, 242) : rgba(5, 20, 29, 234),
+                               hover ? pal::CyanBright : pal::Border, true);
+                    gfx_.fillRect(Rect{row.x, row.y, 3.0f, row.h}, pal::CyanBright);
+                    gfx_.text(FontId::Pixel, 23, row.x + 12.0f, row.y + 7.0f, pal::CyanBright,
+                              tr("ЭКСПЕДИЦИИ"));
+                    gfx_.text(FontId::Pixel, 13, row.x + 12.0f, row.y + 34.0f, pal::TextDim,
+                              "STORY MODE // 15");
+                    int unlocked = 0;
+                    for (int i = 0; i < STORY_EVENT_COUNT; ++i)
+                        if (storyEventUnlocked(profile_.story, profile_, i)) ++unlocked;
+                    gfx_.text(FontId::Pixel, 15, row.x + 12.0f, row.y + 57.0f, pal::Text,
+                              fmt("ОТКРЫТО: %d / %d", unlocked, STORY_EVENT_COUNT));
+                    if (hit.h > 6.0f) gfx_.hitRegion(hit, ACT_STORY_OPEN, true);
+                    if (fullyVisible) {
+                        gfx_.button(Rect{row.right() - 136.0f, row.y + 8.0f, 124.0f, 32.0f},
+                                    "ОТКРЫТЬ [E]", ACT_STORY_OPEN, ButtonStyle::Primary, true, 16);
+                    }
                 }
-                y += storyRowH + storyGap;
+                y += expRowH;
             }
             gfx_.popClip();
 
