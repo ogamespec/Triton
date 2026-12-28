@@ -1022,7 +1022,7 @@ void App::drawStoryCarrier() {
     struct Step {
         const char* title;
         const char* desc;
-        const char* cost;
+        std::string cost;
     };
     const Step steps[5] = {
         {"НАЙТИ «ГНЕЗДО НОСИТЕЛЯ»", "Абиссаль: навигационное ядро, терминал-калибровка и Сердце ковчега.",
@@ -1032,7 +1032,7 @@ void App::drawStoryCarrier() {
         {"ОБШИВКА", "Керамико-металлический сплав закрывает пробоины корпуса.", "4 КЕРАМИКИ"},
         {"ТЕПЛОВЫЕ ЭКРАНЫ", "Лёд Нерея удерживает тепло при прыжке через нить Стражей.", "2 ЛЬДА НЕРЕЯ"},
         {"РЕАКТОР", "Сердце ковчега запускает реактор; «И'Харан» готов к прыжку.",
-         "1 СЕРДЦЕ КОВЧЕГА + 30 ТРИТИЯ"},
+         fmt("1 СЕРДЦЕ КОВЧЕГА + %d ТРИТИЯ", STORY_CARRIER_COST_TRITIUM)},
     };
     for (int i = 0; i < 5; ++i) {
         const float ry = right.y + 14.0f + i * 97.0f;
@@ -1053,7 +1053,7 @@ void App::drawStoryCarrier() {
                fmt("%d · %s", i + 1, tr(steps[i].title).c_str()));
         g.textWrapped(FontId::Regular, 14, row.x + 14, row.y + 28, row.w - 190, pal::TextDim, tr(steps[i].desc),
                       1.5f);
-        g.text(FontId::Pixel, 15, row.x + 14, row.bottom() - 20, pal::Amber, tr(steps[i].cost));
+        g.text(FontId::Pixel, 15, row.x + 14, row.bottom() - 20, pal::Amber, steps[i].cost);
         if (done) {
             g.text(FontId::Pixel, 18, row.right() - 16, row.y + 30, pal::Green, tr("ГОТОВО"), TextAlign::Right);
         } else if (active) {

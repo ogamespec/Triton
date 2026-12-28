@@ -786,7 +786,8 @@ bool App::storyDispatch(int action) {
             if (!storyHas(s, StoryFlag::CarrierScreens)) say(tr("Сначала установите тепловые экраны."), pal::Amber);
             else if (storyHas(s, StoryFlag::CarrierReady)) say(tr("«И'Харан» уже готов к прыжку."), pal::TextDim);
             else if (s.hearts < 1) say(tr("Нужно Сердце ковчега."), pal::Amber);
-            else if (profile_.bank < STORY_CARRIER_COST_TRITIUM) say(tr("Нужно 30 трития для реактора."), pal::Amber);
+            else if (profile_.bank < STORY_CARRIER_COST_TRITIUM)
+                say(fmt("Нужно %d трития для реактора.", STORY_CARRIER_COST_TRITIUM), pal::Amber);
             else {
                 s.hearts -= 1;
                 profile_.bank -= STORY_CARRIER_COST_TRITIUM;

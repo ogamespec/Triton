@@ -33,7 +33,7 @@ constexpr int STORY_RELIC_COUNT = 5;
 constexpr int STORY_NOTE_COUNT = 16;
 constexpr int STORY_CARRIER_COST_HULL = 4;    // Керамика
 constexpr int STORY_CARRIER_COST_SCREENS = 2; // Лёд Нерея
-constexpr int STORY_CARRIER_COST_TRITIUM = 30;
+constexpr int STORY_CARRIER_COST_TRITIUM = 30000;
 constexpr int STORY_TRAVEL_FEE = 15;
 
 // Stable order of the storyEventDefs() registry (the design document order).
