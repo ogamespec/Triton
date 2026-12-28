@@ -556,7 +556,11 @@ std::string storyEventStatusText(const StoryState& s, const Profile& profile, in
         color = pal::Amber;
         return fmt("ПЕРЕЗАРЯДКА %s", clockFromSeconds(cd).c_str());
     }
-    const int iceCost = storyIceCost(eventIndex);
+    if (eventIndex == 9 && s.ice < 1) {
+        color = pal::CyanBright;
+        return tr("АВАНС: ВЫЛЕТ БЕСПЛАТНЫЙ");
+    }
+    const int iceCost = storyEventIceCostFor(s, eventIndex);
     if (iceCost > 0 && s.ice < iceCost) {
         color = pal::Amber;
         return fmt("НУЖЕН ЛЁД НЕРЕЯ: %d", iceCost);
@@ -576,6 +580,11 @@ std::string storyEventStatusText(const StoryState& s, const Profile& profile, in
 
 int storyEventIceCost(int eventIndex) { return storyIceCost(eventIndex); }
 
+int storyEventIceCostFor(const StoryState& s, int eventIndex) {
+    if (eventIndex == 9 && s.ice < 1) return 0;
+    return storyIceCost(eventIndex);
+}
+
 bool storyEventReady(const StoryState& s, const Profile& profile, int eventIndex, std::time_t now,
                      std::string* reason) {
     auto fail = [&](const std::string& why) {
@@ -591,7 +600,7 @@ bool storyEventReady(const StoryState& s, const Profile& profile, int eventIndex
     }
     const int cd = storyCooldownLeft(s, eventIndex, now);
     if (cd > 0) return fail(fmt("ПЕРЕЗАРЯДКА %s", clockFromSeconds(cd).c_str()));
-    const int iceCost = storyIceCost(eventIndex);
+    const int iceCost = storyEventIceCostFor(s, eventIndex);
     if (iceCost > 0 && s.ice < iceCost) {
         return fail(fmt("НУЖЕН ЛЁД НЕРЕЯ: %d ШТ. (НА СКЛАДЕ %d)", iceCost, s.ice));
     }

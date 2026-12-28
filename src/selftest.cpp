@@ -4538,8 +4538,20 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(cooldownsOk, "Story Mode: у кулдаун-событий задан срок перезарядки");
         t.check(storyTravelFee(11) == STORY_TRAVEL_FEE && storyTravelFee(14) == STORY_TRAVEL_FEE * 2,
                 "Story Mode: миры Рукава стоят тритий за рейс");
-        t.check(storyEventIceCost(1) == 1 && storyEventIceCost(9) == 1 && storyEventIceCost(4) == 0,
-                "Story Mode: орбитальные выходы стоят 1 Лёд Нерея");
+        StoryState noIceState;
+        noIceState.ice = 0;
+        StoryState withIceState;
+        t.check(storyEventIceCost(1) == 1 && storyEventIceCost(9) == 1 && storyEventIceCost(4) == 0 &&
+                    storyEventIceCostFor(noIceState, 9) == 0 && storyEventIceCostFor(noIceState, 1) == 1 &&
+                    storyEventIceCostFor(withIceState, 9) == 1,
+                "Story Mode: орбитальные выходы стоят 1 Лёд Нерея, но без льда Кольца открываются по авансу");
+        Profile advanceProfile;
+        advanceProfile.endingsMask = 1;
+        advanceProfile.story.ice = 0;
+        advanceProfile.story.signal = 1;
+        t.check(storyEventReady(advanceProfile.story, advanceProfile, 9, 1700000000, nullptr) &&
+                    !storyEventReady(advanceProfile.story, advanceProfile, 1, 1700000000, nullptr),
+                "Story Mode: при нуле льда «Кольца Нерея» доступны, а «Пояс осколков» всё ещё требует Лёд");
         t.check(strcmp(sd[0].art.c_str(), "01_white_noise") == 0 &&
                     strcmp(sd[14].art.c_str(), "15_awakening_light") == 0,
                 "Story Mode: арт-префиксы совпадают с комплектом design/necropolis_event_pack");

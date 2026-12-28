@@ -1681,7 +1681,7 @@ bool App::startNewRun() {
         storyDiveOption_ = storyOpt;
         // Orbital exits and sleeve travel are paid on launch. Optional Great
         // Ebb preparations (tide hold / lunar cutter) are spent here as well.
-        const int iceCost = storyEventIceCost(storyId);
+        const int iceCost = storyEventIceCostFor(profile_.story, storyId);
         if (iceCost > 0) profile_.story.ice = std::max(0, profile_.story.ice - iceCost);
         const int travel = storyTravelFee(storyId);
         if (travel > 0) profile_.bank = std::max(0, profile_.bank - travel);

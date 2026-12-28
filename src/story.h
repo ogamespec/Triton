@@ -217,6 +217,10 @@ bool storyDailyWindowOpen(int eventIndex, std::time_t now);
 int storyDailySecondsLeft(int eventIndex, std::time_t now);
 int storyTravelFee(int eventIndex);
 int storyEventIceCost(int eventIndex);
+// The effective ice cost for the current profile: orbital exits cost one
+// Nerey ice, but with an empty hold the station advances the Rings flight
+// (the ice source) so the player can never be locked out of ice entirely.
+int storyEventIceCostFor(const StoryState& s, int eventIndex);
 // A short localized status line for the board ("ГОТОВО", "ЧЕРЕЗ 02:00:00" ...).
 std::string storyEventStatusText(const StoryState& s, const Profile& profile, int eventIndex, std::time_t now,
                                  Color& color);
