@@ -232,6 +232,7 @@ const char* modeDebugName(GameMode m) {
         case GameMode::LavaReefs: return "lava";
         case GameMode::CoreDefense: return "defense";
         case GameMode::Abyssal: return "abyssal";
+        case GameMode::Story: return "story";
     }
     return "?";
 }
@@ -279,6 +280,7 @@ const HelpEntry kConsoleHelp[] = {
     {"bank", "bank [n]", "add tritium to the station bank"},
     {"carry", "carry [n]", "add tritium to the current dive"},
     {"event", "event [list|id|all|force|off]", "list events, force one active now, or restore timing"},
+    {"story", "story [list|unlock|open <n|id>]", "Story Mode diagnostics: list, unlock all gates, open an event"},
     {"reveal", "reveal", "reveal the whole sector map"},
     {"kill", "kill", "kill all enemies in the level"},
     {"sector", "sector [n]", "jump to a sector (campaign / abyss)"},
@@ -929,6 +931,72 @@ void App::runConsoleCommand(const std::string& raw) {
             }
         }
         dbgLog(DebugLevel::Success, "reveal: %d tile(s) newly known (total %zu)", added, game.level.tiles.size());
+        return;
+    }
+
+    if (cmd == "story") {
+        auto& st = profile_.story;
+        const std::string sub = args.size() >= 2 ? lowerCopy(args[1]) : std::string();
+        if (sub.empty() || sub == "list") {
+            std::string out = "Story events:";
+            const std::time_t now = eventNow();
+            for (int i = 0; i < STORY_EVENT_COUNT; ++i) {
+                Color c = pal::TextDim;
+                const std::string status = storyEventStatusText(st, profile_, i, now, c);
+                const StoryEventDef& d = storyEventDefs()[static_cast<size_t>(i)];
+                out += "\n  [" + std::to_string(i) + "] " + d.id + " (" + d.name + "): " + status;
+                if (!storyEventUnlocked(st, profile_, i)) out += " [" + storyEventLockReason(st, profile_, i) + "]";
+            }
+            out += "\nthreads: signal=" + std::to_string(st.signal) + " consonance=" + std::to_string(st.consonance) +
+                   " tide=" + std::to_string(st.tide) + " keys=" + std::to_string(st.keys) +
+                   " journal=" + std::to_string(st.journalMask) + " map=" + (storyHas(st, StoryFlag::MapKnown) ? "1" : "0");
+            dbgLog(DebugLevel::Info, "%s", out.c_str());
+            return;
+        }
+        if (sub == "unlock") {
+            for (size_t i = 0; i < profile_.lore.size(); ++i) profile_.lore[i] = true;
+            profile_.endingsMask |= 7;
+            st.signal = 5;
+            st.consonance = 3;
+            st.tide = 3;
+            st.keys = 2;
+            st.journalMask = 7;
+            st.ceramics = std::max(st.ceramics, 20);
+            st.ice = std::max(st.ice, 10);
+            st.antidotes = std::max(st.antidotes, 4);
+            for (int& m : st.modules) m = std::max(m, 1);
+            storySet(st, StoryFlag::MapKnown);
+            for (StoryFlag f : {StoryFlag::CarrierFound, StoryFlag::CarrierRaised, StoryFlag::CarrierHull,
+                                StoryFlag::CarrierScreens, StoryFlag::CarrierReactor, StoryFlag::CarrierReady})
+                storySet(st, f);
+            profile_.bank = std::max(profile_.bank, 500);
+            storyNormalize(st);
+            dbgLog(DebugLevel::Success, "story: gates unlocked (signal=5 consonance=3 tide=3 keys=2 journal=3 map=1)");
+            return;
+        }
+        if (sub == "open" && args.size() >= 3) {
+            int idx = -1;
+            long long num = -1;
+            if (parseInteger(args[2], num) && num >= 0 && num < STORY_EVENT_COUNT) idx = static_cast<int>(num);
+            for (int i = 0; i < STORY_EVENT_COUNT && idx < 0; ++i)
+                if (lowerCopy(storyEventDefs()[static_cast<size_t>(i)].id) == lowerCopy(args[2])) idx = i;
+            if (idx < 0) {
+                dbgLog(DebugLevel::Error, "story: unknown event '%s'", args[2].c_str());
+                return;
+            }
+            std::string reason;
+            if (!storyEventReady(st, profile_, idx, eventNow(), &reason)) {
+                dbgLog(DebugLevel::Warn, "story: event %d is not ready: %s", idx, reason.c_str());
+                return;
+            }
+            openStory();
+            storySel_ = idx;
+            storyEnterEvent(idx);
+            dbgLog(DebugLevel::Success, "story: opened %s (stage=%d)",
+                   storyEventDefs()[static_cast<size_t>(idx)].id.c_str(), storyStage_);
+            return;
+        }
+        dbgLog(DebugLevel::Error, "story: usage 'story [list|unlock|open <n|id>]'");
         return;
     }
 

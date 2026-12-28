@@ -178,6 +178,7 @@ void App::drawCurrent() {
         case Screen::Abyssal: drawAbyssal(); break;
         case Screen::Armory: drawArmory(); break;
         case Screen::Artifacts: drawArtifacts(); break;
+        case Screen::Story: drawStory(); break;
     }
 }
 
@@ -338,6 +339,18 @@ void App::drawLanguageSwitcher() {
 // Main menu
 // ---------------------------------------------------------------------------
 
+void App::eventBoardScrollBy(float delta) {
+    eventBoardScroll_ = clampF(eventBoardScroll_ + delta, 0.0f, eventBoardMaxScroll_);
+}
+
+void App::eventBoardDragTo(float mouseY) {
+    if (eventBoardMaxScroll_ <= 0.0f || eventBoardTrack_.h <= 0.0f || eventBoardThumb_.h <= 0.0f) return;
+    const float usable = std::max(1.0f, eventBoardTrack_.h - eventBoardThumb_.h);
+    const float thumbY = mouseY - eventBoardDragGrab_;
+    const float frac = clampF((thumbY - eventBoardTrack_.y) / usable, 0.0f, 1.0f);
+    eventBoardScroll_ = frac * eventBoardMaxScroll_;
+}
+
 void App::drawMenu() {
     const EventDef* liveEvent = activeEvent(eventNow());
     // A live event may theme the menu; register new backgrounds here.
@@ -395,9 +408,9 @@ void App::drawMenu() {
                     menuIndex_ == i);
     }
 
-    // Event board: every registered event is shown in the top-right corner,
-    // active first, then by soonest start. Finished one-off events are not
-    // listed at all.
+    // Event board: wall-clock events (active first, soonest start next) and
+    // the 15 Story Mode expeditions below them. The block is fixed-height and
+    // scrolls with the mouse wheel or its draggable scrollbar.
     {
         struct BoardRow {
             const EventDef* ev;
@@ -417,60 +430,119 @@ void App::drawMenu() {
         });
         const int count = static_cast<int>(rows.size());
         if (count > 0) {
-            const float rowH = count <= 3 ? 94.0f : 74.0f;
+            const float headerH = 38.0f;
+            const float globalRowH = 92.0f;
             const float gap = 8.0f;
-            const float panelH = 38.0f + count * rowH + (count - 1) * gap + 10.0f;
+            const float expRowH = 74.0f;
+            const float contentH = 4.0f + static_cast<float>(count) * (globalRowH + gap) + expRowH;
+            const float maxPanelH = savedRun_.valid ? 242.0f : 360.0f;
+            const float panelH = std::min(maxPanelH, headerH + contentH + 10.0f);
             Rect panel{820, 84, 404, panelH};
             gfx_.panel(panel, rgba(4, 15, 23, 234), pal::Border, true);
             gfx_.text(FontId::Pixel, 21, panel.x + 16, panel.y + 9, pal::Cyan, "СОБЫТИЯ");
+
+            Rect viewport{panel.x + 2.0f, panel.y + headerH, panel.w - 2.0f, panel.h - headerH - 6.0f};
+            eventBoardContentH_ = contentH;
+            eventBoardMaxScroll_ = std::max(0.0f, contentH - viewport.h);
+            eventBoardScroll_ = clampF(eventBoardScroll_, 0.0f, eventBoardMaxScroll_);
+            eventBoardPanel_ = panel;
+            eventBoardViewport_ = viewport;
+            eventBoardTrack_ = Rect{};
+            eventBoardThumb_ = Rect{};
+            const float contentW = viewport.w - 16.0f;
+            gfx_.pushClip(Rect{viewport.x, viewport.y, contentW, viewport.h});
+            float y = viewport.y - eventBoardScroll_ + 4.0f;
+
             for (int i = 0; i < count; ++i) {
                 const BoardRow& entry = rows[static_cast<size_t>(i)];
                 const EventDef& ev = *entry.ev;
-                Rect row{panel.x + 12, panel.y + 38.0f + i * (rowH + gap), panel.w - 24, rowH};
-                const bool active = entry.active;
-                if (active) gfx_.glow(row.cx(), row.cy(), row.w * 0.55f, withAlpha(pal::Cyan, 22), 1.0f);
-                gfx_.panel(row, active ? rgba(9, 36, 46, 238) : rgba(4, 14, 22, 228),
-                           active ? pal::CyanBright : pal::Border, true);
-                if (active) gfx_.fillRect(Rect{row.x, row.y, 3, row.h}, pal::CyanBright);
-                const bool compact = rowH < 80.0f;
-                gfx_.text(FontId::Pixel, compact ? 16 : 18, row.x + 12, row.y + (compact ? 3.0f : 8.0f),
-                          active ? pal::CyanBright : pal::TextDim, ev.name);
-                gfx_.text(FontId::Pixel, compact ? 12 : 14, row.x + 12, row.y + (compact ? 21.0f : 30.0f),
-                          pal::TextDim, ev.company);
-                // Cooldown events read their clock from the profile, not the
-                // wall time: ready, or minutes left on the winch.
-                std::string timerText;
-                Color timerColor = active ? pal::Amber : pal::Text;
-                std::string rangeText = eventTimeRangeText(ev);
-                int buttonAction = ACT_MENU_EVENT;
-                const char* buttonLabel = active ? "ОТКРЫТЬ [B]" : "ОЖИДАНИЕ";
-                bool buttonEnabled = active;
-                if (ev.window == EventWindow::Cooldown) {
-                    const int left = abyssalCooldownLeft(profile_, now);
-                    if (left <= 0) {
-                        timerText = tr("ГОТОВО К ПОГРУЖЕНИЮ");
-                        timerColor = pal::Green;
+                Rect row{panel.x + 12.0f, y, panel.w - 38.0f, globalRowH};
+                const bool visible = row.bottom() > viewport.y && row.y < viewport.bottom();
+                if (visible) {
+                    const bool active = entry.active;
+                    const bool fullyVisible = row.y >= viewport.y && row.bottom() <= viewport.bottom();
+                    if (active) gfx_.glow(row.cx(), row.cy(), row.w * 0.55f, withAlpha(pal::Cyan, 22), 1.0f);
+                    gfx_.panel(row, active ? rgba(9, 36, 46, 238) : rgba(4, 14, 22, 228),
+                               active ? pal::CyanBright : pal::Border, true);
+                    if (active) gfx_.fillRect(Rect{row.x, row.y, 3, row.h}, pal::CyanBright);
+                    gfx_.text(FontId::Pixel, 18, row.x + 12, row.y + 8.0f,
+                              active ? pal::CyanBright : pal::TextDim, ev.name);
+                    gfx_.text(FontId::Pixel, 14, row.x + 12, row.y + 30.0f, pal::TextDim, ev.company);
+                    // Cooldown events read their clock from the profile, not the
+                    // wall time: ready, or minutes left on the winch.
+                    std::string timerText;
+                    Color timerColor = active ? pal::Amber : pal::Text;
+                    std::string rangeText = eventTimeRangeText(ev);
+                    int buttonAction = ACT_MENU_EVENT;
+                    const char* buttonLabel = active ? "ОТКРЫТЬ [B]" : "ОЖИДАНИЕ";
+                    bool buttonEnabled = active;
+                    if (ev.window == EventWindow::Cooldown) {
+                        const int left = abyssalCooldownLeft(profile_, now);
+                        if (left <= 0) {
+                            timerText = tr("ГОТОВО К ПОГРУЖЕНИЮ");
+                            timerColor = pal::Green;
+                        } else {
+                            timerText = fmt("ПЕРЕЗАРЯДКА %s", countdownText(left).c_str());
+                            timerColor = pal::Amber;
+                        }
+                        rangeText = tr("КУЛДАУН 1 ЧАС ПОСЛЕ ЗАПЛЫВА");
+                        buttonAction = ACT_ABYSSAL_OPEN;
+                        buttonLabel = left <= 0 ? "ОТКРЫТЬ [B]" : "БРИФИНГ";
+                        buttonEnabled = true;
                     } else {
-                        timerText = fmt("ПЕРЕЗАРЯДКА %s", countdownText(left).c_str());
-                        timerColor = pal::Amber;
+                        timerText = eventTimerText(ev, now, active, entry.untilStart);
                     }
-                    rangeText = tr("КУЛДАУН 1 ЧАС ПОСЛЕ ЗАПЛЫВА");
-                    buttonAction = ACT_ABYSSAL_OPEN;
-                    buttonLabel = left <= 0 ? "ОТКРЫТЬ [B]" : "БРИФИНГ";
-                    buttonEnabled = true;
-                } else {
-                    timerText = eventTimerText(ev, now, active, entry.untilStart);
+                    gfx_.text(FontId::Pixel, 19, row.x + 12, row.y + 50.0f, timerColor, timerText);
+                    gfx_.text(FontId::Pixel, 13, row.x + 12, row.y + 74.0f, pal::TextMuted, rangeText);
+                    // Only events with a target screen get the action button.
+                    if (!ev.screen.empty() && fullyVisible) {
+                        gfx_.button(Rect{row.right() - 136, row.y + 8.0f, 124, 32.0f}, buttonLabel, buttonAction,
+                                    ButtonStyle::Primary, buttonEnabled, 16);
+                    }
                 }
-                gfx_.text(FontId::Pixel, compact ? 16 : 19, row.x + 12, row.y + (compact ? 38.0f : 50.0f),
-                          timerColor, timerText);
-                gfx_.text(FontId::Pixel, compact ? 11 : 13, row.x + 12, row.y + (compact ? 56.0f : 74.0f),
-                          pal::TextMuted, rangeText);
-                // Only events with a target screen get the action button.
-                if (!ev.screen.empty()) {
-                    gfx_.button(Rect{row.right() - 136, row.y + (compact ? 4.0f : 8.0f), 124, compact ? 28.0f : 32.0f},
-                                buttonLabel, buttonAction, ButtonStyle::Primary, buttonEnabled,
-                                compact ? 14 : 16);
+                y += globalRowH + gap;
+            }
+
+            {
+                // One entry in the list of events opens the whole «Экспедиции»
+                // board; locked events are not duplicated on the main screen.
+                Rect row{panel.x + 12.0f, y, panel.w - 38.0f, expRowH};
+                if (row.bottom() > viewport.y && row.y < viewport.bottom()) {
+                    const Rect hit{row.x, std::max(row.y, viewport.y), row.w,
+                                   std::min(row.bottom(), viewport.bottom()) - std::max(row.y, viewport.y)};
+                    const bool hover = gfx_.mouseIn(hit);
+                    const bool fullyVisible = row.y >= viewport.y && row.bottom() <= viewport.bottom();
+                    gfx_.panel(row, hover ? rgba(10, 39, 50, 242) : rgba(5, 20, 29, 234),
+                               hover ? pal::CyanBright : pal::Border, true);
+                    gfx_.fillRect(Rect{row.x, row.y, 3.0f, row.h}, pal::CyanBright);
+                    gfx_.text(FontId::Pixel, 23, row.x + 12.0f, row.y + 7.0f, pal::CyanBright,
+                              tr("ЭКСПЕДИЦИИ"));
+                    gfx_.text(FontId::Pixel, 13, row.x + 12.0f, row.y + 34.0f, pal::TextDim,
+                              "STORY MODE");
+                    if (hit.h > 6.0f) gfx_.hitRegion(hit, ACT_STORY_OPEN, true);
+                    if (fullyVisible) {
+                        gfx_.button(Rect{row.right() - 136.0f, row.y + 8.0f, 124.0f, 32.0f},
+                                    "ОТКРЫТЬ [E]", ACT_STORY_OPEN, ButtonStyle::Primary, true, 16);
+                    }
                 }
+                y += expRowH;
+            }
+            gfx_.popClip();
+
+            if (eventBoardMaxScroll_ > 0.5f) {
+                Rect track{panel.right() - 15.0f, viewport.y + 3.0f, 7.0f, viewport.h - 6.0f};
+                float thumbH = std::max(26.0f, track.h * viewport.h / std::max(1.0f, contentH));
+                thumbH = std::min(thumbH, track.h);
+                const float thumbY =
+                    track.y + (track.h - thumbH) * (eventBoardScroll_ / eventBoardMaxScroll_);
+                Rect thumb{track.x, thumbY, track.w, thumbH};
+                eventBoardTrack_ = track;
+                eventBoardThumb_ = thumb;
+                gfx_.fillRect(track, rgba(7, 23, 33, 235));
+                gfx_.rectOutline(track, withAlpha(pal::Border, 170), 1.0f);
+                const bool hot = eventBoardDragging_ || gfx_.mouseIn(thumb);
+                gfx_.fillRect(thumb, hot ? pal::CyanBright : pal::Teal);
+                gfx_.rectOutline(thumb, hot ? pal::White : withAlpha(pal::Cyan, 190), 1.0f);
             }
         }
     }
@@ -1768,6 +1840,14 @@ void App::drawHelp() {
         "каждый круг опаснее, а рекорд глубины хранится в профиле.",
         "Транспортный конвой приходит в док ежедневно на полчаса. Его событие и таймеры — на главной справа вверху; "
         "контракты: Бездна, Лавовые рифы, Защита Ядра.",
+        "«Экспедиции» — Story Mode: новые события открываются по мере исследования Тритона и развития нитей — "
+        "Сигнал, Созвучие, Прилив, Ключи Стражей и Журнал «Каллисто». Доска «Экспедиций» открывается из блока "
+        "«СОБЫТИЯ» главного меню или клавишей E; закрытые события заранее не показываются.",
+        "На доске «Экспедиций» клавиша F открывает верфь «И'Харан»: найдите Гнездо носителя в Абиссали, поднимите "
+        "корпус лебёдкой и отремонтируйте его — 4 Керамики, 2 Льда Нерея, Сердце ковчега и 30000 трития. Готовый "
+        "носитель открывает Слепой прыжок и три мира Рукава.",
+        "Событийные погружения используют те же тайлы и челноки, но получают собственные модификаторы и цели. "
+        "Награды и последствия записываются в профиль, а не в основную сюжетную линию.",
     };
     const Rect rulesView{660, 176, 536, 438};
     const float rulesTextX = 684.0f;

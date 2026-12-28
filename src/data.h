@@ -8,7 +8,7 @@ enum class SpriteId : int;
 
 enum class LayoutKind : uint8_t { Rooms, Caves, Tunnels };
 enum class WallStyle : uint8_t { Rock, Volcanic, Ruins, Coral, Crystal, Ship, Core };
-enum class GameMode : int { Campaign = 0, Abyss, LavaReefs, CoreDefense, Abyssal };
+enum class GameMode : int { Campaign = 0, Abyss, LavaReefs, CoreDefense, Abyssal, Story };
 
 constexpr int SHUTTLE_COUNT = 5;
 

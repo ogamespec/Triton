@@ -39,6 +39,43 @@ Color objectGlow2(ObjType obj) {
     }
 }
 
+std::string storyDiveMetaLine(const Game& g) {
+    switch (g.storyEvent) {
+        case 1: return fmt("ЖИЛЫ: %d / 3 · ЗАЛП ЧЕРЕЗ %d", g.storyProgress, std::max(0, g.storyShrapnelTimer));
+        case 2: {
+            int left = 0;
+            for (const Enemy& e : g.enemies)
+                if (e.hp > 0) ++left;
+            return fmt("ВАРДЕНОВ ОСТАЛОСЬ: %d", left);
+        }
+        case 3: return fmt("ТЕРМИНАЛЫ: %d / 3", g.storyProgress);
+        case 4: {
+            static const char* arrows[4] = {"→", "↓", "←", "↑"};
+            return fmt("ЖЕЛОБА: %d / 3 · ФАЗА %d · ТОЛЧОК %s ЧЕРЕЗ %d", g.storyProgress, g.storyPhase + 1,
+                       arrows[clampInt(g.storyPushDir, 0, 3)], std::max(0, g.storyPushTimer));
+        }
+        case 5: return fmt("ПРИЛИВ ЧЕРЕЗ %d ХОДОВ", std::max(0, g.storyTimer));
+        case 7: return fmt("УЗЛЫ: %d / 3", g.storyProgress);
+        case 11: return fmt("ТРЕСК %d / 5 · ГОЛОСА %d / 3", g.storyCrack, g.storyProgress);
+        case 13: return fmt("УЗЛЫ СВЕТА: %d / 3", g.storyProgress);
+        default: return {};
+    }
+}
+
+std::string storyNodePrompt(const Tile& t) {
+    switch (static_cast<StoryNodeKind>(t.amount & 0xff)) {
+        case StoryNodeKind::CeramicVein: return tr("E — ВЫРУБИТЬ КЕРАМИЧЕСКУЮ ЖИЛУ");
+        case StoryNodeKind::LunarGroove: return tr("E — АКТИВИРОВАТЬ ЛУННЫЙ ЖЕЛОБ");
+        case StoryNodeKind::WhaleCarcass: return tr("E — РАЗДЕЛАТЬ ТУШУ КИТА");
+        case StoryNodeKind::SingingNode: return tr("E — ПОГАСИТЬ ПОЮЩИЙ УЗЕЛ");
+        case StoryNodeKind::FrozenVoice: return tr("E — УСЛЫШАТЬ ЗАМЁРЗШИЙ ГОЛОС");
+        case StoryNodeKind::LightNode: return tr("E — ВКЛЮЧИТЬ СВЕТ (ТРЕВОГА)");
+        case StoryNodeKind::CallistoTerminal: return tr("E — ПРОСЛУШАТЬ ТЕРМИНАЛ БОРТА");
+        case StoryNodeKind::Vault: return tr("E — ВСКРЫТЬ ПРИЛИВНЫЙ СВОД");
+        default: return tr("E — ДЕЙСТВИЕ");
+    }
+}
+
 TileKind tileKindFor2(const Tile& t) {
     switch (t.type) {
         case TileType::Floor:
@@ -1224,6 +1261,15 @@ void App::drawPlay() {
     gfx_.rectOutline(frame, pal::Border, 1.0f);
     gfx_.pushClip(Rect{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H});
     drawPlayMap(camX, camY, shakeX, shakeY);
+    if (game.isStory() && game.storyEvent == 1 && game.storyShrapnelX >= 0 && game.storyShrapnelY >= 0) {
+        // Shrapnel telegraph: the 2×2 volley zone is visible one turn ahead.
+        const float pulse = 0.5f + 0.5f * std::sin(time_ * 8.0f);
+        Rect zone{PLAY_MAP_X + (game.storyShrapnelX - camX) * TILE,
+                  PLAY_MAP_Y + (game.storyShrapnelY - camY) * TILE, 2.0f * TILE, 2.0f * TILE};
+        gfx_.fillRect(zone, withAlpha(pal::Orange, static_cast<int>(34 + 28 * pulse)));
+        gfx_.rectOutline(zone, withAlpha(pal::Orange, 220), 2.0f);
+        gfx_.text(FontId::Pixel, 18, zone.cx(), zone.y + 18.0f, pal::Yellow, tr("ЗАЛП"), TextAlign::Center, true);
+    }
     if (game.fxFlash > 0.0f) {
         const float k = clampF(game.fxFlash / std::max(0.001f, game.fxFlashMax), 0.0f, 1.0f);
         gfx_.fillRect(Rect{PLAY_MAP_X, PLAY_MAP_Y, PLAY_MAP_W, PLAY_MAP_H},
@@ -1290,6 +1336,11 @@ void App::drawPlay() {
         } else if (game.isDefense() && turretPlacement_ >= 0) {
             prompt = "ТУРЕЛЬ: ЛКМ ПО КЛЕТКЕ У ЯДРА · ESC — ОТМЕНА";
             pcol = pal::Amber;
+        } else if (game.isStory() && pt.obj == ObjType::Terminal) {
+            prompt = storyNodePrompt(pt);
+        } else if (game.isStory() && pt.obj == ObjType::Exit) {
+            prompt = tr("E — ЗАВЕРШИТЬ ЭКСПЕДИЦИЮ");
+            pcol = pal::Green;
         } else if (pt.obj == ObjType::Exit) {
             prompt = "E — ПОГРУЗИТЬСЯ В СЛЕДУЮЩИЙ СЕКТОР";
         } else if (pt.obj == ObjType::Terminal) {
@@ -1349,6 +1400,14 @@ void App::drawPlay() {
         modeLine = fmt("ЛАВА ЧЕРЕЗ %d ХОДОВ", game.lavaCountdown);
         modeLineColor = pal::Orange;
         metaLine = fmt("ХОДОВ: %d · РЕКОРД: %d", game.turnsTaken, profile_.lavaBest);
+    } else if (game.isStory()) {
+        const StoryEventDef& sd = storyEventDefs()[static_cast<size_t>(
+            clampInt(game.storyEvent, 0, STORY_EVENT_COUNT - 1))];
+        modeHeader = sd.name;
+        modeLine = sd.subtitle;
+        modeLineColor = sd.accent;
+        metaLine = storyDiveMetaLine(game);
+        metaRight.clear();
     } else if (game.isAbyssal()) {
         modeHeader = "АБИССАЛЬ";
         modeLine = tr("МЁРТВАЯ РАВНИНА");
@@ -1443,6 +1502,8 @@ void App::drawPlay() {
         goal = "Уходите вправо от лавы. Всплытие — 70% груза.";
     } else if (game.mode == GameMode::CoreDefense) {
         goal = "Бур — шаг в стену. Тритий — на турели [5/6].";
+    } else if (game.isStory()) {
+        goal = storyDiveGoalText(game.storyEvent);
     } else if (lv.finalSector) {
         goal = game.bossAlive() ? "Победите Пожирателя и активируйте Сердце (E)."
                                 : "Сердце Тритона открыто. Активируйте его (E).";
@@ -1568,6 +1629,11 @@ void App::drawPlay() {
         secLine = fmt("СЕКТОР %02d · БЕЗДНА · %s", game.sector, bio.chapter.c_str());
     else if (game.mode == GameMode::LavaReefs)
         secLine = fmt("ЛАВОВЫЕ РИФЫ · ХОД %d", game.turnsTaken);
+    else if (game.isStory()) {
+        const StoryEventDef& sd = storyEventDefs()[static_cast<size_t>(
+            clampInt(game.storyEvent, 0, STORY_EVENT_COUNT - 1))];
+        secLine = fmt("ЭКСПЕДИЦИЯ · %s", sd.name.c_str());
+    }
     else
         secLine = game.wave > 0 ? fmt("ЗАЩИТА ЯДРА · ВОЛНА %d", game.wave) : "ЗАЩИТА ЯДРА · ПОДГОТОВКА";
     gfx_.text(FontId::Pixel, fitFont(FontId::Pixel, 22, 288.0f, secLine), 16, 7.0f, pal::Cyan, secLine,
@@ -1744,8 +1810,10 @@ void App::drawSummary() {
     gfx_.panel(p, rgba(4, 15, 23, 244), pal::BorderHi, true);
     gfx_.text(FontId::Pixel, 20, p.x + 34, p.y + 20, pal::TextDim,
               stationLost ? "ПРОТОКОЛ СТАНЦИИ // АВАРИЯ"
-                          : (summary_.mode == GameMode::Campaign ? "ПРОТОКОЛ ПОГРУЖЕНИЯ // ЗАВЕРШЁН"
-                                                                 : "ПРОТОКОЛ КОНТРАКТА // ЗАВЕРШЁН"));
+                          : (summary_.mode == GameMode::Campaign
+                                 ? "ПРОТОКОЛ ПОГРУЖЕНИЯ // ЗАВЕРШЁН"
+                                 : (summary_.mode == GameMode::Story ? "ПРОТОКОЛ ЭКСПЕДИЦИИ // ЗАВЕРШЁН"
+                                                                     : "ПРОТОКОЛ КОНТРАКТА // ЗАВЕРШЁН")));
     // Long localized titles (for example the German and Kazakh defeat
     // headlines) shrink to stay inside the protocol panel instead of spilling
     // past its border. Russian, English and Chinese keep the original size.
@@ -1778,6 +1846,13 @@ void App::drawSummary() {
     if (stationLost) {
         // No run statistics here: the whole profile (archive included) has
         // already been reset, so the only message is the loss itself.
+    } else if (summary_.mode == GameMode::Story) {
+        setBox(0, "ХОДОВ", fmt("%d", summary_.turns));
+        setBox(1, "ТРИТИЙ В ТРЮМЕ", fmt("%d", summary_.carried));
+        setBox(2, "ВЫНЕСЕНО НА БАЗУ", fmt("%d (%d%%)", summary_.banked, summary_.bankPercent));
+        setBox(3, "ПОВЕРЖЕНО ВРАГОВ", fmt("%d", summary_.kills));
+        setBox(4, "ПОЛЕВЫХ ЗАПИСЕЙ", fmt("%d / %d", storyNoteCount(profile_.story), STORY_NOTE_COUNT));
+        setBox(5, "РЕЛИКВИЙ", fmt("%d / %d", storyRelicCount(profile_.story), STORY_RELIC_COUNT));
     } else if (summary_.mode == GameMode::Abyss) {
         setBox(0, "СЕКТОР БЕЗДНЫ", fmt("%02d", summary_.sector));
         setBox(1, "ТРИТИЙ В ТРЮМЕ", fmt("%d", summary_.carried));
@@ -1836,7 +1911,10 @@ void App::drawSummary() {
     }
 
     gfx_.button(Rect{p.cx() - 190, p.y + p.h - 66, 380, 44},
-                stationLost ? "НАЧАТЬ ЗАНОВО [Enter]" : "В ДОК «КАЛЛИСТО-II» [Enter]", ACT_SUMMARY_CONTINUE,
+                stationLost ? "НАЧАТЬ ЗАНОВО [Enter]"
+                            : (summary_.mode == GameMode::Story ? "В ЭКСПЕДИЦИИ [Enter]"
+                                                               : "В ДОК «КАЛЛИСТО-II» [Enter]"),
+                ACT_SUMMARY_CONTINUE,
                 stationLost ? ButtonStyle::Danger : ButtonStyle::Primary, true, 21);
 }
 
@@ -1884,7 +1962,9 @@ void App::drawPauseOverlay() {
                                 ? "Экстренное всплытие сохранит 70% груза и завершит контракт."
                                 : (game.mode == GameMode::CoreDefense
                                        ? "Экстренное всплытие сохранит 70% груза и оборвёт оборону Ядра."
-                                       : "Экстренное всплытие — безопасный выход, но Ядро Тритона останется недостижимым."))),
+                                       : (game.mode == GameMode::Story
+                                              ? "Экстренное всплытие сохранит 70% груза, но экспедиция не будет засчитана."
+                                              : "Экстренное всплытие — безопасный выход, но Ядро Тритона останется недостижимым.")))),
               TextAlign::Center);
     if (!pauseNotice_.empty()) {
         gfx_.textWrapped(FontId::Pixel, 16, p.x + 40, p.y + 484, p.w - 80, pal::Red, pauseNotice_, 2.0f, false,
@@ -1915,6 +1995,11 @@ void App::drawMapOverlay() {
         mapSubtitle = fmt("ЛАВОВЫЕ РИФЫ · %s", lv.name.c_str());
     } else if (game.mode == GameMode::CoreDefense) {
         mapSubtitle = fmt("ЗАЩИТА ЯДРА · %s", lv.name.c_str());
+    } else if (game.isStory()) {
+        mapSubtitle = fmt("%s · %s", storyEventDefs()[static_cast<size_t>(
+                                                 clampInt(game.storyEvent, 0, STORY_EVENT_COUNT - 1))]
+                                         .name.c_str(),
+                          lv.name.c_str());
     } else {
         mapSubtitle = fmt("СЕКТОР %02d · %s · %s", game.sector, lv.name.c_str(),
                           biomeDef(lv.biomeId).depthLabel.c_str());

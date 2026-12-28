@@ -4,6 +4,7 @@
 #include "debug.h"
 #include "gfx.h"
 #include "level.h"
+#include "story.h"
 
 #include <algorithm>
 #include <cmath>
@@ -55,6 +56,7 @@ const char* modeDebugName(GameMode mode) {
         case GameMode::LavaReefs: return "lava";
         case GameMode::CoreDefense: return "defense";
         case GameMode::Abyssal: return "abyssal";
+        case GameMode::Story: return "story";
     }
     return "?";
 }
@@ -65,7 +67,7 @@ const char* modeDebugName(GameMode mode) {
 // Setup and level loading
 // ---------------------------------------------------------------------------
 
-void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
+void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode, int storyId, int storyOpt) {
     const double runT0 = dbgClock();
     profile = &prof;
     inRun = true;
@@ -168,9 +170,29 @@ void Game::newRun(Profile& prof, int shuttle, uint64_t seed, GameMode newMode) {
     abyssalSpawned_.clear();
     abyssalVisited_.clear();
     mawHowlEvents = 0;
+    storyEvent = newMode == GameMode::Story ? storyId : -1;
+    storyOption = storyOpt;
+    storyProgress = 0;
+    storyTimer = 0;
+    storyCrack = 0;
+    storyQuietTurns = 0;
+    storyNoiseThisTurn = 0;
+    storyPushTimer = 0;
+    storyPushDir = 0;
+    storyPhase = 0;
+    storyShrapnelTimer = 0;
+    storyShrapnelX = -1;
+    storyShrapnelY = -1;
+    storyAux = 0;
+    storyWhaleHp = 0;
+    storyWhaleKilled = false;
+    storyCompleted = false;
+    storyFailed = false;
+    storyRequestFinish = false;
     if (mode == GameMode::LavaReefs) loadLavaLevel();
     else if (mode == GameMode::CoreDefense) loadDefenseLevel();
     else if (mode == GameMode::Abyssal) loadAbyssalDive();
+    else if (mode == GameMode::Story) loadStoryLevel();
     else loadSector(1);
     // Level loaders reset transient shield state; an artifact that grants a
     // starting shield must be applied after them.
@@ -1137,6 +1159,14 @@ void Game::killEnemy(int idx) {
     e.countedDead = true;
     e.hp = 0;
     ++kills;
+    if (isStory() && e.defId == "necrotic_whale") {
+        storyWhaleKilled = true;
+        addLog(tr("Некротический кит побеждён. Образец сохранён для Совета."), pal::Amber);
+    }
+    if (profile && isAbyssal() && e.type == E_ABYSSMAW) {
+        storySet(profile->story, StoryFlag::WormSample);
+        addLog(tr("Образец Абиссального Червя сохранён для Совета."), pal::Amber);
+    }
     if (profile && e.type >= 0 && e.type < E_COUNT) {
         ++profile->speciesKills[static_cast<size_t>(e.type)];
     }
@@ -1366,6 +1396,21 @@ bool Game::tryMove(int dx, int dy) {
             endTurn();
             return true;
         }
+        if (isStory() && storyEvent == 11 && target.type == TileType::Wall && profile &&
+            profile->story.modules[static_cast<size_t>(StoryModuleId::Drill)] > 0) {
+            profile->story.modules[static_cast<size_t>(StoryModuleId::Drill)]--;
+            target.type = TileType::Floor;
+            target.variant = pickTileVariant(rng, false);
+            target.obj = ObjType::None;
+            target.amount = 0;
+            player.lastDx = dx;
+            player.lastDy = dy;
+            addLog(tr("Тихий бур пробивает лёд без шума."), pal::Cyan);
+            addSparks(nx + 0.5f, ny + 0.5f, pal::CyanBright, 7, 1.1f);
+            addFloat(nx + 0.5f, ny + 0.2f, tr("ТИХИЙ БУР"), pal::CyanBright, 15.0f);
+            endTurn();
+            return true;
+        }
         return false;
     }
     Enemy* e = enemyAt(nx, ny);
@@ -1511,6 +1556,15 @@ bool Game::sonarPulse() {
     addRing(player.x + 0.5f, player.y + 0.5f, pal::Cyan, static_cast<float>(R), 0.7f);
     addFloat(player.x + 0.5f, player.y - 0.2f, "СОНАР", pal::CyanBright, 16.0f);
     if (isAbyssal()) sendEcho(true);
+    if (isStory() && storyEvent == 4) {
+        // «Резонанс»: сонар подсвечивает все лунные желоба.
+        for (int i = 0; i < static_cast<int>(level.tiles.size()); ++i) {
+            const Tile& t = level.tiles[static_cast<size_t>(i)];
+            if (t.obj == ObjType::Terminal && (t.amount & 0xff) == static_cast<int>(StoryNodeKind::LunarGroove))
+                level.tiles[static_cast<size_t>(i)].flags |= static_cast<uint8_t>(TF_KNOWN | TF_SONAR);
+        }
+    }
+    if (isStory()) storyNoise(1);
     endTurn();
     return true;
 }
@@ -1557,6 +1611,7 @@ bool Game::shockBurst() {
     else addLog(fmt("Электрический разряд поражает целей: %d.", hitCount), pal::Violet);
     addRing(player.x + 0.5f, player.y + 0.5f, pal::Violet, 1.8f, 0.5f);
     addSparks(player.x + 0.5f, player.y + 0.5f, pal::CyanBright, 12, 1.8f);
+    if (isStory()) storyNoise(2);
     endTurn();
     return true;
 }
@@ -1747,6 +1802,7 @@ bool Game::fireThermalLanceAt(int tx, int ty) {
     addSparks(endX, endY, pal::Orange, 10, 1.5f);
     addUltCharge(5);
     oxygenExertion += OXYGEN_ABILITY_EXERTION;
+    if (isStory()) storyNoise(2);
     endTurn();
     return true;
 }
@@ -1808,6 +1864,7 @@ bool Game::fireVoidHarpoonAt(int tx, int ty) {
     shakeTime = std::max(shakeTime, 0.35f);
     player.ultCharge = 0;
     oxygenExertion += OXYGEN_ABILITY_EXERTION;
+    if (isStory()) storyNoise(2);
     endTurn();
     return true;
 }
@@ -1889,6 +1946,7 @@ void Game::executeSignatureAbility() {
 bool Game::executeUltimateAbility() {
     const ShuttleDef& sh = currentShuttle();
     const int q = shuttleUltRank();
+    if (isStory()) storyNoise(2);
     if (shuttleIdx == SH_BATH) {
         player.energy -= ultimateEnergyCost();
         breakStealth();
@@ -2110,6 +2168,7 @@ bool Game::useItem(int idx) {
 
 void Game::interact() {
     if (player.hp <= 0) return;
+    if (isStory() && storyInteractTile()) return;
     Tile& t = level.at(player.x, player.y);
     switch (t.obj) {
         case ObjType::Exit: {
@@ -3568,6 +3627,7 @@ void Game::endTurn() {
             echoTimer = rng.range(25, 40);
         }
     }
+    if (isStory()) updateStoryTurn();
     computeFOV();
 }
 

@@ -4508,6 +4508,442 @@ int runSelfTestMode(const std::string& reportPath) {
         if (target) SDL_DestroySurface(target);
     }
 
+    // --- Story Mode «Экспедиции» --------------------------------------------
+    t.report << "\n[15] Story Mode «Экспедиции»\n";
+    {
+        const auto& sd = storyEventDefs();
+        t.check(static_cast<int>(sd.size()) == STORY_EVENT_COUNT, "Story Mode: пятнадцать событий");
+        bool fieldsOk = true, artsOk = true;
+        std::set<std::string> ids;
+        std::string lastArt;
+        for (const StoryEventDef& d : sd) {
+            if (d.id.empty() || d.name.empty() || d.subtitle.empty() || d.world.empty() || d.desc.empty() ||
+                d.rules.empty() || d.reward.empty() || d.art.empty())
+                fieldsOk = false;
+            if (!ids.insert(d.id).second) fieldsOk = false;
+            if (d.art == lastArt) artsOk = false;
+            lastArt = d.art;
+        }
+        t.check(fieldsOk, "Story Mode: у всех событий заполнены имя, лор, механика и награда");
+        t.check(artsOk, "Story Mode: у каждого события свой комплект арта");
+        t.check(sd[4].daily && sd[4].startSecondsOfDay == 18 * 3600 && sd[4].durationSeconds == 40 * 60,
+                "Танцующие луны: ежедневное окно 18:00–18:40");
+        t.check(sd[5].daily && sd[5].startSecondsOfDay == 6 * 3600 && sd[5].durationSeconds == 40 * 60,
+                "Великий отлив: ежедневное окно 06:00–06:40");
+        bool cooldownsOk = true;
+        for (int i = 0; i < STORY_EVENT_COUNT; ++i) {
+            const StoryEventDef& d = sd[static_cast<size_t>(i)];
+            if (!d.daily && i != 7 && d.cooldownSeconds <= 0) cooldownsOk = false;
+        }
+        t.check(cooldownsOk, "Story Mode: у кулдаун-событий задан срок перезарядки");
+        t.check(storyTravelFee(11) == STORY_TRAVEL_FEE && storyTravelFee(14) == STORY_TRAVEL_FEE * 2,
+                "Story Mode: миры Рукава стоят тритий за рейс");
+        StoryState noIceState;
+        noIceState.ice = 0;
+        StoryState withIceState;
+        t.check(storyEventIceCost(1) == 1 && storyEventIceCost(9) == 1 && storyEventIceCost(4) == 0 &&
+                    storyEventIceCostFor(noIceState, 9) == 0 && storyEventIceCostFor(noIceState, 1) == 1 &&
+                    storyEventIceCostFor(withIceState, 9) == 1,
+                "Story Mode: орбитальные выходы стоят 1 Лёд Нерея, но без льда Кольца открываются по авансу");
+        Profile advanceProfile;
+        advanceProfile.endingsMask = 1;
+        advanceProfile.story.ice = 0;
+        advanceProfile.story.signal = 1;
+        t.check(storyEventReady(advanceProfile.story, advanceProfile, 9, 1700000000, nullptr) &&
+                    !storyEventReady(advanceProfile.story, advanceProfile, 1, 1700000000, nullptr),
+                "Story Mode: при нуле льда «Кольца Нерея» доступны, а «Пояс осколков» всё ещё требует Лёд");
+        t.check(strcmp(sd[0].art.c_str(), "01_white_noise") == 0 &&
+                    strcmp(sd[14].art.c_str(), "15_awakening_light") == 0,
+                "Story Mode: арт-префиксы совпадают с комплектом design/necropolis_event_pack");
+
+        StoryState s;
+        s.signal = 4;
+        s.consonance = 3;
+        s.tide = 2;
+        s.keys = 1;
+        s.journalMask = 5;
+        s.ceramics = 7;
+        s.ice = 4;
+        s.hearts = 1;
+        s.antidotes = 2;
+        s.modules = {1, 2, 0, 1, 0};
+        s.relics = {1, 0, 1, 0, 0};
+        s.notesMask = 0x55u;
+        storySet(s, StoryFlag::MapKnown);
+        storySet(s, StoryFlag::CarrierReady);
+        storySet(s, StoryFlag::FalseBeaconNext);
+        s.completions[2] = 3;
+        s.lastEnded[2] = 123456;
+        s.guardianMask = 3;
+        s.guardianMethod = {1, 2};
+        s.callistoFlights = 5;
+        s.councilRuns = 2;
+        s.endingsMask = 5;
+        s.colonyChoice = 2;
+        s.gardenChoice = 1;
+        s.forgeCrafted = 4;
+        s.carrierRaisedAt = 777;
+        const std::string ser = storySerialize(s);
+        StoryState back;
+        t.check(storyDeserialize(ser, back), "Story Mode: состояние сериализуется и читается");
+        t.check(back.signal == 4 && back.consonance == 3 && back.tide == 2 && back.keys == 1 &&
+                    back.journalMask == 5 && back.ceramics == 7 && back.ice == 4 && back.hearts == 1 &&
+                    back.modules[1] == 2 && back.relics[2] == 1 && back.notesMask == 0x55u &&
+                    storyHas(back, StoryFlag::MapKnown) && storyHas(back, StoryFlag::CarrierReady) &&
+                    storyHas(back, StoryFlag::FalseBeaconNext) && back.completions[2] == 3 &&
+                    back.lastEnded[2] == 123456 && back.guardianMask == 3 && back.guardianMethod[1] == 2 &&
+                    back.callistoFlights == 5 && back.councilRuns == 2 && back.endingsMask == 5 &&
+                    back.colonyChoice == 2 && back.gardenChoice == 1 && back.forgeCrafted == 4 &&
+                    back.carrierRaisedAt == 777,
+                "Story Mode: все нити, ресурсы, модули, реликвии и флаги переживают сохранение");
+        t.check(!storyDeserialize("", back) && !storyDeserialize("garbage", back),
+                "Story Mode: испорченная строка состояния не затирает профиль");
+        StoryState fresh;
+        t.check(fresh.signal == 0 && fresh.consonance == 0 && fresh.tide == 0 && fresh.keys == 0 &&
+                    fresh.ice == 1 && storyNoteCount(fresh) == 0 && storyRelicCount(fresh) == 0,
+                "Story Mode: новый профиль начинается с чистых нитей и стартового Льда Нерея");
+        t.check(storyCouncilOptionCount(0) == 3 && storyCouncilOptionCount(1) == 4 &&
+                    storyNoteTitle(0) != storyNoteTitle(15) && std::string(storyNoteText(15)).find('%') ==
+                        std::string::npos,
+                "Story Mode: повестка Совета и полевые записи заполнены");
+        Profile openProfile;
+        openProfile.lore[0] = true;
+        openProfile.endingsMask = 1;
+        const std::vector<int> openIndices = storyUnlockedEventIndices(openProfile);
+        bool openSorted = true;
+        for (size_t i = 1; i < openIndices.size(); ++i)
+            if (openIndices[i - 1] >= openIndices[i]) openSorted = false;
+        t.check(openSorted && openIndices.size() == 6 && openIndices.front() == 0 &&
+                    std::find(openIndices.begin(), openIndices.end(), 7) == openIndices.end(),
+                "Story Mode: список экспедиций содержит только открытые события в порядке реестра");
+    }
+    {
+        // Availability chain and the White Noise screen.
+        Profile p;
+        StoryState& s = p.story;
+        t.check(!storyEventUnlocked(s, p, 0), "Story Mode: «Белый шум» закрыт без хроник");
+        t.check(!storyEventUnlocked(s, p, 1), "Story Mode: «Пояс осколков» закрыт без Сигнала");
+        p.lore[0] = true;
+        t.check(storyEventUnlocked(s, p, 0) && storyEventReady(s, p, 0, 1000, nullptr),
+                "Story Mode: первая хроника открывает «Белый шум»");
+        p.endingsMask = 1;
+        t.check(!storyEventUnlocked(s, p, 2), "Story Mode: «Стражи» требуют Сигнал 2");
+        s.signal = 2;
+        t.check(storyEventUnlocked(s, p, 2), "Story Mode: «Стражи» открываются после концовки и Сигнала 2");
+        t.check(!storyEventUnlocked(s, p, 3), "Story Mode: «Каллисто» закрыто без Ключа Стража");
+        s.keys = 1;
+        s.signal = 3;
+        t.check(storyEventUnlocked(s, p, 3), "Story Mode: «Каллисто» открыто после Ключа и Сигнала 3");
+        s.signal = 4;
+        t.check(!storyEventUnlocked(s, p, 10), "Story Mode: «Слепой прыжок» закрыт без Журнала и «И'Харана»");
+        s.journalMask = 1;
+        storySet(s, StoryFlag::CarrierReady);
+        t.check(storyEventUnlocked(s, p, 10), "Story Mode: «Слепой прыжок» собирает Ключ, Журнал, Сигнал и носитель");
+        t.check(!storyEventUnlocked(s, p, 11), "Story Mode: миры Рукава закрыты без Карты Рукава");
+        storySet(s, StoryFlag::MapKnown);
+        t.check(storyEventUnlocked(s, p, 11) && storyEventUnlocked(s, p, 12) && storyEventUnlocked(s, p, 13),
+                "Story Mode: Карта Рукава открывает три мира");
+        t.check(!storyEventUnlocked(s, p, 14), "Story Mode: финал закрыт без Сигнала 5, двух ключей и всего журнала");
+        s.signal = 5;
+        s.keys = 2;
+        s.journalMask = 7;
+        t.check(storyEventUnlocked(s, p, 14), "Story Mode: финал открывается, когда сходятся все нити");
+        t.check(!storyDailyWindowOpen(4, localEpochAt(12 * 3600)) &&
+                    storyDailyWindowOpen(4, localEpochAt(18 * 3600 + 60)),
+                "Story Mode: окно «Танцующих лун» открыто только 18:00–18:40");
+        t.check(storyDailyWindowOpen(5, localEpochAt(6 * 3600 + 60)) &&
+                    !storyDailyWindowOpen(5, localEpochAt(7 * 3600)),
+                "Story Mode: окно «Великого отлива» открыто только 06:00–06:40");
+    }
+    {
+        App app;
+        app.options_.noSave = true;
+        app.eventTimeOverride_ = localEpochAt(12 * 3600);
+        app.profile_ = Profile{};
+        app.profile_.lore[0] = true;
+        app.screen_ = Screen::Menu;
+        app.dispatchAction(ACT_STORY_OPEN);
+        t.check(app.screen_ == Screen::Story && app.storyStage_ == 0,
+                "Story Mode: кнопка меню открывает доску «Экспедиций»");
+        app.dispatchAction(ACT_STORY_SELECT + 0);
+        app.dispatchAction(ACT_STORY_ENTER);
+        t.check(app.storyStage_ == 2 && app.storyEvent_ == 0 && app.storyRun_.contacts.size() == 7 &&
+                    app.storyRun_.probesLeft == 3,
+                "Белый шум: радар выдаёт 7 контактов и 3 пробы");
+        int trueIdx = -1, falseIdx = -1;
+        for (int i = 0; i < 7; ++i) {
+            const StoryContact& c = app.storyRun_.contacts[static_cast<size_t>(i)];
+            if (c.type < 4 && trueIdx < 0) trueIdx = i;
+            if (c.type == 4 && falseIdx < 0) falseIdx = i;
+        }
+        t.check(trueIdx >= 0 && falseIdx >= 0, "Белый шум: среди контактов есть истинные и ложные эхо");
+        app.dispatchAction(ACT_STORY_CONTACT + trueIdx);
+        t.check(app.profile_.story.signal == 1 && app.profile_.story.ice >= 1 &&
+                    storyHas(app.profile_.story, StoryFlag::HorizonNext),
+                "Белый шум: верный контакт даёт Сигнал +1 и «Ясный горизонт»");
+        app.dispatchAction(ACT_STORY_CONTACT + falseIdx);
+        t.check(app.profile_.story.signal == 1 && storyHas(app.profile_.story, StoryFlag::FalseBeaconNext),
+                "Белый шум: ложное эхо даёт «Ложный маяк» без Сигнала");
+        app.dispatchAction(ACT_STORY_ACTION + 0);
+        t.check(app.profile_.story.consonance == 1, "Белый шум: «Слушать шум» даёт Созвучие +1");
+        app.dispatchAction(ACT_STORY_ACTION + 1);
+        t.check(app.screen_ == Screen::Story && app.storyStage_ == 0 &&
+                    app.profile_.story.completions[0] == 1 && app.profile_.story.lastEnded[0] > 0,
+                "Белый шум: «Закончить» завершает сеанс и ставит кулдаун");
+
+        // Guardians: repeat the sequence, then choose «Спросить».
+        app.profile_.endingsMask = 1;
+        app.profile_.story.signal = 2;
+        app.profile_.story.guardianMask = 0;
+        app.profile_.story.keys = 0;
+        app.storyEnterEvent(2);
+        t.check(app.storyStage_ == 2 && app.storyRun_.tones.size() == 4,
+                "Стражи: первый Страж даёт мелодию из 4 тонов");
+        for (int tone : app.storyRun_.tones) app.dispatchAction(ACT_STORY_TONE + tone - 1);
+        t.check(app.storyRun_.phase == 1, "Стражи: верная последовательность открывает выбор");
+        const int keysBefore = app.profile_.story.keys;
+        app.dispatchAction(ACT_STORY_OPTION + 0);
+        t.check(app.profile_.story.keys == keysBefore + 1 && (app.profile_.story.guardianMask & 1) != 0 &&
+                    app.profile_.story.signal == 3 && app.profile_.story.completions[2] == 1,
+                "Стражи: «Спросить» даёт Ключ Стража и Сигнал +1");
+
+        // Song in the Depths: descend all four layers and stop.
+        app.profile_.story.signal = 2;
+        app.profile_.story.consonance = 1;
+        app.storyEnterEvent(6);
+        t.check(app.storyEvent_ == 6 && app.storyRun_.songLayer == 0, "Песня в глубинах: сеанс начинается с шума");
+        for (int i = 0; i < 4; ++i) app.dispatchAction(ACT_STORY_ACTION + 0);
+        t.check(app.storyRun_.songLayer == 4 && app.profile_.story.consonance == 5 &&
+                    app.profile_.story.signal == 3 &&
+                    app.profile_.story.relics[static_cast<size_t>(StoryRelicId::SingingCrystal)] == 1 &&
+                    storyHas(app.profile_.story, StoryFlag::WhisperNext),
+                "Песня в глубинах: «Зов» даёт +2 Созвучия, Сигнал, реликвию и «Шёпот»");
+        app.dispatchAction(ACT_STORY_ACTION + 1);
+        t.check(app.storyRun_.phase == 1 && app.profile_.story.completions[6] == 1,
+                "Песня в глубинах: «Заглушить» завершает сеанс");
+
+        // Quarantine: suppress the alarm with 2 antidotes + 1 ice.
+        app.profile_.story.consonance = 4;
+        app.profile_.story.antidotes = 2;
+        app.profile_.story.ice = 1;
+        app.eventTimeOverride_ = localEpochAt(12 * 3600);
+        app.storyEnterEvent(7);
+        t.check(app.storyStage_ == 2 && app.storyEvent_ == 7, "Карантин: тревога при Созвучии 4+ открывает протокол");
+        app.dispatchAction(ACT_STORY_OPTION + 0);
+        t.check(app.profile_.story.consonance == 2 && app.profile_.story.antidotes == 0 &&
+                    app.profile_.story.ice == 0 && app.storyRun_.phase == 1,
+                "Карантин: «Заглушить» тратит 2 антидота и Лёд, снижая Созвучие на 2");
+
+        // Nerey Rings: probe an arc, start dredging, haul immediately.
+        app.profile_.endingsMask = 1;
+        app.profile_.story.ice = 5;
+        app.storyEnterEvent(9);
+        t.check(app.storyEvent_ == 9 && app.storyRun_.arcs.size() == 3 && app.storyRun_.ringProbes == 2,
+                "Кольца Нерея: три дуги и две пробы");
+        app.dispatchAction(ACT_STORY_ARC + 0);
+        app.dispatchAction(ACT_STORY_ACTION + 0);
+        t.check(app.storyRun_.arcs[0].probed && app.storyRun_.ringProbes == 1,
+                "Кольца Нерея: проба вскрывает состав дуги");
+        app.dispatchAction(ACT_STORY_ACTION + 1);
+        const int iceBefore = app.profile_.story.ice;
+        app.dispatchAction(ACT_STORY_ACTION + 3);
+        t.check(app.storyRun_.phase == 2 && app.profile_.story.ice == iceBefore + 1 &&
+                    app.profile_.story.completions[9] == 1,
+                "Кольца Нерея: «Поднять жатку» завершает промысел и даёт Лёд Нерея");
+
+        // Council: walk through the whole agenda choosing the first option.
+        app.profile_.story.ceramics = 30;
+        app.profile_.story.ice = 10;
+        app.profile_.bank = 500;
+        app.profile_.story.consonance = 2;
+        app.storyEnterEvent(8);
+        t.check(app.storyEvent_ == 8 && app.storyRun_.agenda.size() >= 2, "Совет: повестка из 2–3 пунктов");
+        int guard = 0;
+        while (app.storyRun_.phase == 0 && guard++ < 8) app.dispatchAction(ACT_STORY_OPTION + 0);
+        t.check(app.storyRun_.phase == 1 && app.profile_.story.completions[8] == 1 &&
+                    app.profile_.story.councilRuns == 1,
+                "Совет: заседание завершается после всех пунктов повестки");
+
+        // Blind Jump: tune the three supports and jump by map.
+        app.profile_.story.signal = 4;
+        app.profile_.story.keys = 1;
+        app.profile_.story.journalMask = 1;
+        storySet(app.profile_.story, StoryFlag::CarrierReady);
+        app.profile_.story.consonance = 1;
+        app.profile_.bank = 500;
+        app.eventTimeOverride_ = localEpochAt(12 * 3600);
+        app.storyEnterEvent(10);
+        t.check(app.storyEvent_ == 10 && app.storyRun_.phase == 0, "Слепой прыжок: рубка открыта");
+        for (int step = 0; step < 2; ++step) app.dispatchAction(ACT_STORY_OPTION + 0);
+        for (int step = 0; step < 2; ++step) app.dispatchAction(ACT_STORY_OPTION + 1);
+        for (int step = 0; step < 2; ++step) app.dispatchAction(ACT_STORY_OPTION + 2);
+        t.check(app.storyRun_.jumpSupports[0] == 0 && app.storyRun_.jumpSupports[1] == 1 &&
+                    app.storyRun_.jumpSupports[2] == 2,
+                "Слепой прыжок: три опоры настраиваются в Свет Люциды, Тень Нерея и Эхо");
+        app.dispatchAction(ACT_STORY_ACTION + 0);
+        app.dispatchAction(ACT_STORY_ACTION + 3);
+        t.check(storyHas(app.profile_.story, StoryFlag::MapKnown) && app.storyRun_.phase == 1 &&
+                    app.profile_.story.completions[10] == 1,
+                "Слепой прыжок: успешный прыжок открывает Карту Рукава");
+        app.dispatchAction(ACT_STORY_BACK);
+
+        // A real tile dive: Dancing Moons at its daily window, then finish.
+        app.profile_.story.ice = 5;
+        app.profile_.story.tide = 0;
+        app.eventTimeOverride_ = localEpochAt(18 * 3600 + 600);
+        app.storyEnterEvent(4);
+        app.dispatchAction(ACT_STORY_START_DIVE);
+        t.check(app.screen_ == Screen::Shuttle && app.storyPendingDive_ == 4,
+                "Танцующие луны: выбор челнока перед погружением");
+        t.check(app.startNewRun(), "Танцующие луны: погружение стартует");
+        t.check(app.game.mode == GameMode::Story && app.game.storyEvent == 4 && app.game.storyPushTimer == 4,
+                "Танцующие луны: в погружении работает модификатор ЛУННОЕ ТЕЧЕНИЕ");
+        app.game.debugGodMode = true;
+        for (int i = 0; i < 4; ++i) app.game.waitTurn();
+        t.check(app.game.storyPushTimer == 4 && app.game.turnsTaken >= 4,
+                "Танцующие луны: толчок происходит каждые 4 хода");
+        app.game.storyCompleted = true;
+        app.finishRun(SummaryKind::Ascent);
+        t.check(app.screen_ == Screen::Summary && app.summary_.mode == GameMode::Story &&
+                    app.profile_.story.completions[4] == 1 && app.profile_.story.tide >= 1,
+                "Танцующие луны: успешное всплытие даёт заряд Прилива");
+        t.check(app.summary_.bankPercent == 100, "Story Mode: успешная экспедиция выносит 100% груза");
+        app.dispatchAction(ACT_SUMMARY_CONTINUE);
+        t.check(app.screen_ == Screen::Story && app.storyStage_ == 0,
+                "Story Mode: итоги экспедиции возвращают на доску событий");
+
+        // The finale: tune the relay and choose «Тишина».
+        app.eventTimeOverride_ = localEpochAt(12 * 3600);
+        app.profile_.story.signal = 5;
+        app.profile_.story.keys = 2;
+        app.profile_.story.journalMask = 7;
+        app.profile_.story.consonance = 3;
+        app.profile_.bank = 500;
+        storySet(app.profile_.story, StoryFlag::MapKnown);
+        app.storyEnterEvent(14);
+        t.check(app.storyEvent_ == 14 && app.storyRun_.phase == 0, "Пробуждение света: сборка открыта");
+        app.dispatchAction(ACT_STORY_OPTION + 0);
+        t.check(app.storyRun_.phase == 1 && app.storyRun_.finaleTones.size() == 6,
+                "Пробуждение света: выбор несущей начинает настройку");
+        for (int tone : app.storyRun_.finaleTones) app.dispatchAction(ACT_STORY_TONE + tone - 1);
+        t.check(app.storyRun_.phase == 2, "Пробуждение света: мелодия настраивает ретранслятор");
+        app.dispatchAction(ACT_STORY_OPTION + 0);
+        t.check(app.storyRun_.phase == 3 && (app.profile_.story.endingsMask & 1) != 0 &&
+                    app.profile_.story.relics[static_cast<size_t>(StoryRelicId::QuietRay)] == 1 &&
+                    app.profile_.story.consonance == 0,
+                "Пробуждение света: ветка «Тишина» даёт «Тихий луч» и очищает Созвучие");
+        app.dispatchAction(ACT_STORY_BACK);
+        t.check(app.screen_ == Screen::Story && app.storyStage_ == 0, "Story Mode: возврат на доску");
+        app.dispatchAction(ACT_STORY_BACK);
+        t.check(app.screen_ == Screen::Menu, "Story Mode: доска возвращает в главное меню");
+    }
+    {
+        // Story dive objective: interact with a ceramic vein and reach the airlock.
+        Profile p;
+        Game g;
+        g.newRun(p, 0, 0x5717ULL, GameMode::Story, 1, 0);
+        t.check(g.mode == GameMode::Story && g.storyEvent == 1 && g.level.w > 0 && g.storyShrapnelTimer > 0,
+                "Пояс осколков: погружение строится с таймером шрапнели");
+        int veinX = -1, veinY = -1, veins = 0;
+        for (int y = 0; y < g.level.h; ++y)
+            for (int x = 0; x < g.level.w; ++x) {
+                const Tile& tile = g.level.at(x, y);
+                if (tile.obj == ObjType::Terminal &&
+                    (tile.amount & 0xff) == static_cast<int>(StoryNodeKind::CeramicVein)) {
+                    ++veins;
+                    if (veinX < 0) {
+                        veinX = x;
+                        veinY = y;
+                    }
+                }
+            }
+        t.check(veins >= 3, "Пояс осколков: на карте не меньше трёх керамических жил");
+        if (veinX >= 0 && veinY >= 0) {
+            g.debugGodMode = true;
+            g.player.x = veinX;
+            g.player.y = veinY;
+            g.interact();
+            t.check(g.storyProgress == 1 && g.level.at(veinX, veinY).obj == ObjType::None,
+                    "Пояс осколков: E вырубает керамическую жилу");
+        }
+        g.storyProgress = 3;
+        g.player.x = g.level.exitX;
+        g.player.y = g.level.exitY;
+        g.interact();
+        t.check(g.storyCompleted && g.storyRequestFinish,
+                "Пояс осколков: шлюз закрывает экспедицию после трёх жил");
+
+        // Snapshot round-trip for a Story Mode dive.
+        Profile sp;
+        Game sg;
+        sg.newRun(sp, 0, 0x5728ULL, GameMode::Story, 4, 0);
+        const std::filesystem::path snapPath =
+            std::filesystem::temp_directory_path() / "triton_selftest_story_snapshot.dat";
+        std::vector<uint8_t> thumb;
+        const bool saved = saveRunSnapshot(sg, 0, -1, thumb, 0, 0, snapPath.string());
+        Game loaded;
+        int ov = 0, lore = -1;
+        const bool loadedOk = saved && loadRunSnapshot(loaded, sp, nullptr, ov, lore, snapPath.string());
+        t.check(loadedOk && loaded.mode == GameMode::Story && loaded.storyEvent == 4 &&
+                    loaded.storyPushTimer == 4 && loaded.storyPhase == sg.storyPhase,
+                "Story Mode: снимок событийного погружения сохраняет модификатор и цель");
+        std::error_code snapEc;
+        std::filesystem::remove(snapPath, snapEc);
+
+        // Every tile-dive event builds and runs a few turns without crashing.
+        const int diveEvents[] = {1, 2, 3, 4, 5, 7, 11, 13};
+        bool diveOk = true;
+        for (int ev : diveEvents) {
+            Profile dp;
+            Game dg;
+            const int opt = ev == 2 ? 3 : (ev == 3 ? 210 : 0);
+            dg.newRun(dp, 0, 0x5700ULL + static_cast<uint64_t>(ev), GameMode::Story, ev, opt);
+            if (dg.level.w <= 0 || dg.storyEvent != ev || dg.mode != GameMode::Story) diveOk = false;
+            dg.debugGodMode = true;
+            for (int i = 0; i < 3; ++i) dg.waitTurn();
+            if (dg.player.hp <= 0) diveOk = false;
+        }
+        t.check(diveOk, "Story Mode: все восемь событийных погружений строятся и переживают несколько ходов");
+    }
+    {
+        // Main-menu «СОБЫТИЯ» block: its single «Экспедиции» button opens the
+        // board, and the shared scroll state is clamped for wheel and scrollbar.
+        App menuApp;
+        menuApp.options_.noSave = true;
+        menuApp.screen_ = Screen::Menu;
+        menuApp.dispatchAction(ACT_STORY_OPEN);
+        t.check(menuApp.screen_ == Screen::Story && menuApp.storyStage_ == 0,
+                "События: кнопка «Экспедиции» в списке событий открывает доску");
+        menuApp.eventBoardMaxScroll_ = 120.0f;
+        menuApp.eventBoardScroll_ = 0.0f;
+        menuApp.eventBoardScrollBy(45.0f);
+        t.check(menuApp.eventBoardScroll_ == 45.0f, "События: колесо прокручивает список экспедиций");
+        menuApp.eventBoardScrollBy(500.0f);
+        t.check(menuApp.eventBoardScroll_ == 120.0f, "События: прокрутка не выходит за нижнюю границу");
+        menuApp.eventBoardScrollBy(-900.0f);
+        t.check(menuApp.eventBoardScroll_ == 0.0f, "События: прокрутка не выходит за верхнюю границу");
+        menuApp.eventBoardTrack_ = Rect{1200.0f, 130.0f, 7.0f, 300.0f};
+        menuApp.eventBoardThumb_ = Rect{1200.0f, 130.0f, 7.0f, 100.0f};
+        menuApp.eventBoardDragGrab_ = 50.0f;
+        menuApp.eventBoardDragTo(430.0f);
+        t.check(menuApp.eventBoardScroll_ == 120.0f, "События: перетаскивание полосы прокрутки доходит до конца списка");
+        menuApp.eventBoardDragTo(130.0f);
+        t.check(menuApp.eventBoardScroll_ == 0.0f, "События: перетаскивание полосы прокрутки возвращает к началу");
+        menuApp.dispatchAction(ACT_STORY_JOURNAL);
+        t.check(menuApp.storyStage_ == 3 && menuApp.storyJournalTab_ == 0,
+                "Журнал экспедиций: кнопка «ЖУРНАЛ [J]» открывает журнал на вкладке «Нити»");
+        menuApp.dispatchAction(ACT_STORY_JOURNAL_TAB + 3);
+        t.check(menuApp.storyJournalTab_ == 3, "Журнал экспедиций: вкладка переключается действием");
+        menuApp.dispatchAction(ACT_STORY_BACK);
+        t.check(menuApp.storyStage_ == 0, "Журнал экспедиций: Esc возвращает на доску");
+        menuApp.profile_.story.notesMask = 1u << 2;
+        menuApp.dispatchAction(ACT_STORY_JOURNAL);
+        menuApp.dispatchAction(ACT_STORY_JOURNAL_TAB + 4);
+        menuApp.dispatchAction(ACT_STORY_NOTE + 2);
+        menuApp.dispatchAction(ACT_STORY_NOTE + 5);
+        t.check(menuApp.storyNoteSel_ == 2, "Журнал экспедиций: открытую полевую запись можно выбрать, закрытую — нет");
+    }
+
     t.report << "\n========================================\n";
     t.report << "Проверок: " << t.checks << ", провалов: " << t.failures << "\n";
     t.report << (t.failures == 0 ? "РЕЗУЛЬТАТ: OK\n" : "РЕЗУЛЬТАТ: ЕСТЬ ОШИБКИ\n");
@@ -5071,6 +5507,190 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.game.enemies.back().cds[4] = 0;
     app.game.waitTurn();
     fxShot("32_abyssal_howl", 0.3f);
+
+    // Story Mode «Экспедиции»: event board, event screens, the «И'Харан»
+    // workshop and a real story dive with the event HUD.
+    {
+        auto storySetup = [&]() {
+            app.profile_ = Profile{};
+            app.applyRichProfile();
+            app.profile_.endingsMask = 7;
+            app.profile_.lore.fill(true);
+            app.profile_.bank = 500;
+            app.profile_.stationIntegrity = 78;
+            app.profile_.story = StoryState{};
+            StoryState& st = app.profile_.story;
+            st.signal = 4;
+            st.consonance = 2;
+            st.tide = 2;
+            st.keys = 1;
+            st.journalMask = 1;
+            st.ceramics = 6;
+            st.ice = 3;
+            st.hearts = 1;
+            st.antidotes = 2;
+            st.modules = {1, 1, 1, 0, 0};
+            st.relics[0] = 1;
+            st.notesMask = 0x43u;
+            st.completions[0] = 1;
+            st.completions[4] = 1;
+            st.completions[9] = 1;
+            storySet(st, StoryFlag::MapKnown);
+            storySet(st, StoryFlag::CarrierFound);
+            storySet(st, StoryFlag::CarrierRaised);
+            storySet(st, StoryFlag::CarrierHull);
+            storySet(st, StoryFlag::CarrierScreens);
+            storySet(st, StoryFlag::CarrierReactor);
+            storySet(st, StoryFlag::CarrierReady);
+            st.guardianMask = 1;
+            st.guardianMethod[0] = 1;
+            st.callistoFlights = 1;
+            st.colonyChoice = 1;
+            st.councilRuns = 1;
+            app.eventTimeOverride_ = localEpochAt(12 * 3600);
+            app.storyStage_ = 0;
+            app.storyEvent_ = -1;
+            app.storyRun_ = StoryRuntime{};
+            app.storySel_ = 0;
+            app.storyToastTime_ = 0.0f;
+            app.overlay_ = Overlay::None;
+            app.setScreen(Screen::Story);
+        };
+        storySetup();
+        app.time_ = 9.0f;
+        shot(app, directory, "33_story_board");
+
+        app.storyEnterEvent(0);
+        // Reveal one true contact and one false echo for a lively radar.
+        int trueIdx = -1, falseIdx = -1;
+        for (int i = 0; i < static_cast<int>(app.storyRun_.contacts.size()); ++i) {
+            const StoryContact& c = app.storyRun_.contacts[static_cast<size_t>(i)];
+            if (c.type < 4 && trueIdx < 0) trueIdx = i;
+            if (c.type == 4 && falseIdx < 0) falseIdx = i;
+        }
+        if (trueIdx >= 0) app.dispatchAction(ACT_STORY_CONTACT + trueIdx);
+        if (falseIdx >= 0) app.dispatchAction(ACT_STORY_CONTACT + falseIdx);
+        app.time_ = 9.2f;
+        shot(app, directory, "34_story_white_noise");
+        app.dispatchAction(ACT_STORY_BACK);
+
+        app.storyEnterEvent(2);
+        app.time_ = 9.4f;
+        shot(app, directory, "35_story_guardians");
+        app.dispatchAction(ACT_STORY_BACK);
+
+        app.storyEnterEvent(3);
+        app.time_ = 9.6f;
+        shot(app, directory, "36_story_callisto");
+        app.dispatchAction(ACT_STORY_BACK);
+
+        app.storyEnterEvent(6);
+        app.dispatchAction(ACT_STORY_ACTION + 0);
+        app.dispatchAction(ACT_STORY_ACTION + 0);
+        app.dispatchAction(ACT_STORY_ACTION + 0);
+        app.time_ = 9.8f;
+        shot(app, directory, "37_story_song");
+        app.dispatchAction(ACT_STORY_BACK);
+
+        app.storyEnterEvent(8);
+        app.time_ = 10.0f;
+        shot(app, directory, "38_story_council");
+        app.dispatchAction(ACT_STORY_BACK);
+
+        app.storyEnterEvent(9);
+        app.dispatchAction(ACT_STORY_ARC + 0);
+        app.dispatchAction(ACT_STORY_ACTION + 0);
+        app.dispatchAction(ACT_STORY_ACTION + 1);
+        app.dispatchAction(ACT_STORY_ACTION + 2);
+        app.time_ = 10.2f;
+        shot(app, directory, "39_story_rings");
+        app.dispatchAction(ACT_STORY_BACK);
+
+        app.storyEnterEvent(10);
+        app.time_ = 10.4f;
+        shot(app, directory, "40_story_blind_jump");
+        app.dispatchAction(ACT_STORY_BACK);
+
+        app.storyOpenCarrier();
+        app.time_ = 10.6f;
+        shot(app, directory, "41_story_carrier");
+        app.dispatchAction(ACT_STORY_BACK);
+
+        app.storyEnterEvent(12);
+        app.time_ = 10.8f;
+        shot(app, directory, "42_story_forge");
+        app.dispatchAction(ACT_STORY_BACK);
+
+        app.storyEnterEvent(13);
+        app.time_ = 11.0f;
+        shot(app, directory, "43_story_colony");
+        app.dispatchAction(ACT_STORY_BACK);
+
+        storySetup();
+        app.profile_.story.signal = 5;
+        app.profile_.story.keys = 2;
+        app.profile_.story.journalMask = 7;
+        app.profile_.story.consonance = 3;
+        app.storyEnterEvent(14);
+        app.time_ = 11.2f;
+        shot(app, directory, "44_story_awakening");
+        app.dispatchAction(ACT_STORY_BACK);
+
+        // Glass Garden briefing and its dive HUD with the TISHINA scale.
+        storySetup();
+        app.options_.hasSeed = true;
+        app.options_.seed = 20261231ULL;
+        app.storyEnterEvent(11);
+        app.dispatchAction(ACT_STORY_OPTION + 0);
+        app.dispatchAction(ACT_STORY_START_DIVE);
+        app.startNewRun();
+        app.game.player.hp = app.game.player.maxHp;
+        app.game.computeFOV();
+        app.overlay_ = Overlay::None;
+        app.setScreen(Screen::Play);
+        app.snapCamera();
+        app.time_ = 11.4f;
+        shot(app, directory, "45_story_glass_garden_dive");
+
+        // Asteroid Belt with the shrapnel telegraph on the map.
+        storySetup();
+        app.options_.hasSeed = true;
+        app.options_.seed = 20261232ULL;
+        app.storyEnterEvent(1);
+        app.dispatchAction(ACT_STORY_OPTION + 1);
+        app.dispatchAction(ACT_STORY_START_DIVE);
+        app.startNewRun();
+        app.game.debugGodMode = true;
+        for (int i = 0; i < 12 && app.game.storyShrapnelX < 0; ++i) app.game.waitTurn();
+        app.game.debugGodMode = false;
+        app.game.computeFOV();
+        app.overlay_ = Overlay::None;
+        app.setScreen(Screen::Play);
+        app.snapCamera();
+        app.time_ = 11.6f;
+        shot(app, directory, "46_story_asteroid_belt_dive");
+
+        // Expedition journal: threads, shared resources, modules, relics, notes.
+        storySetup();
+        app.storyJournalTab_ = 0;
+        app.dispatchAction(ACT_STORY_JOURNAL);
+        app.time_ = 11.8f;
+        shot(app, directory, "47_story_journal_threads");
+        app.dispatchAction(ACT_STORY_JOURNAL_TAB + 1);
+        app.time_ = 12.0f;
+        shot(app, directory, "48_story_journal_resources");
+        app.dispatchAction(ACT_STORY_JOURNAL_TAB + 2);
+        app.time_ = 12.2f;
+        shot(app, directory, "49_story_journal_modules");
+        app.dispatchAction(ACT_STORY_JOURNAL_TAB + 3);
+        app.time_ = 12.4f;
+        shot(app, directory, "50_story_journal_relics");
+        app.profile_.story.notesMask = 0xFFFFu;
+        app.storyNoteSel_ = 11;
+        app.storyJournalTab_ = 4;
+        app.time_ = 12.6f;
+        shot(app, directory, "51_story_journal_notes");
+    }
 
     app.setScreen(Screen::Menu);
 }

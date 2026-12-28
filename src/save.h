@@ -4,6 +4,7 @@
 #include "artifacts.h"
 #include "core.h"
 #include "data.h"
+#include "story.h"
 
 #include <ctime>
 
@@ -56,6 +57,10 @@ struct Profile {
     // Interface language code ("en", "de", "kk", "zh"). Empty in profile files
     // written before localization existed; the app then detects the OS locale.
     std::string language;
+    // Story Mode «Глубины Трития»: threads, resources, modules, relics and
+    // field notes shared by the 15 expedition events. Older profiles without
+    // the `story=` line start with a fresh state (one starting Nerey ice).
+    StoryState story;
 };
 
 std::string defaultProfilePath();
