@@ -137,6 +137,7 @@ bool App::init(int argc, char** argv) {
 #endif
     dbgLog(DebugLevel::Info, "assets: %s", assetDir_.c_str());
     savePath_ = defaultProfilePath();
+    runPath_ = defaultRunPath();
     initI18n(assetDir_);
     if (!options_.noSave) {
         const bool profileLoaded = loadProfile(profile_, savePath_);
@@ -215,6 +216,7 @@ bool App::init(int argc, char** argv) {
     snapCameraNext_ = true;
     perfLast_ = SDL_GetPerformanceCounter();
     time_ = 0.0f;
+    if (!options_.noSave && !runPath_.empty()) refreshSavedRunPreview();
     if (options_.console) {
         openConsole();
         for (const std::string& command : options_.consoleCommands) runConsoleCommand(command);
@@ -326,10 +328,12 @@ bool App::initOffscreen() {
 
 void App::cleanup() {
     if (consoleOpen_ && window_ && !offscreen_) SDL_StopTextInput(window_);
-    if (active_ && !options_.noSave && !offscreen_ && !savePath_.empty()) {
-        saveProfile(profile_, savePath_);
+    if (active_ && !options_.noSave && !offscreen_) {
+        if (!savePath_.empty()) saveProfile(profile_, savePath_);
+        if (screen_ == Screen::Play && game.inRun && !runSavedOnExit_) persistRunSnapshot(false);
     }
     active_ = false;
+    destroySavedRunTexture();
     audio_.shutdown();
     gfx_.shutdown();
     if (cursor_) {
@@ -437,6 +441,176 @@ bool App::saveScreenshot(const std::string& path) {
     if (!ok) SDL_Log("TRITON: SDL_SaveBMP(%s) failed: %s", path.c_str(), SDL_GetError());
     SDL_DestroySurface(ss);
     return ok;
+}
+
+void App::destroySavedRunTexture() {
+    if (savedRunThumbnail_) {
+        SDL_DestroyTexture(savedRunThumbnail_);
+        savedRunThumbnail_ = nullptr;
+    }
+}
+
+void App::installSavedRunPreview(SavedRunPreview preview) {
+    destroySavedRunTexture();
+    savedRun_ = std::move(preview);
+    if (!savedRun_.valid || savedRun_.thumbnail.empty() || !renderer_) return;
+    const int w = savedRun_.thumbnailWidth;
+    const int h = savedRun_.thumbnailHeight;
+    if (w <= 0 || h <= 0 || savedRun_.thumbnail.size() != static_cast<size_t>(w) * h * 4u) return;
+    SDL_Texture* tex = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
+    if (!tex) return;
+    if (!SDL_UpdateTexture(tex, nullptr, savedRun_.thumbnail.data(), w * 4)) {
+        SDL_DestroyTexture(tex);
+        return;
+    }
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
+    savedRunThumbnail_ = tex;
+}
+
+void App::refreshSavedRunPreview() {
+    SavedRunPreview preview;
+    if (!runPath_.empty() && loadRunPreview(runPath_, preview)) {
+        installSavedRunPreview(std::move(preview));
+        return;
+    }
+    installSavedRunPreview(SavedRunPreview{});
+}
+
+void App::discardSavedRunSnapshot() {
+    if (!options_.noSave && !runPath_.empty()) deleteRunSnapshot(runPath_);
+    installSavedRunPreview(SavedRunPreview{});
+    runSavedOnExit_ = false;
+}
+
+bool App::captureRunThumbnail(std::vector<uint8_t>& rgba, int& width, int& height) {
+    rgba.clear();
+    width = 0;
+    height = 0;
+    if (!renderer_ || !game.inRun || game.level.w <= 0) return false;
+
+    SDL_Texture* target = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
+                                            SCREEN_W, SCREEN_H);
+    if (!target) return false;
+    if (!SDL_SetRenderTarget(renderer_, target)) {
+        SDL_DestroyTexture(target);
+        return false;
+    }
+
+    // Draw one clean gameplay frame into an off-screen target, without the
+    // pause backdrop or any click regions. The map viewport crop is scaled to
+    // the thumbnail size with a linear filter so it reads as a tiny screenshot.
+    const Overlay previousOverlay = overlay_;
+    const int previousTurret = turretPlacement_;
+    const float previousPixelScale = gfx_.pixelScale();
+    overlay_ = Overlay::None;
+    turretPlacement_ = -1;
+    gfx_.setButtons(nullptr);
+    gfx_.setPixelScale(1.0f);
+    SDL_SetRenderScale(renderer_, 1.0f, 1.0f);
+    SDL_SetRenderViewport(renderer_, nullptr);
+    drawPlay();
+    const SDL_Rect crop{static_cast<int>(PLAY_MAP_X), static_cast<int>(PLAY_MAP_Y),
+                        static_cast<int>(PLAY_MAP_W), static_cast<int>(PLAY_MAP_H)};
+    SDL_Surface* frame = SDL_RenderReadPixels(renderer_, &crop);
+
+    overlay_ = previousOverlay;
+    turretPlacement_ = previousTurret;
+    gfx_.setPixelScale(previousPixelScale);
+    gfx_.setButtons(consoleOpen_ || diveAnimActive_ ? nullptr : &buttons_);
+    SDL_SetRenderTarget(renderer_, nullptr);
+    SDL_DestroyTexture(target);
+    if (!frame) return false;
+
+    SDL_Surface* thumb = SDL_CreateSurface(RUN_THUMBNAIL_W, RUN_THUMBNAIL_H, SDL_PIXELFORMAT_RGBA32);
+    if (!thumb) {
+        SDL_DestroySurface(frame);
+        return false;
+    }
+    bool ok = SDL_BlitSurfaceScaled(frame, nullptr, thumb, nullptr, SDL_SCALEMODE_LINEAR) &&
+              SDL_LockSurface(thumb);
+    SDL_DestroySurface(frame);
+    if (!ok) {
+        SDL_DestroySurface(thumb);
+        return false;
+    }
+    rgba.resize(static_cast<size_t>(RUN_THUMBNAIL_W) * RUN_THUMBNAIL_H * 4u);
+    const auto* pixels = static_cast<const uint8_t*>(thumb->pixels);
+    for (int y = 0; y < RUN_THUMBNAIL_H; ++y) {
+        std::memcpy(rgba.data() + static_cast<size_t>(y) * RUN_THUMBNAIL_W * 4u,
+                    pixels + static_cast<size_t>(y) * static_cast<size_t>(thumb->pitch),
+                    static_cast<size_t>(RUN_THUMBNAIL_W) * 4u);
+    }
+    SDL_UnlockSurface(thumb);
+    SDL_DestroySurface(thumb);
+    width = RUN_THUMBNAIL_W;
+    height = RUN_THUMBNAIL_H;
+    return true;
+}
+
+bool App::persistRunSnapshot(bool updatePreview) {
+    if (options_.noSave || runPath_.empty() || !game.inRun || game.level.w <= 0) return false;
+    if (game.isAbyssal() && game.world) {
+        // The Abyssal map is a separate persistent file. Flush the current
+        // scroll window before taking the snapshot so visited ground, looted
+        // resources and cleared arks survive the suspended dive.
+        game.world->flushWindow(game.level);
+        if (!abyssalWorld_.save(defaultAbyssalWorldPath())) {
+            dbgLog(DebugLevel::Warn, "run: could not persist abyssal world for suspended dive");
+        }
+    }
+    if (!savePath_.empty()) saveProfile(profile_, savePath_);
+
+    // Only modal story screens need to come back after Continue. Pausing,
+    // showing the map or closing a terminal simply returns to the live level.
+    int resumeOverlay = static_cast<int>(Overlay::None);
+    int resumeLore = -1;
+    if (overlay_ == Overlay::Lore) {
+        resumeOverlay = static_cast<int>(Overlay::Lore);
+        resumeLore = loreModalIndex_;
+    } else if (overlay_ == Overlay::Choice) {
+        resumeOverlay = static_cast<int>(Overlay::Choice);
+    }
+
+    std::vector<uint8_t> thumbnail;
+    int thumbW = 0, thumbH = 0;
+    if (renderer_) captureRunThumbnail(thumbnail, thumbW, thumbH);
+    const bool ok = saveRunSnapshot(game, resumeOverlay, resumeLore, thumbnail, thumbW, thumbH, runPath_);
+    if (ok) {
+        dbgLog(DebugLevel::Info, "run: snapshot saved (%d bytes thumbnail %dx%d)",
+               static_cast<int>(thumbnail.size()), thumbW, thumbH);
+        if (updatePreview) refreshSavedRunPreview();
+    } else {
+        dbgLog(DebugLevel::Error, "run: snapshot save failed: %s", runPath_.c_str());
+    }
+    return ok;
+}
+
+bool App::continueSavedRun() {
+    if (runPath_.empty()) return false;
+    Game loaded;
+    int resumeOverlay = static_cast<int>(Overlay::None);
+    int resumeLore = -1;
+    if (!loadRunSnapshot(loaded, profile_, &abyssalWorld_, resumeOverlay, resumeLore, runPath_)) return false;
+
+    game = std::move(loaded);
+    contractIndex_ = -1;
+    abyssalPending_ = false;
+    shuttleReturn_ = Screen::Hub;
+    shuttleSelected_ = clampInt(game.shuttleIdx, 0, SHUTTLE_COUNT - 1);
+    hubShuttle_ = shuttleSelected_;
+    turretPlacement_ = -1;
+    playBannerKey_ = 0;
+    playBannerTime_ = 0.0f;
+    playBannerText_.clear();
+    pauseNotice_.clear();
+    runSavedOnExit_ = false;
+    setScreen(Screen::Play);
+    overlay_ = static_cast<Overlay>(resumeOverlay);
+    loreModalIndex_ = overlay_ == Overlay::Lore ? resumeLore : -1;
+    snapCamera();
+    audio_.play(Sfx::Confirm, 0.9f);
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -610,6 +784,7 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
             if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER)
                 dispatchAction(ACT_PAUSE_RESUME);
             else if (sc == SDL_SCANCODE_A) dispatchAction(ACT_PAUSE_ASCENT);
+            else if (sc == SDL_SCANCODE_S) dispatchAction(ACT_PAUSE_SAVE_EXIT);
             return;
         }
         if (overlay_ == Overlay::Map) {
@@ -644,6 +819,8 @@ void App::handleKey(const SDL_Keycode& key, int sc) {
                 activateMenu(menuIndex_);
             } else if (sc == SDL_SCANCODE_B) {
                 dispatchAction(ACT_MENU_EVENT);
+            } else if (sc == SDL_SCANCODE_C && !langMenuOpen_) {
+                dispatchAction(ACT_MENU_CONTINUE);
             }
             break;
         }
@@ -1495,6 +1672,8 @@ bool App::startNewRun() {
     playBannerKey_ = 0;
     playBannerTime_ = 0.0f;
     playBannerText_.clear();
+    pauseNotice_.clear();
+    runSavedOnExit_ = false;
     screen_ = Screen::Play;
     snapCameraNext_ = true;
     snapCamera();
@@ -1502,6 +1681,7 @@ bool App::startNewRun() {
     updateAudioMode();
     audio_.play(Sfx::Descend, 0.9f);
     if (!options_.noSave) saveProfile(profile_, savePath_);
+    if (!options_.noSave && !runPath_.empty()) persistRunSnapshot(true);
     return true;
 }
 
@@ -1779,6 +1959,7 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
     overlay_ = Overlay::None;
     screen_ = Screen::Summary;
     buttons_.clear();
+    discardSavedRunSnapshot();
     updateAudioMode();
     if (game.isAbyssal()) {
         // Any ending starts the one-hour winch cooldown and persists the map.
@@ -2133,6 +2314,16 @@ void App::dispatchAction(int action) {
                 }
             }
             break;
+        case ACT_MENU_CONTINUE:
+            if (screen_ == Screen::Menu && savedRun_.valid) {
+                audio_.play(Sfx::UiClick, 0.8f);
+                if (!continueSavedRun()) {
+                    // The file became unreadable since the menu was drawn.
+                    discardSavedRunSnapshot();
+                    audio_.play(Sfx::Error, 0.8f);
+                }
+            }
+            break;
         case ACT_ABYSSAL_BACK:
             if (screen_ == Screen::Abyssal) {
                 audio_.play(Sfx::UiClick);
@@ -2225,6 +2416,7 @@ void App::dispatchAction(int action) {
         case ACT_PAUSE_RESUME:
             audio_.play(Sfx::UiClick);
             overlay_ = Overlay::None;
+            pauseNotice_.clear();
             updateAudioMode();
             break;
         case ACT_PLAY_ABILITY:
@@ -2274,6 +2466,7 @@ void App::dispatchAction(int action) {
         case ACT_PLAY_PAUSE:
             if (screen_ == Screen::Play && overlay_ == Overlay::None) {
                 overlay_ = Overlay::Pause;
+                pauseNotice_.clear();
                 audio_.play(Sfx::UiClick, 0.6f);
             }
             break;
@@ -2302,6 +2495,19 @@ void App::dispatchAction(int action) {
         case ACT_PAUSE_ASCENT:
             overlay_ = Overlay::None;
             finishRun(SummaryKind::Ascent);
+            break;
+        case ACT_PAUSE_SAVE_EXIT:
+            if (screen_ == Screen::Play && overlay_ == Overlay::Pause && game.inRun) {
+                if (persistRunSnapshot(true)) {
+                    runSavedOnExit_ = true;
+                    audio_.play(Sfx::Confirm, 0.9f);
+                    quitRequested_ = true;
+                } else {
+                    pauseNotice_ =
+                        "Не удалось сохранить спуск. Убедитесь, что папка сохранений доступна для записи.";
+                    audio_.play(Sfx::Error, 0.8f);
+                }
+            }
             break;
         case ACT_MAP_CLOSE:
             audio_.play(Sfx::UiClick, 0.6f);

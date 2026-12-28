@@ -9,6 +9,7 @@
 #include "game.h"
 #include "level.h"
 #include "save.h"
+#include "savedrun.h"
 
 #include <SDL3/SDL.h>
 
@@ -50,6 +51,25 @@ void clearPendingRequests(Game& g) {
     g.requestFinalChoice = false;
     g.targetLoreIndex = -1;
     g.targeting = false;
+}
+
+bool samePlayerState(const PlayerState& a, const PlayerState& b) {
+    if (a.x != b.x || a.y != b.y || a.hp != b.hp || a.maxHp != b.maxHp || a.energy != b.energy ||
+        a.maxEnergy != b.maxEnergy || a.oxygen != b.oxygen || a.maxOxygen != b.maxOxygen || a.dmg != b.dmg ||
+        a.range != b.range || a.fovBase != b.fovBase || a.sonarRadius != b.sonarRadius ||
+        a.aggroMod != b.aggroMod || a.dmgTakenMod != b.dmgTakenMod || a.acidResist != b.acidResist ||
+        a.regenTurns != b.regenTurns || a.regenCounter != b.regenCounter || a.poison != b.poison ||
+        a.fear != b.fear || a.blind != b.blind || a.sonarCd != b.sonarCd || a.shockCd != b.shockCd ||
+        a.sonarTurns != b.sonarTurns || a.abilityCd != b.abilityCd || a.ultCharge != b.ultCharge ||
+        a.shield != b.shield || a.shieldTurns != b.shieldTurns || a.stealthTurns != b.stealthTurns ||
+        a.symbiosisTurns != b.symbiosisTurns || a.symbiosisHeal != b.symbiosisHeal ||
+        a.energyTick != b.energyTick || a.lastDx != b.lastDx || a.lastDy != b.lastDy ||
+        a.hitFlash != b.hitFlash)
+        return false;
+    for (int i = 0; i < ITEM_COUNT; ++i) {
+        if (a.consumables[i] != b.consumables[i]) return false;
+    }
+    return true;
 }
 
 void setAllUpgrades(Profile& p, std::array<int, U_COUNT> levels) {
@@ -2295,6 +2315,441 @@ int runSelfTestMode(const std::string& reportPath) {
         std::filesystem::remove(legacyUpgradesPath, ec);
     }
 
+    // --- Mid-dive snapshots and Continue ----------------------------------
+    t.report << "\n[8b] Сохранение и продолжение спуска\n";
+    {
+        const std::filesystem::path dir =
+            std::filesystem::temp_directory_path() / "triton_selftest_resume";
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+        std::filesystem::create_directories(dir, ec);
+        auto readFile = [](const std::filesystem::path& path) {
+            std::ifstream in(path, std::ios::binary);
+            return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        };
+
+        std::vector<uint8_t> thumbnail(static_cast<size_t>(RUN_THUMBNAIL_W) * RUN_THUMBNAIL_H * 4u);
+        for (size_t i = 0; i < thumbnail.size(); ++i) thumbnail[i] = static_cast<uint8_t>((i * 37u + 11u) & 0xffu);
+
+        struct ModeCase {
+            GameMode mode;
+            const char* name;
+        };
+        const ModeCase modes[] = {
+            {GameMode::Campaign, "campaign"},
+            {GameMode::Abyss, "abyss"},
+            {GameMode::LavaReefs, "lava"},
+            {GameMode::CoreDefense, "defense"},
+            {GameMode::Abyssal, "abyssal"},
+        };
+        for (const ModeCase& mc : modes) {
+            Profile profile;
+            setAllUpgrades(profile, {2, 2, 2, 1, 1, 2, 2});
+            profile.endingsMask = 7;
+            profile.bank = 300;
+            profile.items[SH_DRAGONFLY] = {2, 1, 1, 2};
+            profile.artifacts[0] = profile.artifacts[1] = profile.artifacts[2] = true;
+            profile.artifactSlots[SH_DRAGONFLY] = {1, 2, 3};
+            AbyssalWorld world;
+            if (mc.mode == GameMode::Abyssal) world.newWorld(0xAB155A1ULL);
+            Game game;
+            game.world = mc.mode == GameMode::Abyssal ? &world : nullptr;
+            game.newRun(profile, SH_DRAGONFLY, 0x1234ABCDULL + static_cast<uint64_t>(mc.mode), mc.mode);
+            game.debugGodMode = true;
+            game.waitTurn();
+            game.waitTurn();
+            clearPendingRequests(game);
+            game.effects.clear();
+            game.targeting = false;
+            game.aimKind = AimKind::None;
+            game.controlLock = 0.0f;
+            game.shakeTime = 0.0f;
+            game.damageFlash = 0.0f;
+            game.fxFlash = 0.0f;
+            game.player.hitFlash = 0.0f;
+            for (Enemy& e : game.enemies) e.hitFlash = 0.0f;
+            game.windowShifted = false;
+            game.carriedTritium = 147;
+            game.kills = 9;
+            game.bossKills = 2;
+            game.loreFoundThisRun = 3;
+            game.itemsUsed = 4;
+            game.damageTaken = 5;
+            game.sectorsCleared = 1;
+            game.oxygenExertion = 2;
+            game.ventCountdown = 4;
+            game.echoTimer = 9;
+            game.artifactsFound[3] = true;
+            game.abyssalSpawned_.insert(0x1111222233334444ULL);
+            game.abyssalVisited_.insert(0x5555666677778888ULL);
+            if (mc.mode == GameMode::CoreDefense) {
+                Turret turret;
+                turret.type = 0;
+                turret.x = game.player.x;
+                turret.y = game.player.y;
+                game.turrets.push_back(turret);
+            }
+            if (game.isAbyssal()) game.sendEcho(false);
+
+            const std::filesystem::path pathA = dir / (std::string(mc.name) + "_a.dat");
+            const std::filesystem::path pathB = dir / (std::string(mc.name) + "_b.dat");
+            const bool saved = saveRunSnapshot(game, static_cast<int>(Overlay::None), -1, thumbnail,
+                                               RUN_THUMBNAIL_W, RUN_THUMBNAIL_H, pathA.string());
+            t.check(saved, std::string("Снимок спуска сохраняется: ") + mc.name);
+            t.check(!std::filesystem::exists(pathA.string() + ".tmp", ec),
+                    std::string("Снимок записывается атомарно, без временного файла: ") + mc.name);
+
+            SavedRunPreview preview;
+            const bool previewOk = loadRunPreview(pathA.string(), preview);
+            t.check(previewOk && preview.valid, std::string("Превью снимка читается: ") + mc.name);
+            t.check(preview.mode == game.mode && preview.shuttleIdx == game.shuttleIdx &&
+                        preview.sector == std::max(1, game.sector) && preview.turns == game.turnsTaken &&
+                        preview.wave == game.wave && preview.hp == game.player.hp &&
+                        preview.maxHp == game.player.maxHp && preview.oxygenPercent == game.oxygenPercent() &&
+                        preview.carried == game.carriedTritium && preview.savedAt > 0,
+                    std::string("Превью содержит сводку спуска: ") + mc.name);
+            t.check(preview.thumbnailWidth == RUN_THUMBNAIL_W && preview.thumbnailHeight == RUN_THUMBNAIL_H &&
+                        preview.thumbnail == thumbnail,
+                    std::string("Превью содержит thumbnail без потерь: ") + mc.name);
+
+            Game restored;
+            int resumeOverlay = -1;
+            int resumeLore = -2;
+            const bool loaded =
+                loadRunSnapshot(restored, profile, &world, resumeOverlay, resumeLore, pathA.string());
+            t.check(loaded && restored.inRun && restored.profile == &profile && resumeOverlay == 0 &&
+                        resumeLore == -1,
+                    std::string("Полный снимок загружается и привязывается к профилю: ") + mc.name);
+            t.check(restored.mode == game.mode && restored.seedValue == game.seedValue &&
+                        restored.shuttleIdx == game.shuttleIdx && restored.rng.state() == game.rng.state() &&
+                        restored.fxRng.state() == game.fxRng.state(),
+                    std::string("Режим, челнок и состояние RNG восстановлены: ") + mc.name);
+            t.check(restored.world == (mc.mode == GameMode::Abyssal ? &world : nullptr),
+                    std::string("Указатель на мир Абиссали восстановлен: ") + mc.name);
+            t.check(restored.sector == game.sector && restored.turn == game.turn &&
+                        restored.turnsTaken == game.turnsTaken && restored.carriedTritium == game.carriedTritium &&
+                        restored.kills == game.kills && restored.bossKills == game.bossKills &&
+                        restored.loreFoundThisRun == game.loreFoundThisRun && restored.itemsUsed == game.itemsUsed &&
+                        restored.damageTaken == game.damageTaken && restored.sectorsCleared == game.sectorsCleared &&
+                        restored.ventCountdown == game.ventCountdown && restored.echoTimer == game.echoTimer &&
+                        restored.oxygenExertion == game.oxygenExertion,
+                    std::string("Счётчики, таймеры и груз восстановлены: ") + mc.name);
+            t.check(restored.level.w == game.level.w && restored.level.h == game.level.h &&
+                        restored.level.originX == game.level.originX && restored.level.originY == game.level.originY &&
+                        restored.level.seed == game.level.seed && restored.level.biomeId == game.level.biomeId &&
+                        restored.level.modifierId == game.level.modifierId &&
+                        restored.level.finalSector == game.level.finalSector && restored.level.name == game.level.name &&
+                        restored.level.rooms.size() == game.level.rooms.size(),
+                    std::string("Параметры уровня восстановлены: ") + mc.name);
+            bool tilesEqual = restored.level.tiles.size() == game.level.tiles.size();
+            if (tilesEqual) {
+                for (size_t i = 0; i < game.level.tiles.size(); ++i) {
+                    const Tile& a = game.level.tiles[i];
+                    const Tile& b = restored.level.tiles[i];
+                    if (a.type != b.type || a.obj != b.obj || a.variant != b.variant || a.flags != b.flags ||
+                        a.amount != b.amount) {
+                        tilesEqual = false;
+                        break;
+                    }
+                }
+            }
+            t.check(tilesEqual, std::string("Все тайлы, объекты и туман войны восстановлены: ") + mc.name);
+            t.check(samePlayerState(restored.player, game.player),
+                    std::string("Состояние пилота восстановлено полностью: ") + mc.name);
+            t.check(restored.enemies.size() == game.enemies.size() &&
+                        restored.artifactsFound == game.artifactsFound &&
+                        restored.abyssalSpawned_ == game.abyssalSpawned_ &&
+                        restored.abyssalVisited_ == game.abyssalVisited_ &&
+                        restored.logs.size() == game.logs.size() &&
+                        restored.turrets.size() == game.turrets.size() &&
+                        restored.lavaFront == game.lavaFront && restored.lavaCountdown == game.lavaCountdown &&
+                        restored.lavaSpawnTimer == game.lavaSpawnTimer && restored.coreX == game.coreX &&
+                        restored.coreY == game.coreY && restored.coreHp == game.coreHp &&
+                        restored.coreMaxHp == game.coreMaxHp && restored.wave == game.wave &&
+                        restored.waveTimer == game.waveTimer && restored.waveActive == game.waveActive &&
+                        restored.wavesCleared == game.wavesCleared && restored.debugGodMode == game.debugGodMode,
+                    std::string("Враги, турели, журнал и особые поля режима восстановлены: ") + mc.name);
+            bool enemiesEqual = restored.enemies.size() == game.enemies.size();
+            for (size_t i = 0; i < game.enemies.size() && enemiesEqual; ++i) {
+                const Enemy& a = game.enemies[i];
+                const Enemy& b = restored.enemies[i];
+                if (a.type != b.type || a.x != b.x || a.y != b.y || a.hp != b.hp || a.maxHp != b.maxHp ||
+                    a.ai != b.ai || a.special != b.special || a.stun != b.stun) {
+                    enemiesEqual = false;
+                }
+            }
+            t.check(enemiesEqual, std::string("Враги восстановлены по типам, позициям и здоровью: ") + mc.name);
+            t.check(restored.artifactFx.critChance == game.artifactFx.critChance &&
+                        restored.artifactFx.maxHp == game.artifactFx.maxHp &&
+                        restored.artifactFx.abilityPower == game.artifactFx.abilityPower,
+                    std::string("Эффекты экипированных артефактов восстановлены: ") + mc.name);
+
+            const bool resaved = saveRunSnapshot(restored, 0, -1, thumbnail, RUN_THUMBNAIL_W, RUN_THUMBNAIL_H,
+                                                 pathB.string());
+            const std::string bytesA = readFile(pathA);
+            const std::string bytesB = readFile(pathB);
+            // Bytes 24..31 are the timestamp prefix of the payload; the rest
+            // of a stable state must serialise bit-for-bit identically.
+            t.check(resaved && bytesA.size() == bytesB.size() && bytesA.size() > 32 &&
+                        bytesA.compare(32, std::string::npos, bytesB, 32, std::string::npos) == 0,
+                    std::string("Повторная сериализация загруженного состояния стабильна: ") + mc.name);
+
+            bool lockstep = true;
+            for (int step = 0; step < 6 && lockstep; ++step) {
+                game.waitTurn();
+                restored.waitTurn();
+                if (game.rng.state() != restored.rng.state() || game.turnsTaken != restored.turnsTaken ||
+                    game.player.hp != restored.player.hp || game.player.oxygen != restored.player.oxygen ||
+                    game.player.energy != restored.player.energy || game.carriedTritium != restored.carriedTritium ||
+                    game.player.x != restored.player.x || game.player.y != restored.player.y ||
+                    game.enemies.size() != restored.enemies.size() || game.kills != restored.kills) {
+                    lockstep = false;
+                }
+            }
+            t.check(lockstep, std::string("Продолжение идёт тем же ходом RNG и боя: ") + mc.name);
+        }
+
+        // Error handling: corrupt, truncated, incompatible and missing files
+        // must be rejected without touching the output Game.
+        const std::filesystem::path validPath = dir / "campaign_a.dat";
+        const std::string validBytes = readFile(validPath);
+        auto writeBytes = [&](const std::string& name, const std::string& bytes) {
+            const std::filesystem::path p = dir / name;
+            std::ofstream out(p, std::ios::binary | std::ios::trunc);
+            out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+            return p;
+        };
+        Profile dummyProfile;
+        Game untouched;
+        const std::filesystem::path missing = dir / "missing.dat";
+        SavedRunPreview invalidPreview;
+        int badOverlay = 0, badLore = 0;
+        t.check(!loadRunPreview(missing.string(), invalidPreview) &&
+                    !loadRunSnapshot(untouched, dummyProfile, nullptr, badOverlay, badLore, missing.string()) &&
+                    !untouched.inRun,
+                "Отсутствующий снимок не загружается");
+        std::string corrupt = validBytes;
+        corrupt[corrupt.size() / 2] ^= 0x5a;
+        const std::filesystem::path corruptPath = writeBytes("corrupt.dat", corrupt);
+        t.check(!loadRunPreview(corruptPath.string(), invalidPreview) &&
+                    !loadRunSnapshot(untouched, dummyProfile, nullptr, badOverlay, badLore, corruptPath.string()) &&
+                    !untouched.inRun,
+                "Повреждённый снимок отклоняется по контрольной сумме");
+        const std::filesystem::path truncatedPath = writeBytes("truncated.dat", validBytes.substr(0, validBytes.size() - 1));
+        t.check(!loadRunPreview(truncatedPath.string(), invalidPreview) &&
+                    !loadRunSnapshot(untouched, dummyProfile, nullptr, badOverlay, badLore, truncatedPath.string()),
+                "Обрезанный снимок отклоняется");
+        std::string wrongVersion = validBytes;
+        wrongVersion[8] = static_cast<char>(wrongVersion[8] ^ 1);
+        const std::filesystem::path versionPath = writeBytes("version.dat", wrongVersion);
+        t.check(!loadRunPreview(versionPath.string(), invalidPreview) &&
+                    !loadRunSnapshot(untouched, dummyProfile, nullptr, badOverlay, badLore, versionPath.string()),
+                "Снимок несовместимой версии отклоняется");
+        t.check(deleteRunSnapshot(missing.string()) && !std::filesystem::exists(missing, ec),
+                "Удаление отсутствующего снимка безопасно");
+
+        // Abyssal snapshots validate their persistent world seed: Continue
+        // rebinds the loaded dive to the matching world and rejects a map from
+        // another expedition instead of silently shifting the player into it.
+        {
+            Profile abyssProfile;
+            abyssProfile.endingsMask = 7;
+            AbyssalWorld sourceWorld;
+            sourceWorld.newWorld(0xAB155CAFEULL);
+            Game abyssGame;
+            abyssGame.world = &sourceWorld;
+            abyssGame.newRun(abyssProfile, SH_DRAGONFLY, 0xA88A55ULL, GameMode::Abyssal);
+            abyssGame.debugGodMode = true;
+            abyssGame.waitTurn();
+            abyssGame.sendEcho(false);
+            clearPendingRequests(abyssGame);
+            const std::filesystem::path abyssPath = dir / "abyssal_app.dat";
+            const bool abyssSaved = saveRunSnapshot(abyssGame, 0, -1, {}, 0, 0, abyssPath.string());
+            App abyssApp;
+            abyssApp.profile_ = abyssProfile;
+            abyssApp.runPath_ = abyssPath.string();
+            abyssApp.abyssalWorld_.newWorld(sourceWorld.seed());
+            const bool abyssResumed = abyssSaved && abyssApp.continueSavedRun();
+            t.check(abyssResumed && abyssApp.screen_ == Screen::Play && abyssApp.game.isAbyssal() &&
+                        abyssApp.game.world == &abyssApp.abyssalWorld_ &&
+                        abyssApp.game.level.originX == abyssGame.level.originX &&
+                        abyssApp.game.level.originY == abyssGame.level.originY &&
+                        abyssApp.game.player.x == abyssGame.player.x &&
+                        abyssApp.game.player.y == abyssGame.player.y,
+                    "Абиссаль: продолжение привязывается к сохранённому миру и тому же окну равнины");
+            App wrongWorldApp;
+            wrongWorldApp.profile_ = abyssProfile;
+            wrongWorldApp.runPath_ = abyssPath.string();
+            wrongWorldApp.abyssalWorld_.newWorld(sourceWorld.seed() ^ 0x99ULL);
+            t.check(!wrongWorldApp.continueSavedRun() && wrongWorldApp.screen_ == Screen::Menu &&
+                        !wrongWorldApp.game.inRun,
+                    "Абиссаль: снимок отклоняется при несовпадении зерна постоянного мира");
+            abyssApp.active_ = false;
+            wrongWorldApp.active_ = false;
+        }
+
+        // Real App lifecycle: starting a dive publishes a snapshot, S in the
+        // pause menu exits cleanly, C on the main menu restores the exact turn,
+        // and finishing the run removes the suspended-dive file.
+        const std::filesystem::path lifecycleProfile = dir / "lifecycle_profile.txt";
+        const std::filesystem::path lifecycleRun = dir / "lifecycle_resume.dat";
+        int expectedTurns = 0;
+        int expectedHp = 0;
+        int expectedOxygen = 0;
+        int expectedMaxOxygen = 1;
+        uint32_t expectedLevelSeed = 0;
+        {
+            App app;
+            app.options_.noSave = false;
+            app.savePath_ = lifecycleProfile.string();
+            app.runPath_ = lifecycleRun.string();
+            app.options_.hasSeed = true;
+            app.options_.seed = 0x515151ULL;
+            app.shuttleSelected_ = SH_BATH;
+            t.check(app.startNewRun() && app.screen_ == Screen::Play && app.savedRun_.valid &&
+                        std::filesystem::exists(lifecycleRun, ec),
+                    "Старт спуска сразу создаёт точку продолжения");
+            app.game.debugGodMode = true;
+            app.game.waitTurn();
+            app.game.waitTurn();
+            app.game.carriedTritium = 47;
+            app.game.kills = 3;
+            expectedTurns = app.game.turnsTaken;
+            expectedHp = app.game.player.hp;
+            expectedOxygen = app.game.player.oxygen;
+            expectedMaxOxygen = app.game.player.maxOxygen;
+            expectedLevelSeed = app.game.level.seed;
+            app.dispatchAction(ACT_PLAY_PAUSE);
+            t.check(app.screen_ == Screen::Play && app.overlay_ == Overlay::Pause,
+                    "Пауза открывается перед сохранением и выходом");
+            app.handleKey(0, SDL_SCANCODE_S);
+            t.check(app.quitRequested_ && app.runSavedOnExit_ && app.savedRun_.valid &&
+                        app.savedRun_.turns == expectedTurns && app.savedRun_.carried == 47,
+                    "S в паузе сохраняет спуск, обновляет превью и завершает игру");
+            app.active_ = false;  // avoid a second cleanup save during teardown
+        }
+        {
+            App next;
+            next.options_.noSave = false;
+            next.savePath_ = lifecycleProfile.string();
+            next.runPath_ = lifecycleRun.string();
+            loadProfile(next.profile_, lifecycleProfile.string());
+            next.refreshSavedRunPreview();
+            t.check(next.savedRun_.valid && next.screen_ == Screen::Menu && next.savedRun_.turns == expectedTurns &&
+                        next.savedRun_.carried == 47 && next.savedRun_.hp == expectedHp &&
+                        next.savedRun_.oxygenPercent == expectedOxygen * 100 / expectedMaxOxygen,
+                    "После перезапуска главное меню получает превью спуска");
+            next.handleKey(0, SDL_SCANCODE_C);
+            t.check(next.screen_ == Screen::Play && next.overlay_ == Overlay::None && next.game.inRun &&
+                        next.game.profile == &next.profile_ && next.game.turnsTaken == expectedTurns &&
+                        next.game.player.hp == expectedHp && next.game.player.oxygen == expectedOxygen &&
+                        next.game.carriedTritium == 47 && next.game.level.seed == expectedLevelSeed &&
+                        !next.quitRequested_ && !next.runSavedOnExit_,
+                    "C запускает продолжение с того же хода, груза и состояния пилота");
+            t.check(next.profile_.runs == 1, "Продолжение не засчитывает повторный старт погружения");
+            next.overlay_ = Overlay::Pause;
+            next.dispatchAction(ACT_PAUSE_ASCENT);
+            t.check(next.screen_ == Screen::Summary && !next.savedRun_.valid &&
+                        !std::filesystem::exists(lifecycleRun, ec),
+                    "Экстренное всплытие завершает спуск и удаляет точку продолжения");
+            next.active_ = false;
+        }
+
+        // Modal lore and final choice survive a snapshot through the same
+        // integer overlay values stored in App.
+        {
+            App loreApp;
+            loreApp.options_.noSave = false;
+            loreApp.savePath_ = (dir / "lore_profile.txt").string();
+            loreApp.runPath_ = (dir / "lore_resume.dat").string();
+            loreApp.options_.hasSeed = true;
+            loreApp.options_.seed = 0x616161ULL;
+            loreApp.shuttleSelected_ = SH_BATH;
+            loreApp.startNewRun();
+            loreApp.overlay_ = Overlay::Lore;
+            loreApp.loreModalIndex_ = 4;
+            const bool saved = loreApp.persistRunSnapshot(false);
+            App restored;
+            restored.options_.noSave = false;
+            restored.runPath_ = loreApp.runPath_;
+            restored.profile_ = Profile{};
+            const bool loaded = saved && restored.continueSavedRun();
+            t.check(loaded && restored.screen_ == Screen::Play && restored.overlay_ == Overlay::Lore &&
+                        restored.loreModalIndex_ == 4 && restored.pauseNotice_.empty(),
+                    "Снимок во время открытой хроники возвращает тот же модальный экран");
+            App choiceApp;
+            choiceApp.options_.noSave = false;
+            choiceApp.savePath_ = (dir / "choice_profile.txt").string();
+            choiceApp.runPath_ = (dir / "choice_resume.dat").string();
+            choiceApp.options_.hasSeed = true;
+            choiceApp.options_.seed = 0x626262ULL;
+            choiceApp.shuttleSelected_ = SH_BATH;
+            choiceApp.startNewRun();
+            choiceApp.overlay_ = Overlay::Choice;
+            choiceApp.loreModalIndex_ = 7;
+            const bool choiceSaved = choiceApp.persistRunSnapshot(false);
+            App choiceRestored;
+            choiceRestored.options_.noSave = false;
+            choiceRestored.runPath_ = choiceApp.runPath_;
+            choiceRestored.profile_ = Profile{};
+            const bool choiceLoaded = choiceSaved && choiceRestored.continueSavedRun();
+            t.check(choiceLoaded && choiceRestored.screen_ == Screen::Play &&
+                        choiceRestored.overlay_ == Overlay::Choice && choiceRestored.loreModalIndex_ == -1,
+                    "Снимок во время финального выбора возвращает выбор концовки");
+            loreApp.active_ = false;
+            restored.active_ = false;
+            choiceApp.active_ = false;
+            choiceRestored.active_ = false;
+        }
+
+        // Closing the window (cleanup path) persists the up-to-date state even
+        // though the previous snapshot was taken at run start.
+        int closedTurns = 0;
+        {
+            App closing;
+            closing.options_.noSave = false;
+            closing.savePath_ = (dir / "close_profile.txt").string();
+            closing.runPath_ = (dir / "close_resume.dat").string();
+            closing.active_ = true;
+            closing.options_.hasSeed = true;
+            closing.options_.seed = 0x717171ULL;
+            closing.shuttleSelected_ = SH_BATH;
+            closing.startNewRun();
+            closing.game.debugGodMode = true;
+            closing.game.waitTurn();
+            closing.game.waitTurn();
+            closing.game.carriedTritium = 59;
+            closedTurns = closing.game.turnsTaken;
+            // Destructor calls cleanup() -> saveProfile + persistRunSnapshot.
+        }
+        {
+            SavedRunPreview closedPreview;
+            t.check(loadRunPreview((dir / "close_resume.dat").string(), closedPreview) &&
+                        closedPreview.valid && closedPreview.turns == closedTurns && closedPreview.carried == 59,
+                    "Закрытие окна сохраняет актуальный ход, а не только старт спуска");
+        }
+
+        // Failed save: stay in pause, explain the error and do not quit.
+        {
+            App failing;
+            failing.options_.noSave = false;
+            failing.savePath_ = (dir / "failing_profile.txt").string();
+            failing.runPath_ = (dir / "missing_dir" / "resume.dat").string();
+            failing.options_.hasSeed = true;
+            failing.options_.seed = 0x818181ULL;
+            failing.shuttleSelected_ = SH_BATH;
+            failing.startNewRun();
+            failing.dispatchAction(ACT_PLAY_PAUSE);
+            failing.dispatchAction(ACT_PAUSE_SAVE_EXIT);
+            t.check(failing.screen_ == Screen::Play && failing.overlay_ == Overlay::Pause &&
+                        !failing.quitRequested_ && !failing.pauseNotice_.empty(),
+                    "Ошибка записи оставляет игру на паузе и показывает сообщение");
+            failing.active_ = false;
+        }
+
+        std::filesystem::remove_all(dir, ec);
+    }
+
     // --- UI action dispatcher ---------------------------------------------
     t.report << "\n[9] Диспетчер действий интерфейса\n";
     {
@@ -3999,6 +4454,35 @@ void runScreenshotTour(App& app, const std::string& directory) {
     app.snapCamera();
     app.time_ = 4.8f;
     shot(app, directory, "07_play_sector1");
+
+    // Main menu with a suspended dive: the programme journal turns into a
+    // thumbnail preview with the Continue control.
+    {
+        std::vector<uint8_t> thumbnail;
+        int thumbW = 0, thumbH = 0;
+        if (app.captureRunThumbnail(thumbnail, thumbW, thumbH)) {
+            // Round-trip the real renderer capture through the snapshot file,
+            // so the menu screenshot exercises the same preview path as the
+            // game: save -> loadRunPreview -> RGBA texture -> journal card.
+            const std::filesystem::path previewPath =
+                std::filesystem::temp_directory_path() / "triton_shot_resume.dat";
+            std::error_code previewEc;
+            const bool saved = saveRunSnapshot(app.game, 0, -1, thumbnail, thumbW, thumbH, previewPath.string());
+            SavedRunPreview loadedPreview;
+            const bool loaded = saved && loadRunPreview(previewPath.string(), loadedPreview);
+            std::filesystem::remove(previewPath, previewEc);
+            if (loaded) {
+                app.installSavedRunPreview(std::move(loadedPreview));
+                app.setScreen(Screen::Menu);
+                app.menuIndex_ = 0;
+                app.time_ = 4.9f;
+                shot(app, directory, "01c_menu_continue");
+            }
+            app.installSavedRunPreview(SavedRunPreview{});
+        }
+        app.setScreen(Screen::Play);
+        app.snapCamera();
+    }
 
     // Sector with a boss, teleported close enough to see the guardian.
     app.game.newRun(app.profile_, 0, 20261216ULL);

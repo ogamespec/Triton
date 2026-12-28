@@ -65,6 +65,7 @@ set(TRITON_SOURCES
     src/audio.cpp
     src/music.cpp
     src/save.cpp
+    src/savedrun.cpp
     src/i18n.cpp
     src/events.cpp
     src/debug.cpp

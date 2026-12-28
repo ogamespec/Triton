@@ -129,6 +129,10 @@ public:
     }
     float unit() { return static_cast<float>(nextU64() >> 40) * (1.0f / 16777216.0f); }
     bool chance(float p) { return unit() < p; }
+    // Raw SplitMix64 state, used by the mid-dive snapshot. The constructor
+    // warms up the generator once, so restoring must bypass it via setState().
+    uint64_t state() const { return s_; }
+    void setState(uint64_t state) { s_ = state ? state : 0x9e3779b97f4a7c15ULL; }
     template <class T>
     const T& pick(const std::vector<T>& v) {
         return v[static_cast<size_t>(nextU64() % v.size())];

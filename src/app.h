@@ -8,6 +8,7 @@
 #include "game.h"
 #include "gfx.h"
 #include "save.h"
+#include "savedrun.h"
 
 namespace triton {
 
@@ -57,6 +58,7 @@ enum Action : int {
     ACT_MENU_HELP,
     ACT_MENU_QUIT,
     ACT_MENU_EVENT,
+    ACT_MENU_CONTINUE,
 
     ACT_SHUTTLE_PICK = 10,  // + 0..4
     ACT_SHUTTLE_START = 20,
@@ -92,6 +94,7 @@ enum Action : int {
 
     ACT_PAUSE_RESUME = 90,
     ACT_PAUSE_ASCENT,
+    ACT_PAUSE_SAVE_EXIT = 92,
     ACT_MAP_CLOSE = 95,
     ACT_LORE_CLOSE = 96,
     ACT_CHOICE = 100,  // + 0..2
@@ -292,6 +295,13 @@ public:
     std::string assetDir_;
     std::string savePath_;
     std::string lastLoadedSavePath_;
+    // Resumable single-player dive. `savedRun_` is the lightweight menu
+    // preview; the full state lives in runPath_ (resume.dat next to profile).
+    std::string runPath_;
+    SavedRunPreview savedRun_;
+    SDL_Texture* savedRunThumbnail_ = nullptr;
+    bool runSavedOnExit_ = false;
+    std::string pauseNotice_;
 
     // Camera.
     float cameraX_ = 0.0f, cameraY_ = 0.0f;
@@ -303,6 +313,13 @@ public:
     void applyLanguage(Lang lang, bool save = true);
     void applyRichProfile();
     void dispatchAction(int action);
+    bool captureRunThumbnail(std::vector<uint8_t>& rgba, int& width, int& height);
+    void installSavedRunPreview(SavedRunPreview preview);
+    void refreshSavedRunPreview();
+    void destroySavedRunTexture();
+    void discardSavedRunSnapshot();
+    bool persistRunSnapshot(bool updatePreview = true);
+    bool continueSavedRun();
     bool validateRunStart();
     void beginDive();
     void updateDiveAnim(float dt);

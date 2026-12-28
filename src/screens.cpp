@@ -475,26 +475,48 @@ void App::drawMenu() {
         }
     }
 
-    // Programme summary card.
-    Rect info{820, 466, 404, 198};
-    gfx_.panel(info, rgba(4, 15, 23, 230), pal::Border, true);
-    gfx_.text(FontId::Pixel, 21, info.x + 16, info.y + 12, pal::Cyan, "ЖУРНАЛ ПРОГРАММЫ «ТРИТОН»");
-    float ly = info.y + 44;
-    gfx_.text(FontId::Pixel, 21, info.x + 18, ly, pal::Text, fmt("ТРИТИЙ НА СКЛАДЕ: %d", profile_.bank));
-    ly += 27;
-    gfx_.text(FontId::Pixel, 20, info.x + 18, ly, pal::Text,
-              fmt("ПОГРУЖЕНИЙ: %d // ГЛУБИНА: %d / 9", profile_.runs, profile_.bestDepth));
-    ly += 26;
-    gfx_.text(FontId::Pixel, 20, info.x + 18, ly, pal::Text,
-              fmt("АРХИВ: %d / 16 // КОНЦОВКИ: %d / 3", loreUnlockedCount(profile_), popcount3(profile_.endingsMask)));
-    ly += 27;
-    const int menuIntegrity = clampInt(profile_.stationIntegrity, 0, STATION_MAX_INTEGRITY);
-    const StationTier menuTier = stationTier(menuIntegrity);
-    gfx_.text(FontId::Pixel, 19, info.x + 18, ly, stationTierColor(menuTier),
-              fmt("СТАНЦИЯ: %d%% // %s", menuIntegrity, stationTierName(menuTier)));
-    ly += 26;
-    gfx_.text(FontId::Pixel, 15, info.x + 18, ly, pal::TextDim,
-              "СИГНАЛ ПЕРЕХВАЧЕН · БАЗА 02-В · СЕКТОР НЕКРОПОЛИС");
+    // Programme summary card. A suspended dive takes over the journal block:
+    // it shows a live-captured thumbnail of the level and a one-click resume.
+    if (savedRun_.valid) {
+        Rect info{820, 336, 404, 328};
+        gfx_.panel(info, rgba(4, 15, 23, 234), pal::Border, true);
+        gfx_.text(FontId::Pixel, 21, info.x + 16, info.y + 9, pal::Cyan, "ЖУРНАЛ ПРОГРАММЫ «ТРИТОН»");
+        gfx_.text(FontId::Pixel, 18, info.right() - 16, info.y + 12, pal::Green, "СОХРАНЕНО", TextAlign::Right);
+
+        const Rect thumb{info.x + 22, info.y + 36, RUN_THUMBNAIL_W, RUN_THUMBNAIL_H};
+        gfx_.fillRect(thumb, rgba(2, 9, 16, 255));
+        if (savedRunThumbnail_) gfx_.drawTexture(savedRunThumbnail_, thumb);
+        gfx_.rectOutline(thumb, pal::BorderHi, 1.0f);
+        gfx_.cornerBrackets(thumb, withAlpha(pal::CyanBright, 190), 10.0f, 1.5f);
+
+        const Rect cont{thumb.x, thumb.bottom() + 8.0f, thumb.w, 36.0f};
+        gfx_.button(cont, "ПРОДОЛЖИТЬ [C]", ACT_MENU_CONTINUE, ButtonStyle::Primary, true, 21);
+        const std::string status = savedRunStatusLine(savedRun_);
+        int statusFont = 17;
+        while (statusFont > 11 && gfx_.textWidth(FontId::Pixel, statusFont, status) > thumb.w) --statusFont;
+        gfx_.text(FontId::Pixel, statusFont, info.cx(), cont.bottom() + 5.0f, pal::TextDim, status,
+                  TextAlign::Center);
+    } else {
+        Rect info{820, 466, 404, 198};
+        gfx_.panel(info, rgba(4, 15, 23, 230), pal::Border, true);
+        gfx_.text(FontId::Pixel, 21, info.x + 16, info.y + 12, pal::Cyan, "ЖУРНАЛ ПРОГРАММЫ «ТРИТОН»");
+        float ly = info.y + 44;
+        gfx_.text(FontId::Pixel, 21, info.x + 18, ly, pal::Text, fmt("ТРИТИЙ НА СКЛАДЕ: %d", profile_.bank));
+        ly += 27;
+        gfx_.text(FontId::Pixel, 20, info.x + 18, ly, pal::Text,
+                  fmt("ПОГРУЖЕНИЙ: %d // ГЛУБИНА: %d / 9", profile_.runs, profile_.bestDepth));
+        ly += 26;
+        gfx_.text(FontId::Pixel, 20, info.x + 18, ly, pal::Text,
+                  fmt("АРХИВ: %d / 16 // КОНЦОВКИ: %d / 3", loreUnlockedCount(profile_), popcount3(profile_.endingsMask)));
+        ly += 27;
+        const int menuIntegrity = clampInt(profile_.stationIntegrity, 0, STATION_MAX_INTEGRITY);
+        const StationTier menuTier = stationTier(menuIntegrity);
+        gfx_.text(FontId::Pixel, 19, info.x + 18, ly, stationTierColor(menuTier),
+                  fmt("СТАНЦИЯ: %d%% // %s", menuIntegrity, stationTierName(menuTier)));
+        ly += 26;
+        gfx_.text(FontId::Pixel, 15, info.x + 18, ly, pal::TextDim,
+                  "СИГНАЛ ПЕРЕХВАЧЕН · БАЗА 02-В · СЕКТОР НЕКРОПОЛИС");
+    }
 
     gfx_.text(FontId::Pixel, 16, 56, 694, pal::TextMuted, "КСЕНОМОРФОЛОГИЯ / ЭКЗИСТЕНЦИАЛЬНЫЙ АНАЛИЗ · v1.0");
     gfx_.text(FontId::Pixel, 16, 1224, 694, pal::TextMuted, "F10 — ЗВУК · F11 — ПОЛНЫЙ ЭКРАН", TextAlign::Right);

@@ -31,6 +31,7 @@ SOURCE_FILES = [
     "game.cpp",
     "level.cpp",
     "save.cpp",
+    "savedrun.cpp",
     "screens.cpp",
     "screens2.cpp",
 ]

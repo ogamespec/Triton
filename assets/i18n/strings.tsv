@@ -1,4 +1,4 @@
-﻿# TRITON localization catalog. Columns: ru (source/key) <TAB> en <TAB> de <TAB> kk <TAB> zh
+# TRITON localization catalog. Columns: ru (source/key) <TAB> en <TAB> de <TAB> kk <TAB> zh
 # Escapes: \n newline, \t tab, \\ backslash. Do not edit the Russian key column.
 %s закрыт: %s.	%s locked: %s.	%s gesperrt: %s.	%s жабық: %s.	%s 未解锁：%s。
 Контракт недоступен.	Contract unavailable.	Vertrag nicht verfügbar.	Келісімшарт қолжетімсіз.	合同不可用。
@@ -1223,3 +1223,14 @@ E — ДЕЙСТВИЕ · 1–4 — МОДУЛИ · SPACE — ЖДАТЬ	E — I
 %d / %d · %d ОЧКОВ	%d / %d · %d POINTS	%d / %d · %d PUNKTE	%d / %d · %d ҰПАЙ	%d / %d · %d 分
 ЗАПИСЬ ДОСТИЖЕНИЯ %02d / %d	ACHIEVEMENT ENTRY %02d / %d	ERFOLGSEINTRAG %02d / %d	ЖЕТІСТІК ЖАЗБАСЫ %02d / %d	成就记录 %02d / %d
 ДОСТИЖЕНИЕ: %s (+%d)	ACHIEVEMENT: %s (+%d)	ERFOLG: %s (+%d)	ЖЕТІСТІК: %s (+%d)	成就：%s（+%d）
+ПРОДОЛЖИТЬ [C]	CONTINUE [C]	WEITER [C]	ЖАЛҒАСТЫРУ [C]	继续 [C]
+СОХРАНЕНО	SAVED	GESPEICHERT	САҚТАЛДЫ	已保存
+СОХРАНИТЬ И ВЫЙТИ [S]	SAVE AND EXIT [S]	SPEICHERN UND BEENDEN [S]	САҚТАУ ЖӘНЕ ШЫҒУ [S]	保存并退出 [S]
+S — СОХРАНИТЬ И ВЫЙТИ ИЗ ИГРЫ.	S — SAVE AND EXIT THE GAME.	S — SPEICHERN UND SPIEL BEENDEN.	S — САҚТАП, ОЙЫННАН ШЫҒУ.	S — 保存并退出游戏。
+Сохранённый спуск можно будет продолжить из главного меню.	The saved dive can be continued from the main menu.	Der gespeicherte Tauchgang kann im Hauptmenü fortgesetzt werden.	Сақталған сүңгуді басты мәзірден жалғастыруға болады.	保存的下潜可从主菜单继续。
+Не удалось сохранить спуск. Убедитесь, что папка сохранений доступна для записи.	Could not save the dive. Make sure the save folder is writable.	Der Tauchgang konnte nicht gespeichert werden. Prüfe, ob der Speicherordner beschreibbar ist.	Сүңгуді сақтау мүмкін болмады. Сақтау қалтасының жазуға қолжетімді екеніне көз жеткізіңіз.	无法保存本次下潜。请确认存档文件夹可写。
+СЕКТОР %02d · ХОД %d · КИСЛОРОД %d%%	SECTOR %02d · TURN %d · OXYGEN %d%%	SEKTOR %02d · ZUG %d · SAUERSTOFF %d%%	СЕКТОР %02d · ЖҮРІС %d · ОТТЕГІ %d%%	扇区 %02d · 回合 %d · 氧气 %d%%
+БЕЗДНА · СЕКТОР %02d · ХОД %d · КИСЛОРОД %d%%	ABYSS · SECTOR %02d · TURN %d · OXYGEN %d%%	ABGRUND · SEKTOR %02d · ZUG %d · SAUERSTOFF %d%%	ТҰҢҒИЫҚ · СЕКТОР %02d · ЖҮРІС %d · ОТТЕГІ %d%%	无底深渊 · 扇区 %02d · 回合 %d · 氧气 %d%%
+ЛАВОВЫЕ РИФЫ · ХОД %d · КИСЛОРОД %d%%	LAVA REEFS · TURN %d · OXYGEN %d%%	LAVARRIFFE · ZUG %d · SAUERSTOFF %d%%	ЛАВА РИФТЕРІ · ЖҮРІС %d · ОТТЕГІ %d%%	熔岩礁 · 回合 %d · 氧气 %d%%
+ЗАЩИТА ЯДРА · ХОД %d · КИСЛОРОД %d%%	CORE DEFENSE · TURN %d · OXYGEN %d%%	KERNVERTEIDIGUNG · ZUG %d · SAUERSTOFF %d%%	ЯДРО ҚОРҒАНЫСЫ · ЖҮРІС %d · ОТТЕГІ %d%%	核心防御 · 回合 %d · 氧气 %d%%
+АБИССАЛЬ · ХОД %d · КИСЛОРОД %d%%	ABYSSAL · TURN %d · OXYGEN %d%%	ABYSSAL · ZUG %d · SAUERSTOFF %d%%	АБИССАЛЬ · ЖҮРІС %d · ОТТЕГІ %d%%	深渊 · 回合 %d · 氧气 %d%%

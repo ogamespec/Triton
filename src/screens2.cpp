@@ -1846,7 +1846,7 @@ void App::drawSummary() {
 
 void App::drawPauseOverlay() {
     gfx_.backdrop(0.74f);
-    Rect p{370, 126, 540, 480};
+    Rect p{340, 96, 600, 528};
     gfx_.glow(p.cx(), p.cy(), 330.0f, withAlpha(pal::Cyan, 24), 1.0f);
     gfx_.panel(p, rgba(5, 18, 27, 246), pal::BorderHi, true);
     gfx_.text(FontId::Bold, 44, p.cx(), p.y + 18, pal::White, "ПАУЗА", TextAlign::Center, true);
@@ -1858,21 +1858,24 @@ void App::drawPauseOverlay() {
         "E — ДЕЙСТВИЕ · 1–4 — МОДУЛИ · SPACE — ЖДАТЬ",
         "M — КАРТА СЕКТОРА",
         "A — ЭКСТРЕННОЕ ВСПЛЫТИЕ (70% ГРУЗА).",
+        "S — СОХРАНИТЬ И ВЫЙТИ ИЗ ИГРЫ.",
     };
     float ly = p.y + 124;
     for (const char* line : lines) {
         gfx_.text(FontId::Pixel, 19, p.cx(), ly, pal::TextDim, line, TextAlign::Center);
         ly += 24.0f;
     }
-    gfx_.button(Rect{p.x + 40, p.y + 264, p.w - 80, 52}, "ПРОДОЛЖИТЬ [Esc]", ACT_PAUSE_RESUME, ButtonStyle::Primary,
+    gfx_.button(Rect{p.x + 40, p.y + 272, p.w - 80, 46}, "ПРОДОЛЖИТЬ [Esc]", ACT_PAUSE_RESUME, ButtonStyle::Primary,
                 true, 23);
-    gfx_.button(Rect{p.x + 40, p.y + 328, p.w - 80, 48}, "ЭКСТРЕННОЕ ВСПЛЫТИЕ · 70%", ACT_PAUSE_ASCENT,
+    gfx_.button(Rect{p.x + 40, p.y + 324, p.w - 80, 42}, "СОХРАНИТЬ И ВЫЙТИ [S]", ACT_PAUSE_SAVE_EXIT,
                 ButtonStyle::Ghost, true, 21);
-    gfx_.text(FontId::Pixel, 18, p.cx(), p.y + 394, pal::TextDim,
+    gfx_.button(Rect{p.x + 40, p.y + 374, p.w - 80, 42}, "ЭКСТРЕННОЕ ВСПЛЫТИЕ · 70%", ACT_PAUSE_ASCENT,
+                ButtonStyle::Ghost, true, 21);
+    gfx_.text(FontId::Pixel, 18, p.cx(), p.y + 430, pal::TextDim,
               fmt("Будет вынесено: %d из %d трития. Погружение завершится.", game.carriedTritium * 70 / 100,
                   game.carriedTritium),
               TextAlign::Center);
-    gfx_.text(FontId::Pixel, 16, p.cx(), p.y + 434, pal::TextMuted,
+    gfx_.text(FontId::Pixel, 16, p.cx(), p.y + 456, pal::TextMuted,
               game.isAbyssal()
                   ? "Экстренное всплытие сохранит 70% груза. Открытое на карте сохранится, ресурсы — нет."
                   : (game.mode == GameMode::Abyss
@@ -1883,6 +1886,13 @@ void App::drawPauseOverlay() {
                                        ? "Экстренное всплытие сохранит 70% груза и оборвёт оборону Ядра."
                                        : "Экстренное всплытие — безопасный выход, но Ядро Тритона останется недостижимым."))),
               TextAlign::Center);
+    if (!pauseNotice_.empty()) {
+        gfx_.textWrapped(FontId::Pixel, 16, p.x + 40, p.y + 484, p.w - 80, pal::Red, pauseNotice_, 2.0f, false,
+                         TextAlign::Center);
+    } else {
+        gfx_.text(FontId::Pixel, 16, p.cx(), p.y + 484, pal::TextDim,
+                  "Сохранённый спуск можно будет продолжить из главного меню.", TextAlign::Center);
+    }
 }
 
 void App::drawMapOverlay() {
