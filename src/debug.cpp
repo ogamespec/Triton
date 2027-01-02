@@ -266,6 +266,7 @@ struct HelpEntry {
 const HelpEntry kConsoleHelp[] = {
     {"help", "help [command]", "show this help or detail one command"},
     {"clear", "clear", "clear the console output"},
+    {"wipe", "wipe", "erase all progress: profile, abyssal map and suspended dive"},
     {"state", "state", "dump screen, run, level and timing diagnostics"},
     {"fov", "fov", "print vision and visibility diagnostics"},
     {"items", "items [on|off]", "toggle infinite consumables (modules are not spent)"},
@@ -547,6 +548,14 @@ void App::runConsoleCommand(const std::string& raw) {
         DebugLog::get().clear();
         consoleScrollLines_ = 0;
         consoleSeenRevision_ = DebugLog::get().revision();
+        return;
+    }
+
+    if (cmd == "wipe") {
+        const bool hadDive = game.inRun || savedRun_.valid;
+        wipeProgress();
+        dbgLog(DebugLevel::Success, "wipe: progress erased%s%s", hadDive ? ", active dive aborted" : "",
+               options_.noSave ? " (--no-save: files untouched)" : "");
         return;
     }
 

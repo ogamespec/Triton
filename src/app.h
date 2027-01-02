@@ -352,6 +352,8 @@ public:
     std::string assetDir_;
     std::string savePath_;
     std::string lastLoadedSavePath_;
+    // Persistent abyssal map (abyssal.dat next to the profile).
+    std::string abyssalPath_;
     // Resumable single-player dive. `savedRun_` is the lightweight menu
     // preview; the full state lives in runPath_ (resume.dat next to profile).
     std::string runPath_;
@@ -369,6 +371,12 @@ public:
     void setScreen(Screen s);
     void applyLanguage(Lang lang, bool save = true);
     void applyRichProfile();
+    // Erase the profile and the persistent abyssal map, keeping the interface
+    // language. Shared by the station-loss game over and the console `wipe`.
+    void resetProfileProgress();
+    // Full reset for the console `wipe`: erase the profile, the abyssal map,
+    // the suspended dive and any active expedition, then return to the menu.
+    void wipeProgress();
     void dispatchAction(int action);
     bool captureRunThumbnail(std::vector<uint8_t>& rgba, int& width, int& height);
     void installSavedRunPreview(SavedRunPreview preview);

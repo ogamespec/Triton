@@ -3180,6 +3180,103 @@ int runSelfTestMode(const std::string& reportPath) {
         t.check(DebugLog::get().entries().empty(), "clear очищает вывод консоли");
     }
 
+    // `wipe` erases the profile, the abyssal map and the suspended dive,
+    // aborts an active dive and returns to the main menu.
+    {
+        const std::filesystem::path dir = std::filesystem::temp_directory_path() / "triton_selftest_wipe";
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+        std::filesystem::create_directories(dir, ec);
+
+        App wipe;
+        wipe.options_.noSave = false;
+        wipe.savePath_ = (dir / "profile.txt").string();
+        wipe.runPath_ = (dir / "resume.dat").string();
+        wipe.abyssalPath_ = (dir / "abyssal.dat").string();
+        wipe.language_ = Lang::English;
+        wipe.profile_.language = "en";
+        wipe.profile_.bank = 900;
+        wipe.profile_.stationIntegrity = 77;
+        wipe.profile_.upgrades[SH_BATH] = {3, 2, 2, 1, 1, 1, 1};
+        wipe.profile_.lore.fill(true);
+        wipe.profile_.bestiary.fill(true);
+        wipe.profile_.artifacts.fill(true);
+        wipe.profile_.achievements.fill(true);
+        wipe.profile_.speciesKills.fill(5);
+        wipe.profile_.runs = 9;
+        wipe.profile_.deaths = 3;
+        wipe.profile_.wins = 2;
+        wipe.profile_.extractions = 4;
+        wipe.profile_.bestDepth = 9;
+        wipe.profile_.totalExtracted = 400;
+        wipe.profile_.endingsMask = 7;
+        wipe.profile_.lastShuttle = SH_GEYSER;
+        wipe.profile_.abyssBest = 20;
+        wipe.profile_.lavaBest = 300;
+        wipe.profile_.coreBest = 9;
+        wipe.profile_.abyssalRuns = 3;
+        wipe.profile_.abyssalLastDive = 123456;
+        wipe.profile_.story.signal = 5;
+        wipe.profile_.story.ceramics = 15;
+        wipe.achievementToastQueue_.push_back("stale toast");
+        AbyssalWorld staleWorld;
+        staleWorld.newWorld(0xABCDELL);
+        t.check(staleWorld.save(wipe.abyssalPath_), "wipe: тестовая карта Абиссали сохранена");
+        wipe.abyssalWorld_.newWorld(0xABCDELL);
+        wipe.options_.hasSeed = true;
+        wipe.options_.seed = 0x414141ULL;
+        wipe.shuttleSelected_ = SH_BATH;
+        t.check(wipe.startNewRun() && std::filesystem::exists(wipe.savePath_, ec) &&
+                    std::filesystem::exists(wipe.runPath_, ec) &&
+                    std::filesystem::exists(wipe.abyssalPath_, ec),
+                "wipe: подготовлены профиль, карта Абиссали и точка продолжения");
+        wipe.debugEventOverrideActive_ = true;
+        wipe.eventTimeOverride_ = 424242;
+        wipe.debugEventPrevTimeOverride_ = 111;
+        wipe.debugEventPrevAbyssalLastDive_ = 777;
+        wipe.runConsoleCommand("wipe");
+        t.check(wipe.screen_ == Screen::Menu && !wipe.game.inRun && wipe.overlay_ == Overlay::None,
+                "wipe: прерывает погружение и возвращает в главное меню");
+        bool erased = wipe.profile_.bank == 0 && wipe.profile_.stationIntegrity == STATION_INITIAL_INTEGRITY &&
+                      wipe.profile_.upgrades == Profile{}.upgrades && loreUnlockedCount(wipe.profile_) == 0 &&
+                      std::all_of(wipe.profile_.bestiary.begin(), wipe.profile_.bestiary.end(),
+                                  [](bool b) { return !b; }) &&
+                      std::all_of(wipe.profile_.artifacts.begin(), wipe.profile_.artifacts.end(),
+                                  [](bool b) { return !b; }) &&
+                      std::all_of(wipe.profile_.achievements.begin(), wipe.profile_.achievements.end(),
+                                  [](bool unlocked) { return !unlocked; }) &&
+                      std::all_of(wipe.profile_.speciesKills.begin(), wipe.profile_.speciesKills.end(),
+                                  [](int kills) { return kills == 0; }) &&
+                      wipe.profile_.runs == 0 && wipe.profile_.deaths == 0 && wipe.profile_.wins == 0 &&
+                      wipe.profile_.extractions == 0 && wipe.profile_.bestDepth == 0 &&
+                      wipe.profile_.totalExtracted == 0 && wipe.profile_.endingsMask == 0 &&
+                      wipe.profile_.lastShuttle == 0 && wipe.profile_.abyssBest == 0 &&
+                      wipe.profile_.lavaBest == 0 && wipe.profile_.coreBest == 0 &&
+                      wipe.profile_.abyssalRuns == 0 && wipe.profile_.abyssalLastDive == 0 &&
+                      wipe.profile_.story.signal == 0 && wipe.profile_.story.ceramics == 0;
+        t.check(erased,
+                "wipe: стирает банк, улучшения, архив, бестиарий, артефакты, достижения, рекорды и экспедиции");
+        t.check(wipe.profile_.language == "en" && wipe.language_ == Lang::English,
+                "wipe: сохраняет выбранный язык интерфейса");
+        t.check(wipe.achievementToastQueue_.empty(), "wipe: очищает очередь тостов достижений");
+        t.check(!wipe.savedRun_.valid && !std::filesystem::exists(wipe.runPath_, ec),
+                "wipe: удаляет точку продолжения");
+        t.check(!std::filesystem::exists(wipe.abyssalPath_, ec) && wipe.abyssalWorld_.valid() &&
+                    wipe.abyssalWorld_.seed() != 0xABCDELL,
+                "wipe: удаляет старую карту Абиссали и создаёт новую");
+        t.check(!wipe.debugEventOverrideActive_ && wipe.eventTimeOverride_ == -1 &&
+                    wipe.debugEventPrevAbyssalLastDive_ == 0,
+                "wipe: сбрасывает принудительное расписание событий");
+        Profile reloaded;
+        t.check(std::filesystem::exists(wipe.savePath_, ec) && loadProfile(reloaded, wipe.savePath_) &&
+                    reloaded.bank == 0 && reloaded.runs == 0 && reloaded.language == "en",
+                "wipe: сохраняет чистый профиль на диск");
+        t.check(wipe.storyPendingDive_ == -1 && !wipe.abyssalPending_ && wipe.contractIndex_ == -1 &&
+                    !wipe.diveAnimActive_,
+                "wipe: сбрасывает отложенные запуски и анимацию погружения");
+        std::filesystem::remove_all(dir, ec);
+    }
+
     // --- Camera dead zone and smoothing -----------------------------------
     t.report << "\n[10] Камера\n";
     {

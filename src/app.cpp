@@ -138,6 +138,7 @@ bool App::init(int argc, char** argv) {
     dbgLog(DebugLevel::Info, "assets: %s", assetDir_.c_str());
     savePath_ = defaultProfilePath();
     runPath_ = defaultRunPath();
+    abyssalPath_ = defaultAbyssalWorldPath();
     initI18n(assetDir_);
     if (!options_.noSave) {
         const bool profileLoaded = loadProfile(profile_, savePath_);
@@ -145,10 +146,9 @@ bool App::init(int argc, char** argv) {
                profileLoaded ? "loaded" : "new (defaults)", savePath_.c_str());
         // The abyssal plain is the profile's constant companion: load it, or
         // roll a fresh map the first time around.
-        const std::string worldPath = defaultAbyssalWorldPath();
-        const bool worldLoaded = abyssalWorld_.load(worldPath);
+        const bool worldLoaded = abyssalWorld_.load(abyssalPath_);
         if (!worldLoaded) abyssalWorld_.newWorld();
-        dbgLog(DebugLevel::Info, "abyssal map: %s %s", worldLoaded ? "loaded" : "generated", worldPath.c_str());
+        dbgLog(DebugLevel::Info, "abyssal map: %s %s", worldLoaded ? "loaded" : "generated", abyssalPath_.c_str());
     } else {
         abyssalWorld_.newWorld();
         dbgLog(DebugLevel::Info, "profile: --no-save, using a clean in-memory profile");
@@ -555,7 +555,7 @@ bool App::persistRunSnapshot(bool updatePreview) {
         // scroll window before taking the snapshot so visited ground, looted
         // resources and cleared arks survive the suspended dive.
         game.world->flushWindow(game.level);
-        if (!abyssalWorld_.save(defaultAbyssalWorldPath())) {
+        if (!abyssalPath_.empty() && !abyssalWorld_.save(abyssalPath_)) {
             dbgLog(DebugLevel::Warn, "run: could not persist abyssal world for suspended dive");
         }
     }
@@ -1527,6 +1527,61 @@ void App::applyRichProfile() {
     updateAchievements(profile_);
 }
 
+void App::resetProfileProgress() {
+    profile_ = Profile{};
+    achievementToastQueue_.clear();
+    profile_.language = languageCode(language_);
+    // The abyssal plain is part of the expedition's records: burn the
+    // persistent map together with everything else.
+    if (!options_.noSave && !abyssalPath_.empty()) SDL_RemovePath(abyssalPath_.c_str());
+    abyssalWorld_.newWorld();
+}
+
+void App::wipeProgress() {
+    resetProfileProgress();
+    // A suspended or active dive is progress too: drop it and return to the
+    // main menu, where the erased profile starts from a clean slate.
+    discardSavedRunSnapshot();
+    Game fresh;
+    game = std::move(fresh);
+    contractIndex_ = -1;
+    abyssalPending_ = false;
+    storyPendingDive_ = -1;
+    storyPendingOption_ = 0;
+    storyDiveEvent_ = -1;
+    storyDiveOption_ = 0;
+    storyStage_ = 0;
+    storySel_ = 0;
+    storyEvent_ = -1;
+    storyRun_ = StoryRuntime{};
+    storyToast_.clear();
+    storyToastTime_ = 0.0f;
+    diveAnimActive_ = false;
+    diveBubbles_.clear();
+    diveT_ = 0.0f;
+    diveBloopPlayed_ = false;
+    diveSpawnAcc_ = 0.0f;
+    shuttleSelected_ = 0;
+    hubShuttle_ = 0;
+    turretPlacement_ = -1;
+    pauseNotice_.clear();
+    playBannerKey_ = 0;
+    playBannerTime_ = 0.0f;
+    playBannerText_.clear();
+    summary_ = SummaryData{};
+    archiveTab_ = 0;
+    archiveSelected_ = 0;
+    loreModalIndex_ = -1;
+    langMenuOpen_ = false;
+    // A forced event clock must not restore the old profile's cooldowns.
+    debugEventOverrideActive_ = false;
+    debugEventPrevTimeOverride_ = -1;
+    debugEventPrevAbyssalLastDive_ = 0;
+    eventTimeOverride_ = -1;
+    setScreen(Screen::Menu);
+    if (!options_.noSave && !savePath_.empty()) saveProfile(profile_, savePath_);
+}
+
 bool App::endingAvailable(int endingIdx) const {
     const auto& defs = endingDefs();
     if (endingIdx < 0 || endingIdx >= static_cast<int>(defs.size())) return false;
@@ -2025,13 +2080,7 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
                       "недоступна. Весь прогресс стёрт безвозвратно.",
                       wear, STATION_REPAIR_COST);
         finishSfx = Sfx::Death;
-        profile_ = Profile{};
-        achievementToastQueue_.clear();
-        profile_.language = languageCode(language_);
-        // The abyssal plain is part of the lost expedition's records: the map
-        // burns with everything else.
-        SDL_RemovePath(defaultAbyssalWorldPath().c_str());
-        abyssalWorld_.newWorld();
+        resetProfileProgress();
     } else {
         for (int s = 0; s < SHUTTLE_COUNT; ++s) {
             if (!wasUnlocked[static_cast<size_t>(s)] && shuttleUnlocked(profile_, s)) {
@@ -2086,7 +2135,7 @@ void App::finishRun(SummaryKind kind, int endingIdx) {
         // Any ending starts the one-hour winch cooldown and persists the map.
         profile_.abyssalLastDive = eventNow();
         if (game.world) game.world->flushWindow(game.level);
-        if (!options_.noSave) abyssalWorld_.save(defaultAbyssalWorldPath());
+        if (!options_.noSave && !abyssalPath_.empty()) abyssalWorld_.save(abyssalPath_);
     }
     if (!options_.noSave) saveProfile(profile_, savePath_);
     audio_.play(finishSfx, 1.0f);

@@ -2,6 +2,14 @@
 setlocal EnableExtensions
 chcp 65001 >nul
 
+rem Пресеты и каталог build считаются от корня репозитория, поэтому не
+rem зависим от того, из какого каталога запущен скрипт.
+cd /d "%~dp0"
+if errorlevel 1 (
+    echo [ОШИБКА] Не удалось перейти в каталог скрипта: %~dp0
+    exit /b 1
+)
+
 rem Сборка TRITON в Visual Studio 2026 через CMake-пресеты.
 rem Использование:
 rem   build_windows.cmd            — собрать Release (конфигурация по умолчанию)
